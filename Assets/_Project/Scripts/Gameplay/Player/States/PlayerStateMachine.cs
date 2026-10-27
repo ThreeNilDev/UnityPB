@@ -1,0 +1,131 @@
+using System;
+using UnityEngine;
+
+public class PlayerStateMachine : MonoBehaviour
+{
+    [SerializeField]
+    private PlayerMovement movement;
+
+    [SerializeField]
+    private Marker marker;
+
+    [SerializeField]
+    private PlayerLook look;
+
+    [SerializeField]
+    private PlayerStance stance;
+
+    [SerializeField]
+    private CoverSettings coverSettings;
+
+    public PlayerMovement Movement => movement;
+    public Marker Marker => marker;
+    public PlayerLook Look => look;
+    public PlayerStance StanceController => stance;
+
+    public event Action<bool> InCoverChanged;
+
+    [SerializeField, Required]
+    private Combatant combatant;
+    public TeamId TeamId => combatant != null ? combatant.TeamId : TeamId.None;
+
+    public string CurrentStateName => current?.GetType().Name ?? "none";
+
+    public FreeState Free { get; private set; }
+    public RunningToCoverState RunningToCover { get; private set; }
+    public LateralCoverState LateralCover { get; private set; }
+    public ProneCoverState ProneCover { get; private set; }
+
+    public bool InCover => current is CoverStateBase;
+    public bool MovingToCover => current == RunningToCover;
+    public Vector3? CoverDestination => MovingToCover ? RunningToCover.Destination : (Vector3?)null;
+    public CoverSegment CurrentCover => (current as CoverStateBase)?.Cover;
+
+    public Vector3? KnownThreat { get; private set; }
+
+    public void SetKnownThreat(Vector3? position) => KnownThreat = position;
+
+    public Vector3 CurrentCoverFacing => (current as CoverStateBase)?.Facing ?? transform.forward;
+
+    public Vector2 MoveIntent { get; private set; }
+    public bool FireIntent { get; private set; }
+    public bool StanceButtonPressed { get; private set; }
+    public bool StanceButtonHeld { get; private set; }
+
+    private IPlayerState current;
+
+    public void SetMoveIntent(Vector2 intent) => MoveIntent = intent;
+
+    public void SetFireIntent(bool held) => FireIntent = held;
+
+    public void SetStanceButton(bool pressed, bool held)
+    {
+        if (pressed)
+            StanceButtonPressed = true;
+        StanceButtonHeld = held;
+    }
+
+    private void Awake()
+    {
+        Free = new FreeState(this);
+        RunningToCover = new RunningToCoverState(this, coverSettings);
+        LateralCover = new LateralCoverState(this, coverSettings);
+        ProneCover = new ProneCoverState(this, coverSettings);
+    }
+
+    private void OnEnable() => ChangeState(Free);
+
+    private void OnDisable()
+    {
+        current?.Exit();
+        current = null;
+    }
+
+    private void Update()
+    {
+        current?.Tick(Time.deltaTime);
+        StanceButtonPressed = false;
+
+        DebugHud.Set(name, "state", current?.GetType().Name ?? "none");
+        DebugHud.Set(name, "stance", stance.Current.ToString());
+    }
+
+    public void ChangeState(IPlayerState next)
+    {
+        if (next == current)
+            return;
+        current?.Exit();
+        current = next;
+        current.Enter();
+    }
+
+    public void RequestCover(CoverSegment segment)
+    {
+        if (segment == null)
+            return;
+
+        bool fromCover = current is CoverStateBase;
+        RunningToCover.SetTarget(segment, !fromCover);
+        ChangeState(RunningToCover);
+    }
+
+    public void EnterCover(CoverSegment segment, float t, Vector3 facing)
+    {
+        CoverStateBase state =
+            segment.OccupyStance == Stance.Prone ? ProneCover : (CoverStateBase)LateralCover;
+
+        state.SetCover(segment, t, facing);
+        ChangeState(state);
+    }
+
+    /// Drop whatever we were doing and stand up free. Used when respawning.
+    /// Unlike ChangeState this re-enters Free even if already in it.
+    public void ResetToFree()
+    {
+        current?.Exit();
+        current = Free;
+        current.Enter();
+    }
+
+    public void NotifyInCoverChanged(bool inCover) => InCoverChanged?.Invoke(inCover);
+}

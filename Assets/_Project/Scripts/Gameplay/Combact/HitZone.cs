@@ -1,0 +1,1 @@
+public enum HitZone { Torso, Head, Arm, Legs }
