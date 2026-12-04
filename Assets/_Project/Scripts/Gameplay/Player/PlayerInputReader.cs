@@ -30,11 +30,26 @@ public class PlayerInputReader : MonoBehaviour
     [SerializeField]
     private InputActionReference crouchAction;
 
+    private void Awake()
+    {
+        UIInputBootstrap.EnsureEventSystem();
+    }
+
     private void OnEnable()
     {
+        if (moveAction == null || lookAction == null || attackAction == null || crouchAction == null)
+        {
+            Debug.LogError(
+                $"{name}: PlayerInputReader missing input action assignments. moveAction={moveAction}, lookAction={lookAction}, attackAction={attackAction}, crouchAction={crouchAction}",
+                this);
+            enabled = false;
+            return;
+        }
+
         moveAction.action.Enable();
         lookAction.action.Enable();
         attackAction.action.Enable();
+        crouchAction.action.Enable();
 
         if (!UnityEngine.Device.Application.isMobilePlatform)
             Cursor.lockState = CursorLockMode.Locked;
@@ -45,9 +60,14 @@ public class PlayerInputReader : MonoBehaviour
 
     private void OnDisable()
     {
-        moveAction.action.Disable();
-        lookAction.action.Disable();
-        attackAction.action.Disable();
+        if (moveAction != null)
+            moveAction.action.Disable();
+        if (lookAction != null)
+            lookAction.action.Disable();
+        if (attackAction != null)
+            attackAction.action.Disable();
+        if (crouchAction != null)
+            crouchAction.action.Disable();
 
         Cursor.lockState = CursorLockMode.None;
         if (coverMarkers != null)
@@ -56,6 +76,9 @@ public class PlayerInputReader : MonoBehaviour
 
     private void Update()
     {
+        if (moveAction == null || lookAction == null || attackAction == null || crouchAction == null)
+            return;
+
         stateMachine.SetMoveIntent(moveAction.action.ReadValue<Vector2>());
         stateMachine.SetFireIntent(attackAction.action.IsPressed());
 
@@ -72,12 +95,5 @@ public class PlayerInputReader : MonoBehaviour
             crouchAction.action.WasPressedThisFrame(),
             crouchAction.action.IsPressed()
         );
-
-        // if (crouchAction.action.WasPressedThisFrame())
-        // {
-        //     Debug.Log("crouch pressed");
-        //     stateMachine.RequestCrouchToggle();
-        // }
-        // stateMachine.SetRiseIntent(crouchAction.action.IsPressed());
     }
 }

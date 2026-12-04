@@ -5,16 +5,16 @@ using UnityEngine.UI;
 
 public class CoverMarkerDisplay : MonoBehaviour
 {
-    [SerializeField]
+    [SerializeField, Required]
     private Camera viewCamera;
 
-    [SerializeField]
+    [SerializeField, Required]
     private Transform player;
 
-    [SerializeField]
+    [SerializeField, Required]
     private Button markerPrefab;
 
-    [SerializeField]
+    [SerializeField, Required]
     private RectTransform markerParent;
 
     [SerializeField]
@@ -51,6 +51,28 @@ public class CoverMarkerDisplay : MonoBehaviour
 
     private void Awake()
     {
+        if (
+            viewCamera == null
+            || player == null
+            || markerPrefab == null
+            || markerParent == null
+            || playerCombatant == null
+        )
+        {
+            Debug.LogError(
+                $"{name}: CoverMarkerDisplay requires a view camera, player, marker prefab, marker parent, and player combatant.",
+                this);
+            enabled = false;
+            return;
+        }
+
+        if (maxMarkers <= 0)
+        {
+            Debug.LogError($"{name}: CoverMarkerDisplay maxMarkers must be greater than zero.", this);
+            enabled = false;
+            return;
+        }
+
         markers = new Button[maxMarkers];
         assigned = new CoverSegment[maxMarkers];
 

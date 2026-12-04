@@ -11,7 +11,7 @@ public class Marker : MonoBehaviour
     [SerializeField]
     private Transform muzzle;
 
-    [SerializeField]
+    [SerializeField, Required]
     private PaintballPool pool;
 
     [SerializeField]
@@ -23,11 +23,21 @@ public class Marker : MonoBehaviour
 
     public void SetTrigger(bool held) => triggerHeld = held;
 
-    private void Awake() => returnToPool = pool.Release;
+    private void Awake()
+    {
+        if (pool == null)
+        {
+            Debug.LogError($"{name}: Marker requires a PaintballPool reference.", this);
+            enabled = false;
+            return;
+        }
+
+        returnToPool = pool.Release;
+    }
 
     private void Update()
     {
-        if (!triggerHeld || Time.time < nextFireTime)
+        if (!triggerHeld || Time.time < nextFireTime || !pool.IsReady)
             return;
         nextFireTime = Time.time + 1f / data.ShotsPerSecond;
         Fire();
@@ -38,6 +48,19 @@ public class Marker : MonoBehaviour
 
     private void Fire()
     {
+        if (pool == null || !pool.IsReady)
+        {
+            Debug.LogError($"{name}: Cannot fire - PaintballPool is not ready.", this);
+            return;
+        }
+
+        Paintball ball = pool.Get();
+        if (ball == null)
+        {
+            Debug.LogError($"{name}: Failed to get paintball from pool.", this);
+            return;
+        }
+
         float s = data.SpreadDegrees;
         Quaternion spread = Quaternion.Euler(
             UnityEngine.Random.Range(-s, s),
@@ -46,7 +69,6 @@ public class Marker : MonoBehaviour
         );
         Vector3 direction = muzzle.rotation * spread * Vector3.forward;
 
-        Paintball ball = pool.Get();
         ball.Launch(
             muzzle.position,
             direction * data.MuzzleVelocity,
