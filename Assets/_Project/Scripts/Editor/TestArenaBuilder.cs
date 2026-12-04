@@ -1,0 +1,631 @@
+using System.IO;
+using System.Linq;
+using Unity.AI.Navigation;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+/*
+ * Builds the playable test arena from the scripts: settings assets, the
+ * player and bot prefabs, and a scene with a small field, cover, spawns,
+ * a baked NavMesh and the match running.
+ *
+ * Runs by itself the first time the project opens without the scene, and
+ * again from Tools > UnityPB > Rebuild Test Arena. Everything it makes is
+ * ordinary assets, so once built they can be edited by hand and committed;
+ * rebuilding overwrites them.
+ */
+[InitializeOnLoad]
+public static class TestArenaBuilder
+{
+    private const string Root = "Assets/_Project";
+    private const string ScenePath = Root + "/Scenes/TestArena.unity";
+    private const string InputPath = Root + "/Input/PlayerControls.inputactions";
+    private const string AutoBuildKey = "UnityPB.TestArenaAutoBuildTried";
+
+    private const int BodyLayer = 8;
+    private const int HitboxLayer = 9;
+
+    static TestArenaBuilder()
+    {
+        if (Application.isBatchMode || SessionState.GetBool(AutoBuildKey, false))
+            return;
+        SessionState.SetBool(AutoBuildKey, true);
+        EditorApplication.delayCall += () =>
+        {
+            if (File.Exists(ScenePath))
+                return;
+            Build();
+        };
+    }
+
+    [MenuItem("Tools/UnityPB/Rebuild Test Arena")]
+    private static void RebuildFromMenu()
+    {
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+            return;
+        Build();
+    }
+
+    public static void Build()
+    {
+        EnsureFolders();
+        EnsureLayer(BodyLayer, "Body");
+        EnsureLayer(HitboxLayer, "Hitbox");
+        // Bodies must not trip over their own hitboxes, and hitboxes never collide.
+        IgnoreCollision(BodyLayer, HitboxLayer);
+        IgnoreCollision(HitboxLayer, HitboxLayer);
+
+        AssetDatabase.ImportAsset(InputPath);
+        InputActionReference move = ActionRef("Move");
+        InputActionReference look = ActionRef("Look");
+        InputActionReference attack = ActionRef("Attack");
+        InputActionReference crouch = ActionRef("Crouch");
+        if (move == null || look == null || attack == null || crouch == null)
+        {
+            Debug.LogError($"TestArenaBuilder: could not find Move/Look/Attack/Crouch in {InputPath}.");
+            return;
+        }
+
+        Material red = MakeMaterial("Red", new Color(0.85f, 0.2f, 0.2f));
+        Material blue = MakeMaterial("Blue", new Color(0.2f, 0.4f, 0.9f));
+        Material ground = MakeMaterial("Ground", new Color(0.35f, 0.5f, 0.3f));
+        Material bunker = MakeMaterial("Bunker", new Color(0.75f, 0.7f, 0.55f));
+        Material paint = MakeMaterial("Paint", new Color(1f, 0.85f, 0.1f));
+        Material gun = MakeMaterial("Gun", new Color(0.15f, 0.15f, 0.15f));
+
+        WeaponData weapon = MakeAsset<WeaponData>("Settings/Marker.asset");
+        CoverSettings coverSettings = MakeAsset<CoverSettings>("Settings/CoverSettings.asset");
+        MatchRules rules = MakeAsset<MatchRules>("Settings/MatchRules.asset");
+        StanceSettings stances = MakeStanceSettings();
+
+        Paintball ballPrefab = MakeBallPrefab(paint);
+        GameObject splatPrefab = MakeSplatPrefab(paint);
+        Button markerPrefab = MakeCoverMarkerPrefab();
+
+        GameObject playerPrefab = MakeBodyPrefab("Player", true, stances, coverSettings, weapon, gun, move, look, attack, crouch);
+        GameObject botPrefab = MakeBodyPrefab("Bot", false, stances, coverSettings, weapon, gun, null, null, null, null);
+
+        BuildScene(playerPrefab, botPrefab, ballPrefab, splatPrefab, markerPrefab, rules, red, blue, ground, bunker);
+
+        AssetDatabase.SaveAssets();
+        Debug.Log($"TestArenaBuilder: built {ScenePath}. Press Play.");
+    }
+
+    // ---------------------------------------------------------------- assets
+
+    private static void EnsureFolders()
+    {
+        foreach (string sub in new[] { "Scenes", "Prefabs", "Settings", "Materials" })
+            if (!AssetDatabase.IsValidFolder($"{Root}/{sub}"))
+                AssetDatabase.CreateFolder(Root, sub);
+    }
+
+    private static void EnsureLayer(int index, string name)
+    {
+        Object tagManager = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0];
+        SerializedObject so = new SerializedObject(tagManager);
+        SerializedProperty layers = so.FindProperty("layers");
+        SerializedProperty slot = layers.GetArrayElementAtIndex(index);
+        if (slot.stringValue == name)
+            return;
+        if (!string.IsNullOrEmpty(slot.stringValue))
+            Debug.LogWarning($"TestArenaBuilder: layer {index} was '{slot.stringValue}', renaming to '{name}'.");
+        slot.stringValue = name;
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    /// Written to the project's physics settings, so it holds in play mode and builds.
+    private static void IgnoreCollision(int a, int b)
+    {
+        Physics.IgnoreLayerCollision(a, b, true);
+        Object dynamics = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/DynamicsManager.asset")[0];
+        SerializedObject so = new SerializedObject(dynamics);
+        SerializedProperty matrix = so.FindProperty("m_LayerCollisionMatrix");
+        if (matrix == null || matrix.arraySize < 32)
+            return;
+        SerializedProperty rowA = matrix.GetArrayElementAtIndex(a);
+        SerializedProperty rowB = matrix.GetArrayElementAtIndex(b);
+        rowA.longValue &= ~(1L << b);
+        rowB.longValue &= ~(1L << a);
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    private static InputActionReference ActionRef(string action)
+    {
+        return AssetDatabase.LoadAllAssetsAtPath(InputPath)
+            .OfType<InputActionReference>()
+            .FirstOrDefault(r => r.action != null && r.action.name == action);
+    }
+
+    private static T MakeAsset<T>(string relativePath) where T : ScriptableObject
+    {
+        string path = $"{Root}/{relativePath}";
+        T existing = AssetDatabase.LoadAssetAtPath<T>(path);
+        if (existing != null)
+            return existing;
+        T asset = ScriptableObject.CreateInstance<T>();
+        AssetDatabase.CreateAsset(asset, path);
+        return asset;
+    }
+
+    private static StanceSettings MakeStanceSettings()
+    {
+        StanceSettings asset = MakeAsset<StanceSettings>("Settings/StanceSettings.asset");
+        SerializedObject so = new SerializedObject(asset);
+        // The body's pivot is its centre when standing, so camera heights are
+        // measured from 1 m above the feet.
+        SetProfile(so, "standing", 2.0f, 0.7f, 1.0f, 0.4f);
+        SetProfile(so, "crouched", 1.2f, 0.0f, 0.6f, 0.4f);
+        SetProfile(so, "prone", 0.6f, -0.6f, 0.3f, 0.3f);
+        so.FindProperty("transitionDuration").floatValue = 0.25f;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        return asset;
+    }
+
+    private static void SetProfile(SerializedObject so, string stance, float height, float camera, float speed, float radius)
+    {
+        SerializedProperty p = so.FindProperty(stance);
+        p.FindPropertyRelative("colliderHeight").floatValue = height;
+        p.FindPropertyRelative("cameraHeight").floatValue = camera;
+        p.FindPropertyRelative("speedMultiplier").floatValue = speed;
+        p.FindPropertyRelative("colliderRadius").floatValue = radius;
+    }
+
+    private static Material MakeMaterial(string name, Color colour)
+    {
+        string path = $"{Root}/Materials/{name}.mat";
+        Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (mat == null)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null || UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline == null)
+                shader = Shader.Find("Standard");
+            mat = new Material(shader);
+            AssetDatabase.CreateAsset(mat, path);
+        }
+        mat.color = colour;
+        EditorUtility.SetDirty(mat);
+        return mat;
+    }
+
+    private static GameObject SavePrefab(GameObject go, string name)
+    {
+        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{Root}/Prefabs/{name}.prefab");
+        Object.DestroyImmediate(go);
+        return prefab;
+    }
+
+    private static Paintball MakeBallPrefab(Material paint)
+    {
+        GameObject go = Primitive(PrimitiveType.Sphere, "Paintball", null, Vector3.zero, Vector3.one * 0.1f, paint);
+        Paintball ball = go.AddComponent<Paintball>();
+        Set(ball, "radius", 0.05f);
+        SetMask(ball, "hitLayers", (1 << 0) | (1 << HitboxLayer));
+        return SavePrefab(go, "Paintball").GetComponent<Paintball>();
+    }
+
+    private static GameObject MakeSplatPrefab(Material paint)
+    {
+        GameObject go = Primitive(PrimitiveType.Quad, "Splat", null, Vector3.zero, Vector3.one, paint);
+        go.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        return SavePrefab(go, "Splat");
+    }
+
+    private static Button MakeCoverMarkerPrefab()
+    {
+        GameObject go = new GameObject("CoverMarker", typeof(RectTransform), typeof(Image), typeof(Button));
+        RectTransform rect = go.GetComponent<RectTransform>();
+        rect.sizeDelta = new Vector2(80f, 80f);
+        Image image = go.GetComponent<Image>();
+        image.color = new Color(1f, 1f, 1f, 0.6f);
+        go.GetComponent<Button>().targetGraphic = image;
+        return SavePrefab(go, "CoverMarker").GetComponent<Button>();
+    }
+
+    // ---------------------------------------------------------------- bodies
+
+    /// One body, used for the human and the bots. The pivot is the centre of
+    /// the standing capsule, which PlayerStance and PlayerMovement assume.
+    private static GameObject MakeBodyPrefab(
+        string name, bool human, StanceSettings stances, CoverSettings coverSettings, WeaponData weapon, Material gunMat,
+        InputActionReference move, InputActionReference look, InputActionReference attack, InputActionReference crouch)
+    {
+        GameObject root = new GameObject(name);
+
+        CharacterController controller = root.AddComponent<CharacterController>();
+        controller.height = 2f;
+        controller.radius = 0.4f;
+        controller.center = Vector3.zero;
+
+        // Visual: a unit capsule, which PlayerVisual rescales to match the controller.
+        GameObject visual = Primitive(PrimitiveType.Capsule, "Visual", root.transform, Vector3.zero, Vector3.one, null);
+
+        Transform pivot = Child("CameraPivot", root.transform, new Vector3(0f, 0.7f, 0f));
+        Transform gunArm = Child("GunArm", pivot, new Vector3(0.25f, -0.2f, 0.3f));
+        Primitive(PrimitiveType.Cube, "Viewmodel", gunArm, new Vector3(0f, 0f, 0.25f), new Vector3(0.08f, 0.1f, 0.5f), gunMat);
+        Transform muzzle = Child("Muzzle", gunArm, new Vector3(0f, 0f, 0.55f));
+
+        // Hitboxes: one set per stance. Feet are at y = -1 in this space.
+        Transform hitboxRoot = Child("Hitboxes", root.transform, Vector3.zero);
+        GameObject standing = Child("Standing", hitboxRoot, Vector3.zero).gameObject;
+        HitboxBox(standing.transform, HitZone.Legs, new Vector3(0f, -0.55f, 0f), new Vector3(0.5f, 0.9f, 0.4f));
+        HitboxBox(standing.transform, HitZone.Torso, new Vector3(0f, 0.25f, 0f), new Vector3(0.6f, 0.7f, 0.4f));
+        HitboxSphere(standing.transform, HitZone.Head, new Vector3(0f, 0.75f, 0f), 0.15f);
+        GameObject crouched = Child("Crouched", hitboxRoot, Vector3.zero).gameObject;
+        HitboxBox(crouched.transform, HitZone.Legs, new Vector3(0f, -0.8f, 0.1f), new Vector3(0.5f, 0.4f, 0.6f));
+        HitboxBox(crouched.transform, HitZone.Torso, new Vector3(0f, -0.35f, 0f), new Vector3(0.6f, 0.5f, 0.4f));
+        HitboxSphere(crouched.transform, HitZone.Head, new Vector3(0f, 0.05f, 0f), 0.15f);
+        GameObject prone = Child("Prone", hitboxRoot, Vector3.zero).gameObject;
+        HitboxBox(prone.transform, HitZone.Legs, new Vector3(0f, -0.85f, -0.7f), new Vector3(0.5f, 0.3f, 0.9f));
+        HitboxBox(prone.transform, HitZone.Torso, new Vector3(0f, -0.8f, 0.1f), new Vector3(0.6f, 0.35f, 0.7f));
+        HitboxSphere(prone.transform, HitZone.Head, new Vector3(0f, -0.75f, 0.6f), 0.15f);
+
+        PlayerMovement movement = root.AddComponent<PlayerMovement>();
+
+        PlayerLook playerLook = root.AddComponent<PlayerLook>();
+        Set(playerLook, "cameraPivot", pivot);
+        Set(playerLook, "baseCameraOffset", new Vector3(0f, 0.7f, 0f));
+
+        PlayerStance stance = root.AddComponent<PlayerStance>();
+        Set(stance, "settings", stances);
+        Set(stance, "movement", movement);
+        Set(stance, "look", playerLook);
+        SetMask(stance, "headroomBlockers", 1 << 0);
+        Set(stance, "standingHitboxes", standing);
+        Set(stance, "crouchedHitboxes", crouched);
+        Set(stance, "proneHitboxes", prone);
+
+        PlayerVisual playerVisual = root.AddComponent<PlayerVisual>();
+        Set(playerVisual, "visual", visual.transform);
+        Set(playerVisual, "hitboxRoot", hitboxRoot);
+
+        Combatant combatant = root.AddComponent<Combatant>(); // adds Health and Team
+        Set(combatant, "hitboxRoot", hitboxRoot.gameObject);
+        Set(combatant, "visual", visual);
+
+        Marker marker = root.AddComponent<Marker>();
+        Set(marker, "data", weapon);
+        Set(marker, "muzzle", muzzle);
+        Set(marker, "owner", root);
+        // "pool" is a scene object, wired on each instance.
+
+        PlayerStateMachine machine = root.AddComponent<PlayerStateMachine>();
+        Set(machine, "movement", movement);
+        Set(machine, "marker", marker);
+        Set(machine, "look", playerLook);
+        Set(machine, "stance", stance);
+        Set(machine, "coverSettings", coverSettings);
+        Set(machine, "combatant", combatant);
+
+        EliminationHandler elimination = root.AddComponent<EliminationHandler>();
+        MonoBehaviour[] toDisable;
+
+        if (human)
+        {
+            Camera camera = pivot.gameObject.AddComponent<Camera>();
+            camera.nearClipPlane = 0.05f;
+            camera.fieldOfView = 70f;
+            pivot.gameObject.AddComponent<AudioListener>();
+            pivot.gameObject.tag = "MainCamera";
+
+            GunArmPlacement arm = root.AddComponent<GunArmPlacement>();
+            Set(arm, "gunArm", gunArm);
+            Set(arm, "controller", controller);
+
+            PlayerInputReader input = root.AddComponent<PlayerInputReader>();
+            Set(input, "stateMachine", machine);
+            Set(input, "moveAction", move);
+            Set(input, "lookAction", look);
+            Set(input, "attackAction", attack);
+            Set(input, "crouchAction", crouch);
+            Set(input, "look", playerLook);
+            // "coverMarkers" is a scene object, wired on the instance.
+
+            toDisable = new MonoBehaviour[] { input, machine, movement };
+        }
+        else
+        {
+            BotVision vision = root.AddComponent<BotVision>();
+            Set(vision, "eye", pivot);
+            SetMask(vision, "sightBlockers", 1 << 0);
+
+            BotHearing hearing = root.AddComponent<BotHearing>();
+
+            BotAim aim = root.AddComponent<BotAim>();
+            Set(aim, "vision", vision);
+            Set(aim, "look", playerLook);
+            Set(aim, "eye", pivot);
+
+            BotFiring firing = root.AddComponent<BotFiring>();
+            Set(firing, "vision", vision);
+            Set(firing, "aim", aim);
+            Set(firing, "stateMachine", machine);
+
+            BotBrain brain = root.AddComponent<BotBrain>();
+            Set(brain, "vision", vision);
+            Set(brain, "hearing", hearing);
+            Set(brain, "aim", aim);
+            Set(brain, "eye", pivot);
+            Set(brain, "marker", marker);
+            Set(brain, "stateMachine", machine);
+
+            BotCover cover = root.AddComponent<BotCover>();
+            Set(cover, "self", combatant);
+
+            BotDecision decision = root.AddComponent<BotDecision>();
+            Set(decision, "stateMachine", machine);
+            Set(decision, "vision", vision);
+            Set(decision, "hearing", hearing);
+            Set(decision, "cover", cover);
+            Set(decision, "self", combatant);
+
+            toDisable = new MonoBehaviour[] { decision, brain, firing, aim, vision, hearing, machine, movement };
+        }
+
+        SetArray(elimination, "behavioursToDisable", toDisable);
+        SetArray(elimination, "objectsToHide", new Object[] { visual });
+
+        SetLayerRecursive(root, BodyLayer);
+        foreach (Hitbox hitbox in hitboxRoot.GetComponentsInChildren<Hitbox>(true))
+            hitbox.gameObject.layer = HitboxLayer;
+
+        return SavePrefab(root, name);
+    }
+
+    private static void HitboxBox(Transform parent, HitZone zone, Vector3 position, Vector3 size)
+    {
+        GameObject go = Child(zone.ToString(), parent, position).gameObject;
+        go.AddComponent<BoxCollider>().size = size;
+        Set(go.AddComponent<Hitbox>(), "zone", (int)zone);
+    }
+
+    private static void HitboxSphere(Transform parent, HitZone zone, Vector3 position, float radius)
+    {
+        GameObject go = Child(zone.ToString(), parent, position).gameObject;
+        go.AddComponent<SphereCollider>().radius = radius;
+        Set(go.AddComponent<Hitbox>(), "zone", (int)zone);
+    }
+
+    // ---------------------------------------------------------------- scene
+
+    private static void BuildScene(
+        GameObject playerPrefab, GameObject botPrefab, Paintball ballPrefab, GameObject splatPrefab, Button markerPrefab,
+        MatchRules rules, Material red, Material blue, Material groundMat, Material bunkerMat)
+    {
+        Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+        GameObject sun = new GameObject("Directional Light");
+        Light light = sun.AddComponent<Light>();
+        light.type = LightType.Directional;
+        light.shadows = LightShadows.Soft;
+        sun.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
+
+        // Field: 30 m wide, 50 m long, red end at -z, blue end at +z.
+        GameObject field = new GameObject("Field");
+        Primitive(PrimitiveType.Plane, "Ground", field.transform, Vector3.zero, new Vector3(3f, 1f, 5f), groundMat, keepCollider: true);
+        Wall(field.transform, new Vector3(-15.5f, 1f, 0f), new Vector3(1f, 2f, 50f), bunkerMat);
+        Wall(field.transform, new Vector3(15.5f, 1f, 0f), new Vector3(1f, 2f, 50f), bunkerMat);
+        Wall(field.transform, new Vector3(0f, 1f, -25.5f), new Vector3(32f, 2f, 1f), bunkerMat);
+        Wall(field.transform, new Vector3(0f, 1f, 25.5f), new Vector3(32f, 2f, 1f), bunkerMat);
+
+        Transform redEnd = Child("Red End", field.transform, new Vector3(0f, 0f, -22f));
+        Transform blueEnd = Child("Blue End", field.transform, new Vector3(0f, 0f, 22f));
+        FieldLayout layout = field.AddComponent<FieldLayout>();
+        Set(layout, "redEnd", redEnd);
+        Set(layout, "blueEnd", blueEnd);
+        Set(layout, "halfWidth", 14f);
+
+        // Mirrored cover. Crouch bunkers are 1.2 m tall: a crouched head is
+        // hidden, a standing one is not. The two tall ones are stand-up cover.
+        Transform cover = Child("Cover", field.transform, Vector3.zero);
+        float[] rows = { 6f, 13f };
+        float[] columns = { -8f, 0f, 8f };
+        int n = 0;
+        foreach (float z in rows)
+            foreach (float x in columns)
+            {
+                Bunker(cover, $"Bunker {++n}", new Vector3(x, 0f, -z), 3f, 1.2f, Stance.Crouched, bunkerMat);
+                Bunker(cover, $"Bunker {++n}", new Vector3(x, 0f, z), 3f, 1.2f, Stance.Crouched, bunkerMat);
+            }
+        Bunker(cover, $"Bunker {++n}", new Vector3(-4f, 0f, 0f), 2f, 1.2f, Stance.Crouched, bunkerMat);
+        Bunker(cover, $"Bunker {++n}", new Vector3(4f, 0f, 0f), 2f, 1.2f, Stance.Crouched, bunkerMat);
+        Bunker(cover, $"Tower {++n}", new Vector3(-11f, 0f, -2.5f), 1.5f, 2.4f, Stance.Standing, bunkerMat);
+        Bunker(cover, $"Tower {++n}", new Vector3(11f, 0f, 2.5f), 1.5f, 2.4f, Stance.Standing, bunkerMat);
+
+        NavMeshSurface surface = field.AddComponent<NavMeshSurface>();
+        surface.collectObjects = CollectObjects.Children;
+        surface.layerMask = 1 << 0;
+
+        // Spawns: three per team on the back line.
+        Transform spawns = new GameObject("Spawn Points").transform;
+        Spawn(spawns, TeamId.Red, new Vector3(-6f, 1.1f, -21f), BotRole.Laner, Lane.Left);
+        Spawn(spawns, TeamId.Red, new Vector3(0f, 1.1f, -21f), BotRole.BackAnchor, Lane.Centre);
+        Spawn(spawns, TeamId.Red, new Vector3(6f, 1.1f, -21f), BotRole.SnakeRunner, Lane.Right);
+        Spawn(spawns, TeamId.Blue, new Vector3(6f, 1.1f, 21f), BotRole.Laner, Lane.Left);
+        Spawn(spawns, TeamId.Blue, new Vector3(0f, 1.1f, 21f), BotRole.BackAnchor, Lane.Centre);
+        Spawn(spawns, TeamId.Blue, new Vector3(-6f, 1.1f, 21f), BotRole.SnakeRunner, Lane.Right);
+
+        // Match systems.
+        GameObject game = new GameObject("Game");
+        game.AddComponent<PerformanceSettings>();
+        MatchManager match = game.AddComponent<MatchManager>();
+        Set(match, "rules", rules);
+        RoundManager rounds = game.AddComponent<RoundManager>();
+        Set(rounds, "match", match);
+        game.AddComponent<Spawner>();
+        game.AddComponent<MatchOverScreen>();
+
+        PaintballPool pool = new GameObject("Paintball Pool").AddComponent<PaintballPool>();
+        Set(pool, "prefab", ballPrefab);
+        SplatManager splats = new GameObject("Splats").AddComponent<SplatManager>();
+        Set(splats, "splatPrefab", splatPrefab);
+
+        GameObject debug = new GameObject("Debug");
+        DebugHud hud = debug.AddComponent<DebugHud>();
+        DebugMenu menu = debug.AddComponent<DebugMenu>();
+        Set(menu, "hud", hud);
+        debug.AddComponent<LogFile>();
+        debug.AddComponent<EliminationLogger>();
+        debug.AddComponent<MatchLogger>();
+
+        GameObject events = new GameObject("EventSystem");
+        events.AddComponent<EventSystem>();
+        events.AddComponent<InputSystemUIInputModule>();
+
+        // Bodies: the human plus two bots on red, three bots on blue.
+        GameObject player = Body(playerPrefab, "Player", TeamId.Red, new Vector3(0f, 1.1f, -21f), red, pool);
+        Body(botPrefab, "Red Bot 1", TeamId.Red, new Vector3(-6f, 1.1f, -21f), red, pool);
+        Body(botPrefab, "Red Bot 2", TeamId.Red, new Vector3(6f, 1.1f, -21f), red, pool);
+        Body(botPrefab, "Blue Bot 1", TeamId.Blue, new Vector3(6f, 1.1f, 21f), blue, pool);
+        Body(botPrefab, "Blue Bot 2", TeamId.Blue, new Vector3(0f, 1.1f, 21f), blue, pool);
+        Body(botPrefab, "Blue Bot 3", TeamId.Blue, new Vector3(-6f, 1.1f, 21f), blue, pool);
+
+        // Cover markers: tap one to run to that cover.
+        GameObject canvasGo = new GameObject("HUD Canvas", typeof(RectTransform));
+        Canvas canvas = canvasGo.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvasGo.AddComponent<CanvasScaler>();
+        canvasGo.AddComponent<GraphicRaycaster>();
+        RectTransform markerParent = new GameObject("Cover Markers", typeof(RectTransform)).GetComponent<RectTransform>();
+        markerParent.SetParent(canvasGo.transform, false);
+        markerParent.anchorMin = Vector2.zero;
+        markerParent.anchorMax = Vector2.one;
+        markerParent.offsetMin = Vector2.zero;
+        markerParent.offsetMax = Vector2.zero;
+        CoverMarkerDisplay markers = canvasGo.AddComponent<CoverMarkerDisplay>();
+        Set(markers, "viewCamera", player.GetComponentInChildren<Camera>());
+        Set(markers, "player", player.transform);
+        Set(markers, "markerPrefab", markerPrefab);
+        Set(markers, "markerParent", markerParent);
+        Set(markers, "playerCombatant", player.GetComponent<Combatant>());
+        SetMask(markers, "sightBlockers", 1 << 0);
+        Set(player.GetComponent<PlayerInputReader>(), "coverMarkers", markers);
+
+        // Bake after everything is placed; only the field's own children count.
+        surface.BuildNavMesh();
+        string navPath = $"{Root}/Scenes/TestArena_NavMesh.asset";
+        AssetDatabase.DeleteAsset(navPath);
+        AssetDatabase.CreateAsset(surface.navMeshData, navPath);
+        EditorUtility.SetDirty(surface);
+
+        EditorSceneManager.SaveScene(scene, ScenePath);
+        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+    }
+
+    private static GameObject Body(GameObject prefab, string name, TeamId team, Vector3 position, Material colour, PaintballPool pool)
+    {
+        GameObject go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+        go.name = name;
+        go.transform.position = position;
+        go.transform.rotation = Quaternion.LookRotation(team == TeamId.Red ? Vector3.forward : Vector3.back);
+        Set(go.GetComponent<Team>(), "id", (int)team);
+        Set(go.GetComponent<Marker>(), "pool", pool);
+        go.transform.Find("Visual").GetComponent<Renderer>().sharedMaterial = colour;
+        return go;
+    }
+
+    private static void Spawn(Transform parent, TeamId team, Vector3 position, BotRole role, Lane lane)
+    {
+        GameObject go = new GameObject($"{team} Spawn ({role}, {lane})");
+        go.transform.SetParent(parent, false);
+        go.transform.position = position;
+        go.transform.rotation = Quaternion.LookRotation(team == TeamId.Red ? Vector3.forward : Vector3.back);
+        SpawnPoint point = go.AddComponent<SpawnPoint>();
+        Set(point, "team", (int)team);
+        Set(point, "role", (int)role);
+        Set(point, "lane", (int)lane);
+    }
+
+    /// A box lying across the field, with a cover line through its centre
+    /// running along its length. Its forward axis points down the field.
+    private static void Bunker(Transform parent, string name, Vector3 groundPosition, float width, float height, Stance stance, Material mat)
+    {
+        GameObject root = new GameObject(name);
+        root.transform.SetParent(parent, false);
+        root.transform.position = groundPosition;
+        Primitive(PrimitiveType.Cube, "Block", root.transform, new Vector3(0f, height * 0.5f, 0f), new Vector3(width, height, 0.8f), mat, keepCollider: true);
+        Transform start = Child("Start", root.transform, new Vector3(-width * 0.5f, 0f, 0f));
+        Transform end = Child("End", root.transform, new Vector3(width * 0.5f, 0f, 0f));
+        CoverSegment segment = root.AddComponent<CoverSegment>();
+        Set(segment, "occupyStance", (int)stance);
+        Set(segment, "start", start);
+        Set(segment, "end", end);
+    }
+
+    private static void Wall(Transform parent, Vector3 position, Vector3 size, Material mat)
+    {
+        Primitive(PrimitiveType.Cube, "Wall", parent, position, size, mat, keepCollider: true);
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private static Transform Child(string name, Transform parent, Vector3 localPosition)
+    {
+        Transform t = new GameObject(name).transform;
+        if (parent != null)
+            t.SetParent(parent, false);
+        t.localPosition = localPosition;
+        return t;
+    }
+
+    private static GameObject Primitive(PrimitiveType type, string name, Transform parent, Vector3 localPosition, Vector3 scale, Material mat, bool keepCollider = false)
+    {
+        GameObject go = GameObject.CreatePrimitive(type);
+        go.name = name;
+        if (parent != null)
+            go.transform.SetParent(parent, false);
+        go.transform.localPosition = localPosition;
+        go.transform.localScale = scale;
+        if (!keepCollider)
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+        if (mat != null)
+            go.GetComponent<Renderer>().sharedMaterial = mat;
+        return go;
+    }
+
+    private static void SetLayerRecursive(GameObject go, int layer)
+    {
+        foreach (Transform t in go.GetComponentsInChildren<Transform>(true))
+            t.gameObject.layer = layer;
+    }
+
+    private static SerializedProperty Prop(SerializedObject so, string field)
+    {
+        SerializedProperty p = so.FindProperty(field);
+        if (p == null)
+            Debug.LogError($"TestArenaBuilder: {so.targetObject.GetType().Name} has no serialized field '{field}'.");
+        return p;
+    }
+
+    private static void Apply(Object target, string field, System.Action<SerializedProperty> write)
+    {
+        SerializedObject so = new SerializedObject(target);
+        SerializedProperty p = Prop(so, field);
+        if (p == null)
+            return;
+        write(p);
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    private static void Set(Object target, string field, Object value) => Apply(target, field, p => p.objectReferenceValue = value);
+    private static void Set(Object target, string field, float value) => Apply(target, field, p => p.floatValue = value);
+    private static void Set(Object target, string field, int value) => Apply(target, field, p => p.intValue = value);
+    private static void Set(Object target, string field, Vector3 value) => Apply(target, field, p => p.vector3Value = value);
+    private static void SetMask(Object target, string field, int mask) => Apply(target, field, p => p.intValue = mask);
+
+    private static void SetArray(Object target, string field, Object[] values)
+    {
+        Apply(target, field, p =>
+        {
+            p.arraySize = values.Length;
+            for (int i = 0; i < values.Length; i++)
+                p.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
+        });
+    }
+}
