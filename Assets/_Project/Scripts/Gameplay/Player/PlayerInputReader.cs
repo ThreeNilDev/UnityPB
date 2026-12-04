@@ -35,6 +35,7 @@ public class PlayerInputReader : MonoBehaviour
         moveAction.action.Enable();
         lookAction.action.Enable();
         attackAction.action.Enable();
+        crouchAction.action.Enable();
 
         if (!UnityEngine.Device.Application.isMobilePlatform)
             Cursor.lockState = CursorLockMode.Locked;
@@ -48,6 +49,7 @@ public class PlayerInputReader : MonoBehaviour
         moveAction.action.Disable();
         lookAction.action.Disable();
         attackAction.action.Disable();
+        crouchAction.action.Disable();
 
         Cursor.lockState = CursorLockMode.None;
         if (coverMarkers != null)
