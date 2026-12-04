@@ -162,3 +162,9 @@ Assets/_Recovery/0 (1).unity
 !Assets/**/*.meta
 !Assets/DESIGN-FRIDGE.md
 !Assets/TODO.md
+
+# Photon Fusion 2 SDK and Simple KCC addon. Each developer imports them from
+# Photon (see README), so the SDK isn't redistributed from this public repo.
+# This also keeps the Photon App ID in PhotonAppSettings out of git.
+/[Aa]ssets/Photon/
+/[Aa]ssets/Photon.meta

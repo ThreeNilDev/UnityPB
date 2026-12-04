@@ -1,0 +1,256 @@
+#if UNITYPB_FUSION
+using System.IO;
+using System.Linq;
+using Fusion;
+using Fusion.Addons.SimpleKCC;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+
+/*
+ * Builds the networked test scene: a small walled field with some boxes to
+ * move around, four spawn points, the launcher, and the NetPlayer prefab.
+ *
+ * Kept apart from the single-player TestArena on purpose: the bots, cover and
+ * rounds there aren't networked yet, and come across one system at a time.
+ *
+ * Runs by itself the first time the networking code switches on, and again
+ * from Tools > UnityPB > Rebuild Network Arena.
+ */
+[InitializeOnLoad]
+public static class NetworkArenaBuilder
+{
+    private const string Root = "Assets/_Project";
+    private const string ScenePath = Root + "/Scenes/NetworkArena.unity";
+    private const string PrefabPath = Root + "/Prefabs/Network/NetPlayer.prefab";
+    private const string InputPath = Root + "/Input/PlayerControls.inputactions";
+    private const string AutoBuildKey = "UnityPB.NetworkArenaAutoBuildTried";
+
+    static NetworkArenaBuilder()
+    {
+        if (Application.isBatchMode || SessionState.GetBool(AutoBuildKey, false))
+            return;
+        SessionState.SetBool(AutoBuildKey, true);
+        EditorApplication.delayCall += () =>
+        {
+            if (File.Exists(ScenePath))
+                return;
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                return;
+            Build();
+        };
+    }
+
+    [MenuItem("Tools/UnityPB/Rebuild Network Arena")]
+    private static void RebuildFromMenu()
+    {
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+            return;
+        Build();
+    }
+
+    public static void Build()
+    {
+        foreach (string folder in new[] { "Scenes", "Prefabs", "Materials" })
+            if (!AssetDatabase.IsValidFolder($"{Root}/{folder}"))
+                AssetDatabase.CreateFolder(Root, folder);
+        if (!AssetDatabase.IsValidFolder($"{Root}/Prefabs/Network"))
+            AssetDatabase.CreateFolder($"{Root}/Prefabs", "Network");
+
+        Material ground = MakeMaterial("Ground", new Color(0.35f, 0.5f, 0.3f));
+        Material block = MakeMaterial("Bunker", new Color(0.75f, 0.7f, 0.55f));
+        Material playerMat = MakeMaterial("NetPlayer", new Color(0.9f, 0.55f, 0.15f));
+
+        NetworkObject player = MakePlayerPrefab(playerMat);
+        BuildScene(player, ground, block);
+        AddSceneToBuild();
+
+        AssetDatabase.SaveAssets();
+        Debug.Log($"NetworkArenaBuilder: built {ScenePath}. Press Play, then Quick Play. " +
+                  "For a second player, make a build (File > Build And Run) and Quick Play the same session name.");
+    }
+
+    // ---------------------------------------------------------------- prefab
+
+    private static NetworkObject MakePlayerPrefab(Material mat)
+    {
+        var root = new GameObject("NetPlayer");
+        NetworkObject networkObject = root.AddComponent<NetworkObject>();
+
+        Rigidbody body = root.GetComponent<Rigidbody>();
+        if (body == null)
+            body = root.AddComponent<Rigidbody>();
+        body.isKinematic = true;
+
+        root.AddComponent<SimpleKCC>();
+        NetPlayer netPlayer = root.AddComponent<NetPlayer>();
+
+        // The KCC's origin is at the feet.
+        GameObject visual = new GameObject("Body");
+        visual.transform.SetParent(root.transform, false);
+        Primitive(PrimitiveType.Capsule, "Capsule", visual.transform, new Vector3(0f, 0.9f, 0f), new Vector3(0.7f, 0.9f, 0.7f), mat);
+        Primitive(PrimitiveType.Cube, "Visor", visual.transform, new Vector3(0f, 1.55f, 0.3f), new Vector3(0.45f, 0.15f, 0.15f), null);
+
+        Transform pivot = new GameObject("Camera Pivot").transform;
+        pivot.SetParent(root.transform, false);
+        pivot.localPosition = new Vector3(0f, 1.6f, 0f);
+
+        var camObject = new GameObject("View Camera");
+        camObject.transform.SetParent(pivot, false);
+        Camera cam = camObject.AddComponent<Camera>();
+        cam.nearClipPlane = 0.05f;
+        cam.fieldOfView = 75f;
+        cam.enabled = false;
+        AudioListener listener = camObject.AddComponent<AudioListener>();
+        listener.enabled = false;
+
+        Set(netPlayer, "cameraPivot", pivot);
+        Set(netPlayer, "viewCamera", cam);
+        Set(netPlayer, "body", visual);
+
+        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
+        Object.DestroyImmediate(root);
+        return prefab.GetComponent<NetworkObject>();
+    }
+
+    // ---------------------------------------------------------------- scene
+
+    private static void BuildScene(NetworkObject playerPrefab, Material groundMat, Material blockMat)
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+        var sun = new GameObject("Directional Light");
+        Light light = sun.AddComponent<Light>();
+        light.type = LightType.Directional;
+        light.shadows = LightShadows.Soft;
+        sun.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
+
+        // 30 x 50 m, like the single-player field.
+        Transform field = new GameObject("Field").transform;
+        Primitive(PrimitiveType.Plane, "Ground", field, Vector3.zero, new Vector3(3f, 1f, 5f), groundMat, keepCollider: true);
+        Primitive(PrimitiveType.Cube, "Wall", field, new Vector3(-15.5f, 1.5f, 0f), new Vector3(1f, 3f, 50f), blockMat, true);
+        Primitive(PrimitiveType.Cube, "Wall", field, new Vector3(15.5f, 1.5f, 0f), new Vector3(1f, 3f, 50f), blockMat, true);
+        Primitive(PrimitiveType.Cube, "Wall", field, new Vector3(0f, 1.5f, -25.5f), new Vector3(32f, 3f, 1f), blockMat, true);
+        Primitive(PrimitiveType.Cube, "Wall", field, new Vector3(0f, 1.5f, 25.5f), new Vector3(32f, 3f, 1f), blockMat, true);
+
+        // Something to hide behind and something to jump on.
+        float[] rows = { -12f, -5f, 5f, 12f };
+        float[] columns = { -8f, 0f, 8f };
+        foreach (float z in rows)
+            foreach (float x in columns)
+                Primitive(PrimitiveType.Cube, "Block", field, new Vector3(x, 0.6f, z), new Vector3(3f, 1.2f, 0.8f), blockMat, true);
+        Primitive(PrimitiveType.Cube, "Step", field, new Vector3(-10f, 0.25f, 0f), new Vector3(2f, 0.5f, 2f), blockMat, true);
+        Primitive(PrimitiveType.Cube, "Platform", field, new Vector3(-10f, 0.75f, 2.5f), new Vector3(2f, 1.5f, 3f), blockMat, true);
+
+        Transform spawns = new GameObject("Spawn Points").transform;
+        Transform[] points =
+        {
+            SpawnPoint(spawns, new Vector3(-6f, 0.1f, -21f), 0f),
+            SpawnPoint(spawns, new Vector3(6f, 0.1f, 21f), 180f),
+            SpawnPoint(spawns, new Vector3(6f, 0.1f, -21f), 0f),
+            SpawnPoint(spawns, new Vector3(-6f, 0.1f, 21f), 180f),
+        };
+
+        var lobbyCam = new GameObject("Lobby Camera");
+        lobbyCam.transform.SetPositionAndRotation(new Vector3(0f, 25f, -30f), Quaternion.Euler(40f, 0f, 0f));
+        Camera cam = lobbyCam.AddComponent<Camera>();
+        lobbyCam.AddComponent<AudioListener>();
+
+        var network = new GameObject("Network");
+        NetInputCollector collector = network.AddComponent<NetInputCollector>();
+        Set(collector, "moveAction", ActionRef("Move"));
+        Set(collector, "lookAction", ActionRef("Look"));
+        Set(collector, "attackAction", ActionRef("Attack"));
+        Set(collector, "crouchAction", ActionRef("Crouch"));
+
+        NetLauncher launcher = network.AddComponent<NetLauncher>();
+        Set(launcher, "playerPrefab", playerPrefab);
+        Set(launcher, "lobbyCamera", cam);
+        SetArray(launcher, "spawnPoints", points);
+
+        EditorSceneManager.SaveScene(SceneManager.GetActiveScene(), ScenePath);
+    }
+
+    private static Transform SpawnPoint(Transform parent, Vector3 position, float yaw)
+    {
+        Transform t = new GameObject("Spawn").transform;
+        t.SetParent(parent, false);
+        t.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+        return t;
+    }
+
+    private static void AddSceneToBuild()
+    {
+        EditorBuildSettingsScene[] scenes = EditorBuildSettings.scenes;
+        if (scenes.Any(s => s.path == ScenePath))
+            return;
+        EditorBuildSettings.scenes = scenes.Append(new EditorBuildSettingsScene(ScenePath, true)).ToArray();
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private static InputActionReference ActionRef(string action)
+    {
+        InputActionReference found = AssetDatabase.LoadAllAssetsAtPath(InputPath)
+            .OfType<InputActionReference>()
+            .FirstOrDefault(r => r.action != null && r.action.name == action);
+        if (found == null)
+            Debug.LogError($"NetworkArenaBuilder: no '{action}' action in {InputPath}.");
+        return found;
+    }
+
+    private static Material MakeMaterial(string name, Color colour)
+    {
+        string path = $"{Root}/Materials/{name}.mat";
+        Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (mat != null)
+            return mat;
+
+        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+        if (shader == null || UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline == null)
+            shader = Shader.Find("Standard");
+        mat = new Material(shader) { color = colour };
+        AssetDatabase.CreateAsset(mat, path);
+        return mat;
+    }
+
+    private static GameObject Primitive(PrimitiveType type, string name, Transform parent, Vector3 localPosition, Vector3 scale, Material mat, bool keepCollider = false)
+    {
+        GameObject go = GameObject.CreatePrimitive(type);
+        go.name = name;
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = localPosition;
+        go.transform.localScale = scale;
+        if (!keepCollider)
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+        if (mat != null)
+            go.GetComponent<Renderer>().sharedMaterial = mat;
+        return go;
+    }
+
+    private static void Set(Object target, string field, Object value)
+    {
+        var so = new SerializedObject(target);
+        SerializedProperty p = so.FindProperty(field);
+        if (p == null)
+        {
+            Debug.LogError($"NetworkArenaBuilder: {target.GetType().Name} has no field '{field}'.");
+            return;
+        }
+        p.objectReferenceValue = value;
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    private static void SetArray(Object target, string field, Object[] values)
+    {
+        var so = new SerializedObject(target);
+        SerializedProperty p = so.FindProperty(field);
+        p.arraySize = values.Length;
+        for (int i = 0; i < values.Length; i++)
+            p.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+}
+#endif

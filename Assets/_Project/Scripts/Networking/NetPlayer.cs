@@ -1,0 +1,106 @@
+#if UNITYPB_FUSION
+using Fusion;
+using Fusion.Addons.SimpleKCC;
+using UnityEngine;
+
+/*
+ * A networked player body: predicted, host-authoritative movement and look.
+ *
+ * FixedUpdateNetwork runs on the host for every player and, on a client, for
+ * its own player only, including re-runs of past ticks when the host's answer
+ * arrives. So everything here reads from the tick's input and networked state
+ * only: no Time.deltaTime, no Update, no UnityEngine.Random.
+ *
+ * Everyone else's body is interpolated between snapshots by the KCC.
+ */
+[RequireComponent(typeof(SimpleKCC))]
+public class NetPlayer : NetworkBehaviour
+{
+    [SerializeField] private float moveSpeed = 5f;
+    [SerializeField] private float crouchSpeedMultiplier = 0.5f;
+    [SerializeField] private float jumpImpulse = 6f;
+    [SerializeField] private float gravity = -20f;
+
+    [Tooltip("Pitches with the view. Holds the first-person camera.")]
+    [SerializeField] private Transform cameraPivot;
+
+    [SerializeField] private Camera viewCamera;
+
+    [Tooltip("Hidden for the local player so it doesn't block its own view.")]
+    [SerializeField] private GameObject body;
+
+    private SimpleKCC kcc;
+
+    [Networked] private NetworkButtons PreviousButtons { get; set; }
+
+    public static NetPlayer Local { get; private set; }
+
+    private void Awake() => kcc = GetComponent<SimpleKCC>();
+
+    public override void Spawned()
+    {
+        kcc.SetGravity(gravity);
+
+        bool mine = HasInputAuthority;
+        if (viewCamera != null)
+        {
+            viewCamera.enabled = mine;
+            if (viewCamera.TryGetComponent(out AudioListener listener))
+                listener.enabled = mine;
+        }
+
+        if (body != null)
+            body.SetActive(!mine);
+
+        if (mine)
+            Local = this;
+
+        name = $"Player {Object.InputAuthority.PlayerId}{(mine ? " (you)" : "")}";
+    }
+
+    public override void Despawned(NetworkRunner runner, bool hasState)
+    {
+        if (Local == this)
+            Local = null;
+    }
+
+    public override void FixedUpdateNetwork()
+    {
+        if (!GetInput(out NetInput input))
+            return;
+
+        kcc.AddLookRotation(input.LookDelta);
+
+        float speed = moveSpeed;
+        if (input.Buttons.IsSet(NetButton.Crouch))
+            speed *= crouchSpeedMultiplier;
+
+        Vector3 velocity = kcc.TransformRotation * new Vector3(input.Move.x, 0f, input.Move.y) * speed;
+
+        float jump = 0f;
+        if (input.Buttons.WasPressed(PreviousButtons, NetButton.Jump) && kcc.IsGrounded)
+            jump = jumpImpulse;
+
+        kcc.Move(velocity, jump);
+
+        PreviousButtons = input.Buttons;
+    }
+
+    /// Host only. Moves the body without the KCC sliding it there.
+    public void Teleport(Vector3 position, Quaternion rotation)
+    {
+        kcc.SetPosition(position);
+        kcc.SetLookRotation(0f, rotation.eulerAngles.y);
+    }
+
+    // Runs after Render, once the body has been interpolated for this frame.
+    private void LateUpdate()
+    {
+        if (Object == null || !Object.IsValid || !HasInputAuthority || cameraPivot == null)
+            return;
+
+        Vector2 pitchOnly = kcc.GetLookRotation(true, false);
+        cameraPivot.localRotation = Quaternion.Euler(pitchOnly.x, 0f, 0f);
+    }
+}
+#endif
