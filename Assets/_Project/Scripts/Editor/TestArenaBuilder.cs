@@ -91,7 +91,23 @@ public static class TestArenaBuilder
         GameObject playerPrefab = MakeBodyPrefab("Player", true, stances, coverSettings, weapon, gun, move, look, attack, crouch);
         GameObject botPrefab = MakeBodyPrefab("Bot", false, stances, coverSettings, weapon, gun, null, null, null, null);
 
+        // Reload the component references from disk: the ones returned by
+        // SaveAsPrefabAsset can go stale once the prefab is imported, and a
+        // stale one serialises as null in the scene.
+        AssetDatabase.SaveAssets();
+        ballPrefab = AssetDatabase.LoadAssetAtPath<Paintball>(PrefabPath("Paintball"));
+        markerPrefab = AssetDatabase.LoadAssetAtPath<Button>(PrefabPath("CoverMarker"));
+        splatPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath("Splat"));
+        playerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath("Player"));
+        botPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath("Bot"));
+        if (ballPrefab == null || markerPrefab == null || splatPrefab == null || playerPrefab == null || botPrefab == null)
+        {
+            Debug.LogError("TestArenaBuilder: a generated prefab could not be loaded back, so the scene was not built.");
+            return;
+        }
+
         BuildScene(playerPrefab, botPrefab, ballPrefab, splatPrefab, markerPrefab, rules, red, blue, ground, bunker);
+        CheckSceneReferences();
 
         AssetDatabase.SaveAssets();
         Debug.Log($"TestArenaBuilder: built {ScenePath}. Press Play.");
@@ -194,9 +210,25 @@ public static class TestArenaBuilder
         return mat;
     }
 
+    private static string PrefabPath(string name) => $"{Root}/Prefabs/{name}.prefab";
+
+    /// Fails loudly at build time rather than as a wall of errors in play mode.
+    private static void CheckSceneReferences()
+    {
+        PaintballPool pool = Object.FindAnyObjectByType<PaintballPool>();
+        CoverMarkerDisplay markers = Object.FindAnyObjectByType<CoverMarkerDisplay>();
+        SplatManager splats = Object.FindAnyObjectByType<SplatManager>();
+        if (pool == null || new SerializedObject(pool).FindProperty("prefab").objectReferenceValue == null)
+            Debug.LogError("TestArenaBuilder: Paintball Pool has no prefab.", pool);
+        if (markers == null || new SerializedObject(markers).FindProperty("markerPrefab").objectReferenceValue == null)
+            Debug.LogError("TestArenaBuilder: Cover Markers have no marker prefab.", markers);
+        if (splats == null || new SerializedObject(splats).FindProperty("splatPrefab").objectReferenceValue == null)
+            Debug.LogError("TestArenaBuilder: Splats have no splat prefab.", splats);
+    }
+
     private static GameObject SavePrefab(GameObject go, string name)
     {
-        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{Root}/Prefabs/{name}.prefab");
+        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(go, PrefabPath(name));
         Object.DestroyImmediate(go);
         return prefab;
     }
