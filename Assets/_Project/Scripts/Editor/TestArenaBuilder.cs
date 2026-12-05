@@ -106,15 +106,30 @@ public static class TestArenaBuilder
         GameObject playerPrefab = MakeBodyPrefab("Player", true, stances, coverSettings, weapon, gun, move, look, attack, crouch);
         GameObject botPrefab = MakeBodyPrefab("Bot", false, stances, coverSettings, weapon, gun, null, null, null, null);
 
-        // Reload the component references from disk: the ones returned by
-        // SaveAsPrefabAsset can go stale once the prefab is imported, and a
-        // stale one serialises as null in the scene.
+        // Reload every generated prefab from disk before wiring it into the
+        // scene. Two separate hazards here:
+        //
+        //  - references returned by SaveAsPrefabAsset go stale once the prefab
+        //    is imported, and a stale one serialises as null;
+        //  - a *component* reference obtained straight from LoadAssetAtPath<T>
+        //    serialises as {fileID: 0} even though the component is present in
+        //    the prefab, while a reference to the main GameObject asset
+        //    resolves correctly. That is what left PaintballPool.prefab and
+        //    CoverMarkerDisplay.markerPrefab null while SplatManager, which
+        //    takes a GameObject, came out fine.
+        //
+        // So: Refresh first so the newly written prefabs are registered, then
+        // load the main asset and take the component off that.
         AssetDatabase.SaveAssets();
-        ballPrefab = AssetDatabase.LoadAssetAtPath<Paintball>(PrefabPath("Paintball"));
-        markerPrefab = AssetDatabase.LoadAssetAtPath<Button>(PrefabPath("CoverMarker"));
+        AssetDatabase.Refresh();
+
+        GameObject ballGo = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath("Paintball"));
+        GameObject markerGo = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath("CoverMarker"));
         splatPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath("Splat"));
         playerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath("Player"));
         botPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath("Bot"));
+        ballPrefab = ballGo == null ? null : ballGo.GetComponent<Paintball>();
+        markerPrefab = markerGo == null ? null : markerGo.GetComponent<Button>();
         if (ballPrefab == null || markerPrefab == null || splatPrefab == null || playerPrefab == null || botPrefab == null)
         {
             Debug.LogError("TestArenaBuilder: a generated prefab could not be loaded back, so the scene was not built.");
@@ -227,18 +242,74 @@ public static class TestArenaBuilder
 
     private static string PrefabPath(string name) => $"{Root}/Prefabs/{name}.prefab";
 
-    /// Fails loudly at build time rather than as a wall of errors in play mode.
+    // Verifies the three prefab references that have come out null before,
+    // repairs any that did, and re-saves the scene if it had to. This runs
+    // after BuildScene has already saved once, by which point the generated
+    // prefabs are certainly imported, so a reference taken here resolves even
+    // when the one taken mid-build did not.
     private static void CheckSceneReferences()
     {
-        PaintballPool pool = Object.FindAnyObjectByType<PaintballPool>();
-        CoverMarkerDisplay markers = Object.FindAnyObjectByType<CoverMarkerDisplay>();
-        SplatManager splats = Object.FindAnyObjectByType<SplatManager>();
-        if (pool == null || new SerializedObject(pool).FindProperty("prefab").objectReferenceValue == null)
-            Debug.LogError("TestArenaBuilder: Paintball Pool has no prefab.", pool);
-        if (markers == null || new SerializedObject(markers).FindProperty("markerPrefab").objectReferenceValue == null)
-            Debug.LogError("TestArenaBuilder: Cover Markers have no marker prefab.", markers);
-        if (splats == null || new SerializedObject(splats).FindProperty("splatPrefab").objectReferenceValue == null)
-            Debug.LogError("TestArenaBuilder: Splats have no splat prefab.", splats);
+        bool repaired = false;
+        repaired |= Repair(Object.FindAnyObjectByType<PaintballPool>(), "prefab",
+            () => LoadComponent<Paintball>("Paintball"), "Paintball Pool prefab");
+        repaired |= Repair(Object.FindAnyObjectByType<CoverMarkerDisplay>(), "markerPrefab",
+            () => LoadComponent<Button>("CoverMarker"), "Cover Marker prefab");
+        repaired |= Repair(Object.FindAnyObjectByType<SplatManager>(), "splatPrefab",
+            () => AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath("Splat")), "Splat prefab");
+
+        if (!repaired)
+            return;
+
+        EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene(), ScenePath);
+        Debug.LogWarning(
+            "TestArenaBuilder: one or more prefab references did not survive the build and " +
+            "were repaired afterwards; the scene has been re-saved.");
+    }
+
+    private static T LoadComponent<T>(string prefabName) where T : Component
+    {
+        GameObject go = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath(prefabName));
+        return go == null ? null : go.GetComponent<T>();
+    }
+
+    // True when it had to write the reference.
+    private static bool Repair(Object target, string field, System.Func<Object> load, string label)
+    {
+        if (target == null)
+        {
+            Debug.LogError($"TestArenaBuilder: nothing in the scene holds {label}.");
+            return false;
+        }
+
+        SerializedProperty p = new SerializedObject(target).FindProperty(field);
+        if (p == null)
+        {
+            Debug.LogError($"TestArenaBuilder: {target.GetType().Name} has no serialized field '{field}'.");
+            return false;
+        }
+        if (p.objectReferenceValue != null)
+            return false;
+
+        Object value = load();
+        if (value == null)
+        {
+            Debug.LogError($"TestArenaBuilder: {label} is null and the asset could not be loaded to repair it.", target);
+            return false;
+        }
+
+        SerializedObject so = new SerializedObject(target);
+        so.FindProperty(field).objectReferenceValue = value;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        EditorUtility.SetDirty(target);
+
+        if (new SerializedObject(target).FindProperty(field).objectReferenceValue == null)
+        {
+            Debug.LogError($"TestArenaBuilder: {label} would not accept a reference even on the repair pass.", target);
+            return false;
+        }
+
+        Debug.Log($"TestArenaBuilder: repaired {label}.");
+        return true;
     }
 
     private static GameObject SavePrefab(GameObject go, string name)
