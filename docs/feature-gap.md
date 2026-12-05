@@ -7,13 +7,18 @@ today, and what each of the four types should do differently.
 not from intent. Where a system half exists, it says so. Nothing here is
 committed to; it is a menu, ordered at the end.
 
-**Originality.** This compares against Shadowrun to find gaps, which is ordinary
-design research. Shadowrun's own ability names — Teleport, Tree of Life,
-Resurrection, Glider, Gust, Summon, Wired Reflexes, Anti-Magic Generator — are
-named below only to say what the gap *is*. The names proposed for UnityPB's own
-features are deliberately different. Mechanics here are not Shadowrun's numbers;
-they are built around the systems this project already has (stances, cover, hit
-zones, the round loop).
+**Sourcing.** Everything about Shadowrun below comes from the official Xbox 360
+manual unless marked otherwise. That is a primary source, so the ability
+descriptions and race traits here are reliable. Exact costs, damage numbers and
+essence pip totals are **not** in the manual and are not stated here.
+
+**Originality.** Comparing against Shadowrun to find gaps is ordinary design
+research. Shadowrun's own ability names — Teleport, Tree of Life, Resurrect,
+Strangle, Smoke, Gust, Summon, Glider, Smartlink, Enhanced Vision, Wired
+Reflexes, AntiMagic Generator — appear below only to say what the gap *is*. The
+names proposed for UnityPB's own features are deliberately different, and the
+mechanics are built around systems this project already has: stances, cover, hit
+zones, the round loop.
 
 A note on the type names: `CLAUDE.md` records a decision to keep races original,
 with draft names Veilborn / Freeholder / Bulwark / Lodestone. Human, Dwarf, Elf
@@ -35,25 +40,33 @@ nothing is lost either way:
 
 | Can do in Shadowrun | UnityPB today | Gap |
 | --- | --- | --- |
-| Jump | Nothing. No jump in any script. | **Missing.** Needs a `CharacterController` vertical velocity and a grounded check. Cheap, and it changes every sightline in the arena. |
-| Sprint | Nothing. One move speed per stance. | **Missing.** `StanceSettings` already carries per-stance speed, so this is a third profile plus a stamina or energy cost. |
-| Crouch | **Done.** Stand / crouch / prone, with per-stance hitbox sets. | Prone is further than Shadowrun went. |
-| Teleport a short distance | Nothing. | **Missing.** Wants a line-of-sight check and a landing validity test; fiddly with `CharacterController`. |
-| Glide / slow descent | Nothing. | **Missing.** Depends on jump and on falling existing at all. |
-| Climb / mantle ledges | Nothing. | **Missing.** The arena is flat bunkers, so there is nothing to mantle onto yet. |
-| Run to cover, peek from it | **Done**, and better. NavMesh run-to-cover, cover state machine, tap-a-marker to move. | Shadowrun had no cover system. This is the project's own strongest system — worth protecting when netcode lands. |
+| Jump (A button) | Nothing. No jump in any script. | **Missing.** Needs `CharacterController` vertical velocity and a grounded check. Cheap, and it changes every sightline in the arena. |
+| Crouch (left stick click) | **Done.** Stand / crouch / prone, with per-stance hitbox sets. | Prone is further than Shadowrun went. |
+| Teleport 8 m in the direction you are moving, through walls; up or down by casting while jumping or crouched | Nothing. | **Missing.** The vertical case is the clever bit — it turns a dodge into level traversal. |
+| Glide, and take no fall damage | Nothing. No fall damage either. | **Missing.** Depends on jump existing. |
+| Run to cover, peek from it | **Done**, and better. NavMesh run-to-cover, cover state machine, tap-a-marker to move. | Shadowrun had no cover system. This is the project's strongest system — worth protecting when netcode lands. |
 
 ## 2. Weapons and shooting
 
+Shadowrun's full list was nine: **Pistol** (free to all, low stopping power),
+**SMG** (high rate of fire, poor accuracy), **Rifle** (semi-auto, one zoom
+level), **Shotgun** (lethal close, falls off hard), **Sniper Rifle** (two zoom
+levels; *must* be scoped to fire or you melee instead), **Minigun** (very high
+rate of fire, spin-up delay, very heavy), **Rocket Launcher** (large area, slow
+reload, expensive ammo), **Katana** (moderate damage, but devastating from
+behind — the target bleeds out), and **Grenade** (≈2 m blast; two free with
+every buy; does not occupy the weapon slot).
+
 | Can do in Shadowrun | UnityPB today | Gap |
 | --- | --- | --- |
-| Carry and swap several weapons | One `Marker` with one `WeaponData`. | **Missing.** Needs a loadout slot model and a weapon-swap input. Blocks the buy system. |
-| Pistol / SMG / shotgun / rifle / sniper / minigun | One projectile marker. | **Missing.** `WeaponData` is the right seam — mostly data, not code. |
-| Melee (katana) | Nothing. | **Missing.** Needs a swing arc and a separate damage path from projectiles. |
-| Grenades | Nothing. | **Missing.** Needs an arcing throwable and area damage; `PaintballPool` is a usable pattern for pooling them. |
-| Reload | Nothing. Marker fires while held. | **Missing.** Add magazine size and reload time to `WeaponData`. |
-| Aim down sights / smartlink | Nothing. | **Missing.** Wants a camera FOV change and a spread multiplier. |
-| Zone-based damage (headshots) | **Done.** `HitZone` is Torso / Head / Arm / Legs and `Health.TakeHit` takes the zone. | Zones exist but all deal the same hit. Per-zone multipliers arrive with 100 HP. |
+| Carry and swap weapons (Y), drop one (hold Y) | One `Marker` with one `WeaponData`. | **Missing.** Needs a loadout slot model. Blocks the buy system. |
+| Nine distinct weapons | One projectile marker. | **Missing.** `WeaponData` is the right seam — mostly data, not code. |
+| Melee, with a backstab that causes bleed-out | Nothing. | **Missing.** Needs a swing arc and a damage-over-time path. |
+| Grenades | Nothing. | **Missing.** `PaintballPool` is a usable pooling pattern. |
+| Reload (X) | Nothing. Marker fires while held. | **Missing.** Magazine size and reload time belong in `WeaponData`. |
+| Zoom (right stick click) | Nothing. | **Missing.** Camera FOV change plus a spread multiplier. |
+| Pick up a dropped weapon (hold X) | Nothing. | **Missing**, and it is what makes running dry survivable. |
+| Zone-based damage | **Done.** `HitZone` is Torso / Head / Arm / Legs and `Health.TakeHit` takes the zone. | Zones exist but every hit is equal. Per-zone multipliers arrive with 100 HP. |
 | Damage falloff over range | Nothing. Hit count is flat. | **Missing.** Arrives with 100 HP. |
 
 ## 3. Abilities — the largest gap
@@ -61,52 +74,110 @@ nothing is lost either way:
 UnityPB has **no ability system at all**. This is the single biggest difference,
 and it is the thing that makes the game the game.
 
-| Can do in Shadowrun | Gap in UnityPB |
-| --- | --- |
-| Heal an area (Tree of Life) | No healing of any kind. `CLAUDE.md` rules out passive regen, so abilities and pickups are the only route. |
-| Revive a downed teammate (Resurrection) | No downed state. Elimination is immediate and final for the round. |
-| Summon a minion | No AI you can own. The bot brain exists and is a plausible base. |
-| Smoke / vision denial | No vision-blocking at all. `BotVision` does line-of-sight checks, so bots would need to respect it too. |
-| See through walls (Enhanced Vision) | Nothing. Needs a render pass or an overlay. |
-| Blow away projectiles and smoke (Gust) | Nothing. |
-| Drain an enemy's magic (Strangle) | No resource to drain. |
-| Suppress magic in an area (Anti-Magic Generator) | Nothing to suppress. |
-| Faster reactions (Wired Reflexes) | Nothing. |
-| Bind abilities to buttons and use them mid-fight | No ability input, no cooldowns, no HUD for them. |
+Shadowrun had **seven magic and five tech**. You bought them, then assigned up to
+**three** to buttons. Anything bought but unassigned could still be used more
+slowly through a radial menu, which is a neat way to make a purchase useful
+without spending a slot on it.
 
-What has to exist first, in order:
+### Magic
 
-1. **An energy pool.** `CLAUDE.md` settles on one pool plus per-ability
-   cooldowns. Nothing exists yet; `Health` is the only resource.
-2. **`AbilityData` as a ScriptableObject**, matching how `WeaponData`,
-   `StanceSettings`, `CoverSettings` and `MatchRules` already work. Four slots.
-3. **Ability input.** `PlayerInputReader` now has the pattern for this: an
-   `InputActionReference` plus an optional `TouchHoldButton` per slot.
-4. **Then individual abilities**, cheapest first.
+| Ability | What it did | Gap in UnityPB |
+| --- | --- | --- |
+| **Resurrect** | Revives a dead teammate. Needs a body. If the resurrector dies, those they revived start bleeding out. Dying after revival is permanent. *Holds essence while active.* | No downed state, no bleed-out, no bodies. Elimination is immediate and final. |
+| **Tree of Life** | A tree that heals **anyone** near it, friend or foe, for a limited total, then dematerialises. Also gives cover, and can be shot. | No healing of any kind. `CLAUDE.md` rules out passive regen, so abilities and pickups are the only route. |
+| **Strangle** | Crystals that trap nearby hostiles and drain **health and essence**. Cast at the feet. Breakable by gunfire. *Holds essence.* | No resource to drain, no area denial. |
+| **Summon** | A minion that fights to the death, holds an area, and will break off to attack any other minion — including a friendly one. *Holds essence.* | No AI you can own. The bot brain is a plausible base. |
+| **Smoke** | While active you take **no weapon or fall damage** and cannot be found by Enhanced Vision or locked by Smartlink. Gust still hurts you. Ends when essence runs out, then a recovery window with no weapons, magic or tech. | No vision denial, no invulnerability window. `BotVision` would have to respect it. |
+| **Gust** | Knocks a hostile back — lethal near a drop. Damages anyone in Smoke. Deflects grenades, extends your own Glider, drops an enemy's. | Nothing. |
+| **Teleport** | 8 m in your direction of travel, through walls; up or down if cast jumping or crouched. | Nothing. |
 
-Netcode constraint from `CLAUDE.md`: abilities must simulate in
-`FixedUpdateNetwork` from tick input and `[Networked]` state. No `Update`, no
-`Time.deltaTime`, no `UnityEngine.Random`, no coroutine timers. Writing them
-against `Update` now means rewriting them later.
+### Tech
+
+Techs cost no essence to use, but **lock** some of your pool while assigned.
+
+| Ability | What it did | Gap in UnityPB |
+| --- | --- | --- |
+| **Smartlink** | Laser sight: better accuracy, zoom on any weapon, and IFF that marks friendlies and **blocks you firing on them**. The laser is visible to enemies. | Nothing. Note the self-balancing cost: the thing that helps you aim also gives your position away. |
+| **Enhanced Vision** | A pulse revealing all combatants through walls within **60 m**, colour-coded, ranged. You are told when you have been scanned, and by whom. Smoke hides you from it. | Nothing. Needs a render pass or overlay. |
+| **Wired Reflexes** | Passively: faster movement, higher jump, faster reload. Holding a katana without swinging **deflects most incoming fire from the front**. Activating it boosts further but **injures and can kill you**. | Nothing. |
+| **Glider** | Soar short distances; no fall damage. | Nothing. |
+| **AntiMagic Generator** | A sticky grenade that absorbs all magic in an area, destroys Trees, minions and Strangle crystals, and drains essence. Four per purchase. **Locks no essence.** | Nothing to suppress. |
+
+### The essence mechanic is worth copying in shape
+
+This is the most useful thing in this document, and it is **not** what
+`CLAUDE.md` currently plans.
+
+The manual is explicit. On tech: *"although techs do not require Essence as magic
+does, they may lock out some of your Essence: while they are assigned, a portion
+of your Essence is held and can't be used for magic abilities."* On magic: *"Some
+magic abilities also require an investment: while they are active, a portion of
+your Essence is held and can't be used for other abilities."*
+
+So there were three states, shown separately on the HUD: **held** (available),
+**locked** (reserved by what you are carrying), **depleted** (spent, regenerating).
+
+Two consequences worth having:
+
+1. **Loadout choice costs something permanent.** Carrying a heavy ability means
+   permanently less room for everything else. That is a real trade-off rather
+   than a cooldown to wait out, and it makes the buy phase interesting on its
+   own, before anyone fires a shot.
+2. **Races differ structurally, not numerically.** Humans paid *no* essence
+   penalty for tech, which pushed them toward gadgets without any number being
+   strictly better. The AntiMagic Generator locking nothing made it the default
+   pick-up for anyone.
+
+`CLAUDE.md` currently settles on "one Energy pool + per-ability cooldowns, 4
+slots". That is simpler and perfectly workable. The locking model is more
+interesting and costs little extra — one number per ability per type. **Worth
+deciding before any ability is written**, because it changes what `AbilityData`
+holds.
+
+### Mechanics worth stealing that are not abilities
+
+- **Bodies persist, and clearing them prevents resurrection.** This single rule
+  gives Resurrect a counter, gives players a reason to push into contested
+  space, and pays a bounty for doing it. It would sit naturally on top of the
+  elimination system already here.
+- **Hard counters between abilities.** Gust beats Smoke. AntiMagic beats
+  everything magical. Dwarves beat Strangle and Summon by eating them. Nothing
+  is strong in all directions.
+- **Abilities that cost you something.** Wired Reflexes can kill the user.
+  Smartlink shows the enemy a laser. Smoke ends in a window where you cannot
+  fight. Compare this with a cooldown, which costs only patience.
+- **Combos across systems.** Katana plus Wired Reflexes deflects fire — a melee
+  weapon and a tech together make a defensive stance neither has alone.
+- **Equipment that constrains rather than scales.** The sniper rifle cannot fire
+  unscoped; try and you melee instead. The minigun spins up.
 
 ## 4. Economy and loadout
 
+Shadowrun bought at the start of each deployment from one menu split into
+Weapons, Magic and Tech, with the pistol free and two grenades included in every
+purchase. Money came from **kills, clearing bodies, taking the objective, and
+resurrecting or healing teammates**; friendly fire was fined. Players could gift
+money to teammates in $250 increments.
+
 | Can do in Shadowrun | UnityPB today | Gap |
 | --- | --- | --- |
-| Earn money for kills and objectives | Nothing. No currency. | **Missing.** |
-| Spend it between rounds on weapons, magic and tech | Nothing. | **Missing**, and undecided — `CLAUDE.md` says do not build a buy system without asking. Depends on loadouts and abilities both existing first. |
-| Change build each round in response to the enemy | Nothing. | **Missing.** This is what made Shadowrun's rounds interesting, and it is the deepest dependency chain here. |
+| Earn money, including for support play | Nothing. No currency. | **Missing.** Note that healing and reviving paid — the economy was how support roles got rewarded without needing a separate scoring system. |
+| Spend it between rounds | Nothing. | **Missing**, and undecided. `CLAUDE.md` says do not build a buy system without asking. |
+| Gift money to a teammate | Nothing. | **Missing.** Cheap, and it does a lot for team play. |
+| Be fined for friendly fire | No friendly fire at all. | Worth deciding deliberately. |
 
 ## 5. Teamplay and match
 
 | Can do in Shadowrun | UnityPB today | Gap |
 | --- | --- | --- |
 | Play with other humans | Nothing. PR 2 (Photon Fusion 2) is unmerged and has never compiled. | **Missing**, and the biggest single piece of work. |
-| Round-based elimination | **Done.** `RoundManager`, rosters read fresh each round, backstop check. | Solid. |
-| Match score across rounds | **Done**, newly. `MatchManager` counts and `MatchRules` decides. | Was throwing until recently. |
-| Objective mode (artifact capture) | Nothing. Elimination only. | **Missing.** `CLAUDE.md` says elimination first, so this is later by choice. |
+| Round-based elimination (Attrition) | **Done.** `RoundManager`, rosters read fresh each round, backstop check. | Solid. |
+| Match score across rounds | **Done**, newly. `MatchManager` counts, `MatchRules` decides. | Was throwing until recently. |
+| Extraction: both teams fight over one Artifact and carry it to their own zone | Nothing. | **Missing.** `CLAUDE.md` says elimination first, so this is later by choice. |
+| Raid: attackers must steal the Artifact, defenders cannot carry it and only have to wipe the attackers | Nothing. | **Missing**, and the most interesting of the three — asymmetric objectives from one map and one Artifact. |
+| Carrying the Artifact reveals all enemies in Attrition | Nothing. | A neat way to make a pickup matter in a mode that has no objective. |
+| Call for backup / report contact / call for a revive, from the d-pad | Nothing. | **Missing.** Mattered because teammates were often bots. |
 | Be revived mid-round | No downed state. | **Missing.** Draft in `CLAUDE.md`: bleed-out ~20 s, 3 s hold to revive. |
-| Four factions / team identity | Red and Blue only. | Fine for now. |
 
 ## 6. The four types
 
@@ -116,69 +187,90 @@ are identical for every body, and both prefabs come from the same
 
 What that needs: a `MetatypeData` ScriptableObject, one asset per type, read at
 spawn. It should drive max HP, move speed multipliers per stance, energy pool
-size and regen rate, hitbox scale, and a single signature trait. Following the
-existing pattern, `Combatant` would hold the reference and `Health`,
-`PlayerMovement` and `PlayerStance` would read it.
+size and regen, hitbox scale, and a signature trait. Following the existing
+pattern, `Combatant` would hold the reference and `Health`, `PlayerMovement` and
+`PlayerStance` would read it.
 
-Deliberately four different *shapes* of player, not four stat lines:
+**What Shadowrun actually did**, from the manual, because it is better than what
+I proposed in the first draft of this document:
 
-### Human — the baseline that out-economies you
+- **Human** — no essence penalty for tech, more money. Competent in any role.
+- **Elf** — fastest; cannot take much damage; **spends essence to regenerate
+  health when not under fire**; physically slight; **carrying heavy weapons
+  cancels the speed advantage**. Built for hit-and-run, then retreat and heal.
+- **Dwarf** — **absorbs essence from its surroundings**, including from Strangle
+  crystals, summoned minions, and nearby players of either side. Most essence of
+  any race but **regenerates it very slowly**, so it must feed. Survives a single
+  headshot.
+- **Troll** — superior health and an **active skin-hardening ability that costs
+  essence and slows them further**, with the least essence of any race. Poor
+  mobility, but **carries the heaviest weapons without a mobility penalty**.
 
-- Reference values for everything: HP, speed, energy, hitbox.
-- **Signature: earns more.** A larger share of the round payout, so a Human who
-  trades evenly comes out ahead over a match.
-- Needs the economy before it means anything. Until then Human is simply the
-  control case, which makes it the right one to build and tune first.
-- Why it is interesting: the only type whose advantage compounds across rounds
-  rather than resolving inside a firefight.
+Three things there are worth taking:
 
-### Dwarf — small, steady, drains magic
+1. **Traits that cut both ways in the same sentence.** The elf's speed is
+   cancelled by heavy weapons. The troll's armour costs the resource it has least
+   of. These are not stat lines, they are decisions made mid-fight.
+2. **A trait that interacts with other players' abilities**, not just with the
+   holder's. The dwarf eats the enemy's summons.
+3. **Designer-intended pairings.** The manual's training chapters pair trolls
+   with the minigun and Smartlink, dwarves with AntiMagic and Summon, elves with
+   katana, Smoke and Wired Reflexes. Worth having an answer to "what is this type
+   *for*" before shipping four of them.
 
-- Below-reference HP but a **noticeably smaller silhouette**, especially the head
-  zone. Crouched and prone, genuinely hard to hit.
-- Slower than Human.
-- Lowest energy pool, but the **fastest regeneration** — many small uses rather
-  than one big one.
-- **Signature: siphon.** Damaging an enemy transfers a little of their energy
-  instead of destroying it. Punishes ability-heavy opponents and rewards chip
-  damage.
-- Leans on the hit-zone system that already exists; the smaller profile is mostly
-  a hitbox-scale value.
+### Proposed for UnityPB
 
-### Elf — fast, fragile, highest ceiling
+Deliberately four different *shapes* of player, not four stat lines. Original
+mechanics, but taking the lesson above about two-edged traits.
 
-- Lowest HP. Dies to a burst that a Troll shrugs off.
-- **Fastest**, in every stance, and fastest in and out of cover — which matters
-  specifically because of the cover system this project already has.
-- **Largest energy pool**, slow regen. One decisive ability per engagement.
-- **Signature: cheaper magic.** Magic-category abilities cost less, tech costs
-  more. Pushes Elf toward the magic half of the roster.
-- Risk to watch: in a game with a strong cover system, a fast fragile type can be
-  oppressive or useless with little in between. Tune last.
+**Human — the baseline that out-economies you.**
+Reference values throughout. Signature: earns a larger share of the round
+payout, so trading evenly comes out ahead over a match. The only type whose
+advantage compounds across rounds rather than resolving inside a firefight.
+Needs the economy to exist before it means anything, which makes it the right
+one to build and tune first, as the control case.
 
-### Troll — slow, armoured, lethal up close
+**Dwarf — small, steady, feeds on energy.**
+Below-reference HP but a noticeably smaller silhouette, especially the head
+zone; genuinely hard to hit crouched or prone. Slower than Human. Signature:
+**siphon** — drains energy from nearby players, friendly ones included, and from
+enemy ability constructs. Two-edged, as above: standing with your team costs
+them. Largest pool, slowest natural regen, so it must keep feeding.
 
-- Highest HP plus **flat damage reduction**, so chip damage is wasted on a Troll
-  and burst is not.
-- Slowest, and **biggest hitbox** — harder to hide behind cover sized for the
-  others, which is a real cost given how the arena is built.
-- Small energy pool, slowest regen. Not an ability user.
-- **Signature: heavy hands.** Melee and short-range weapons do substantially
-  more. A Troll that reaches you should win; the whole game is denying it that.
-- Needs melee to exist before it plays as intended. Until then Troll is just a
-  slow tank.
+**Elf — fast, fragile, highest ceiling.**
+Lowest HP. Fastest in every stance, and fastest in and out of cover, which
+matters specifically because of the cover system this project has. Signature:
+**converts energy to health when out of combat for a few seconds** — but heavy
+weapons cancel the speed advantage entirely, so the Elf must give up firepower
+to be an Elf at all. Tune last: in a game with strong cover, a fast fragile type
+is either oppressive or useless with little between.
+
+**Troll — slow, armoured, lethal up close.**
+Highest HP. Signature: **harden** — an active, energy-draining stance that cuts
+incoming damage and slows them further while held. Smallest pool, so it cannot
+be held long. Biggest hitbox, harder to hide behind cover sized for the others.
+Carries heavy weapons without the mobility penalty others pay. Needs melee and
+weapon weights to exist before it plays as intended.
+
+> **Divergence worth settling.** `CLAUDE.md`'s draft gives Lodestone, now Dwarf,
+> "magic-drain with fast regen". The drain half matches the manual exactly. The
+> regen half is inverted: Shadowrun's dwarf had the *largest* pool and the
+> *slowest* regeneration, which is what forced it to drain. Fast regen plus
+> draining is simply strong; slow regen plus draining is a reason to play
+> differently. Recommend taking Shadowrun's arrangement here.
 
 ### What has to be true for this to work
 
-- **100 HP first.** Hit-count health cannot express any of the above. It is
-  already a settled decision in `CLAUDE.md` and it blocks almost everything here.
+- **100 HP first.** Hit-count health cannot express any of the above. Already a
+  settled decision in `CLAUDE.md` and it blocks almost everything here.
+- **Weapon weight has to be a concept**, or the Elf and Troll traits do not exist.
 - **Bots must read the type too**, or bot matches will not surface balance
-  problems. `BotDecision` would need to know it is frail or armoured.
+  problems. `BotDecision` needs to know whether it is frail or armoured.
 - **Hitbox scale per type** interacts with the stance hitbox sets, which are
-  built per-prefab today. Scaling them per type is a real change to
+  built per prefab today. Scaling them per type is a real change to
   `MakeBodyPrefab`, not a data tweak.
-- **Energy is shared with abilities**, so the two systems have to be designed
-  together or the types will have nothing to differ about.
+- **Energy is shared with abilities**, so the two have to be designed together or
+  the types will have nothing to differ about.
 
 ---
 
@@ -191,32 +283,45 @@ Each step is useful on its own and unblocks the next.
 2. **Jump.** Small, immediately felt, and tests whether the arena still reads
    well when players can leave the ground.
 3. **Energy pool and `AbilityData`,** with two cheap abilities to prove the
-   shape. Write them tick-based from the start.
+   shape. Decide locking versus cooldowns before writing either. Write them
+   tick-based from the start: `CLAUDE.md` requires `FixedUpdateNetwork` from tick
+   input and `[Networked]` state, with no `Update`, no `Time.deltaTime`, no
+   `UnityEngine.Random` and no coroutine timers.
 4. **`MetatypeData` and the four types,** tuned against bots.
-5. **Weapon loadouts and melee.** Gives Troll its signature and the buy system
-   something to sell.
-6. **Downed and revive.**
-7. **Netcode (PR 2).** Arguably belongs earlier — every system above is cheaper
-   to write once than to port. The counter-argument is that the game is not fun
-   yet, and netcode on an unfun game is expensive to iterate on. Worth deciding
+5. **Weapon loadouts, weights and melee.** Gives Troll and Elf their signatures
+   and the buy system something to sell.
+6. **Downed, bleed-out, revive — and bodies that can be cleared.**
+7. **Netcode (PR 2).** Arguably belongs earlier: every system above is cheaper to
+   write once than to port. The counter-argument is that the game is not fun yet
+   and netcode on an unfun game is expensive to iterate on. Worth deciding
    deliberately rather than by drift.
-8. **Buy system.** Last, and only after asking. It needs everything above to
-   have anything to sell, and `CLAUDE.md` flags the balance risk.
+8. **Buy system.** Last, and only after asking. It needs everything above to have
+   anything to sell, and `CLAUDE.md` flags the balance risk.
 
 ## Sources
 
-Shadowrun's feature set above was checked against:
+**Primary.** *Shadowrun* Xbox 360 instruction manual, FASA Studio / Microsoft
+Game Studios, 2007 (part no. X13-57606-01). Everything above about abilities,
+races, weapons, controls, modes and the economy is from it — principally
+Controls (p. 4), HUD (p. 6), Training (p. 8), Friendlies (p. 10), Buying and
+Using Gear (p. 14), Weapons (pp. 16–18), Tech Abilities (p. 20), Magic Abilities
+(p. 22), Deployment (p. 24) and Field Recon (p. 28).
 
-- [Shadowrun (2007 video game) — Wikipedia](https://www.wikipedia.org/wiki/Shadowrun_(2007_video_game))
-- [Shadowrun Q&A: Magical Races, Abilities, and Technology — GameSpot](https://www.gamespot.com/articles/shadowrun-qanda-magical-races-abilities-and-technology/1100-6165066/)
-- [Stepping into Shadowrun — Siliconera](https://www.siliconera.com/2007/03/22/stepping-into-shadowrun/)
-- [Shadowrun review — GamesRadar](https://www.gamesradar.com/uk/shadowrun-review)
-- [Shadowrun — Giant Bomb](https://www.giantbomb.com/shadowrun/61-593/)
+**Not in the manual**, so not stated here: ability prices, essence pip totals,
+per-kill payouts, damage values, team sizes and health numbers. Secondary sources
+give figures for some of these and disagree with each other; if those numbers
+matter later they need a better source than a forum.
 
-Confirmed from those: the round-by-round buy phase; three abilities bound to
-buttons; Teleport, Tree of Life, Resurrection, Glider, Gust, Summon, Enhanced
-Vision and Anti-Magic Generator; Elf fastest and weakest with health
-regeneration; Human the middle ground; Dwarf slower, smaller, surviving a single
-headshot and able to steal magic; Troll slow and hard to kill with double katana
-damage. Smoke, Strangle and Smartlink are from recall and were **not** confirmed
-by those sources — treat them as unverified.
+**Corrections to the first draft of this document**, now that the manual has been
+read:
+
+- Smoke, Strangle and Smartlink were flagged as unverified recall. All three are
+  real and are described above.
+- I wrote that the Elf had the fastest *essence* regeneration. Wrong: the Elf
+  spends essence to regenerate *health*, out of combat. Shadowrun's fastest
+  essence regeneration belonged to nobody in particular, and the Dwarf's was
+  explicitly the slowest.
+- I described the Troll as having flat passive damage reduction. Wrong: it was an
+  **active ability** that consumed essence and slowed them further — a much
+  better mechanic, and now reflected above.
+- Teleport is 8 m exactly, not "8–10".
