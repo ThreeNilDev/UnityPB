@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEditor;
-using UnityEditor.SceneHierarchy;
 
 public class SceneDiagnostics
 {
@@ -10,7 +9,7 @@ public class SceneDiagnostics
         Debug.Log("=== Scene Setup Diagnostics ===\n");
 
         // Check for PaintballPool
-        PaintballPool pool = FindObjectOfType<PaintballPool>();
+        PaintballPool pool = Object.FindObjectOfType<PaintballPool>();
         if (pool != null)
         {
             var prefabField = pool.GetType().GetField("prefab", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
@@ -40,7 +39,7 @@ public class SceneDiagnostics
         }
 
         // Check for Marker
-        Marker[] markers = FindObjectsOfType<Marker>();
+        Marker[] markers = Object.FindObjectsOfType<Marker>();
         if (markers.Length > 0)
         {
             foreach (Marker marker in markers)
@@ -64,7 +63,7 @@ public class SceneDiagnostics
         }
 
         // Check for CoverMarkerDisplay
-        CoverMarkerDisplay coverDisplay = FindObjectOfType<CoverMarkerDisplay>();
+        CoverMarkerDisplay coverDisplay = Object.FindObjectOfType<CoverMarkerDisplay>();
         if (coverDisplay != null)
         {
             var fields = new[] { "viewCamera", "player", "markerPrefab", "markerParent", "playerCombatant" };

@@ -1,0 +1,254 @@
+{
+	"name": "PlayerControls",
+	"maps": [
+		{
+			"name": "Gameplay",
+			"id": "5e9c1b7a-7f4c-4a3b-8d2e-6b4f9c2a5e1d",
+			"actions": [
+				{
+					"name": "Move",
+					"type": "Value",
+					"id": "3c8e2d1f-5a7b-4c6d-9e2f-1a3b5c7d9e0f",
+					"expectedControlType": "Vector2",
+					"processors": "",
+					"interactions": "",
+					"initialStateCheck": false
+				},
+				{
+					"name": "Look",
+					"type": "Value",
+					"id": "7f4b8c2d-9a3e-5f1b-4c6e-2d7a9b3f5e8c",
+					"expectedControlType": "Vector2",
+					"processors": "",
+					"interactions": "",
+					"initialStateCheck": false
+				},
+				{
+					"name": "Attack",
+					"type": "Button",
+					"id": "1d5f8a3c-7e2b-4a9d-6c3f-9b2e5d8a1f4c",
+					"expectedControlType": "Button",
+					"processors": "",
+					"interactions": "",
+					"initialStateCheck": false
+				},
+				{
+					"name": "Crouch",
+					"type": "Button",
+					"id": "4e2c7f9a-5d1b-8c3e-7a4d-2f6b9c5e3d1a",
+					"expectedControlType": "Button",
+					"processors": "",
+					"interactions": "",
+					"initialStateCheck": false
+				}
+			],
+			"bindings": [
+				{
+					"name": "WASD",
+					"id": "8f3a2d1c-7e9b-5f4a-3c8e-1b6d9f2e5c7a",
+					"path": "2DVector",
+					"interactions": "",
+					"processors": "",
+					"groups": "",
+					"action": "Move",
+					"isComposite": true,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "up",
+					"id": "5c7b1f9e-3d8a-4c2b-6f5e-9a2c7d1b3e8f",
+					"path": "<Keyboard>/w",
+					"interactions": "",
+					"processors": "",
+					"groups": "Keyboard&Mouse",
+					"action": "Move",
+					"isComposite": false,
+					"isPartOfComposite": true
+				},
+				{
+					"name": "down",
+					"id": "2d4e7a1b-9f5c-3e8a-7b2d-5f9c1a6e3d8b",
+					"path": "<Keyboard>/s",
+					"interactions": "",
+					"processors": "",
+					"groups": "Keyboard&Mouse",
+					"action": "Move",
+					"isComposite": false,
+					"isPartOfComposite": true
+				},
+				{
+					"name": "left",
+					"id": "9b1f7c5e-2a8d-4f3b-6e9c-3d5a2f7b1e4c",
+					"path": "<Keyboard>/a",
+					"interactions": "",
+					"processors": "",
+					"groups": "Keyboard&Mouse",
+					"action": "Move",
+					"isComposite": false,
+					"isPartOfComposite": true
+				},
+				{
+					"name": "right",
+					"id": "4a8f1d7c-5e2b-9f3a-6c5e-1b8d3f7a2c9e",
+					"path": "<Keyboard>/d",
+					"interactions": "",
+					"processors": "",
+					"groups": "Keyboard&Mouse",
+					"action": "Move",
+					"isComposite": false,
+					"isPartOfComposite": true
+				},
+				{
+					"name": "Gamepad",
+					"id": "3f7c1a9e-5d2b-8e4c-2f6a-9b3e5c1d7f4a",
+					"path": "2DVector",
+					"interactions": "",
+					"processors": "",
+					"groups": "",
+					"action": "Move",
+					"isComposite": true,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "up",
+					"id": "7e3a1f9c-5b8d-4c2e-6f1a-9d2b5e8c3f7a",
+					"path": "<Gamepad>/leftStick/up",
+					"interactions": "",
+					"processors": "",
+					"groups": "Gamepad",
+					"action": "Move",
+					"isComposite": false,
+					"isPartOfComposite": true
+				},
+				{
+					"name": "down",
+					"id": "1c9f4a7e-3d2b-8c5f-6e1a-2b7d9f3c5e8a",
+					"path": "<Gamepad>/leftStick/down",
+					"interactions": "",
+					"processors": "",
+					"groups": "Gamepad",
+					"action": "Move",
+					"isComposite": false,
+					"isPartOfComposite": true
+				},
+				{
+					"name": "left",
+					"id": "8d2f7c1a-5e9b-3f4c-6a2e-1b7d9f5c3e8a",
+					"path": "<Gamepad>/leftStick/left",
+					"interactions": "",
+					"processors": "",
+					"groups": "Gamepad",
+					"action": "Move",
+					"isComposite": false,
+					"isPartOfComposite": true
+				},
+				{
+					"name": "right",
+					"id": "5a3c8f1e-7d2b-9c4f-6e1a-3b8d2f5c7e9a",
+					"path": "<Gamepad>/leftStick/right",
+					"interactions": "",
+					"processors": "",
+					"groups": "Gamepad",
+					"action": "Move",
+					"isComposite": false,
+					"isPartOfComposite": true
+				},
+				{
+					"name": "",
+					"id": "2f8a7c3e-5b1d-9f4a-6c2e-7a3f9d1b5c8e",
+					"path": "<Mouse>/delta",
+					"interactions": "",
+					"processors": "NormalizeVector2",
+					"groups": "Keyboard&Mouse",
+					"action": "Look",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "9c1f7a3e-5d2b-8c4f-6e1a-2b9d3f5c7e1a",
+					"path": "<Gamepad>/rightStick",
+					"interactions": "",
+					"processors": "NormalizeVector2",
+					"groups": "Gamepad",
+					"action": "Look",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "4d7b2f1c-9e3a-5c8f-6a1e-3b7d9f2c5e8a",
+					"path": "<Mouse>/leftButton",
+					"interactions": "",
+					"processors": "",
+					"groups": "Keyboard&Mouse",
+					"action": "Attack",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "8f3c1a7e-5d9b-2f4c-6e1a-9b2d5f7c3e8a",
+					"path": "<Gamepad>/rightTrigger",
+					"interactions": "",
+					"processors": "",
+					"groups": "Gamepad",
+					"action": "Attack",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "3f1c8a7e-5d2b-9c4f-6e1a-2b7d9f3c5e8a",
+					"path": "<Keyboard>/ctrl",
+					"interactions": "",
+					"processors": "",
+					"groups": "Keyboard&Mouse",
+					"action": "Crouch",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "7a2f9c1e-5d8b-3f4c-6e1a-9b2d5f7c3e8a",
+					"path": "<Gamepad>/leftTrigger",
+					"interactions": "",
+					"processors": "",
+					"groups": "Gamepad",
+					"action": "Crouch",
+					"isComposite": false,
+					"isPartOfComposite": false
+				}
+			]
+		}
+	],
+	"controlSchemes": [
+		{
+			"name": "Keyboard&Mouse",
+			"bindingGroup": "Keyboard&Mouse",
+			"devices": [
+				{
+					"devicePath": "<Keyboard>",
+					"isOptional": false,
+					"isOR": false
+				},
+				{
+					"devicePath": "<Mouse>",
+					"isOptional": false,
+					"isOR": false
+				}
+			]
+		},
+		{
+			"name": "Gamepad",
+			"bindingGroup": "Gamepad",
+			"devices": [
+				{
+					"devicePath": "<Gamepad>",
+					"isOptional": false,
+					"isOR": false
+				}
+			]
+		}
+	]
+}
