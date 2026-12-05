@@ -145,6 +145,11 @@ design decisions below without asking Chris.
 - **Buy system undecided.** Chris likes a round-buy idea (Perfect Dark Zero
   style) but is wary of balancing guns plus powers. Don't build one without
   asking.
+- **Feature gap list: `docs/feature-gap.md`.** What Shadowrun (2007) let players
+  do that this game cannot yet, per-system, plus proposed mechanics for the four
+  types and a suggested build order. Chris chose Human / Dwarf / Elf / Troll as
+  the type names, which supersedes the original draft names below; the four
+  archetypes are unchanged and the mapping is in that doc.
 - The combat design doc (HP, downed/revive, abilities) is a Claude Doc outside
   the repo: https://claude.ai/artifact/UY7J2KkVDksgBCgwzgRUC1 (draft, not
   final). It is not in the repo.
