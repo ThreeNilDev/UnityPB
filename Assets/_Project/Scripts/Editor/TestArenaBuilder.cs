@@ -688,6 +688,28 @@ public static class TestArenaBuilder
         Set(stick, "handle", handle);
         Set(player.GetComponent<PlayerInputReader>(), "touchMove", stick);
 
+        // Fire button. Attack binds only to <Mouse>/leftButton and the pad
+        // trigger, and a touchscreen is neither, so there was no way to shoot
+        // on mobile at all. Binding Attack to primaryTouch instead would fire
+        // on every look drag, hence a button.
+        //
+        // Parented last, so it sits above the look area and above the cover
+        // markers: a marker drifting into the corner must not steal the
+        // trigger.
+        RectTransform fireRect = new GameObject("Fire Button", typeof(RectTransform)).GetComponent<RectTransform>();
+        fireRect.SetParent(canvasGo.transform, false);
+        fireRect.anchorMin = new Vector2(1f, 0f);
+        fireRect.anchorMax = new Vector2(1f, 0f);
+        fireRect.pivot = new Vector2(1f, 0f);
+        fireRect.sizeDelta = new Vector2(150f, 150f);
+        fireRect.anchoredPosition = new Vector2(-40f, 40f);
+        Image fireImage = fireRect.gameObject.AddComponent<Image>();
+        fireImage.color = new Color(1f, 1f, 1f, 0.3f);
+        fireImage.raycastTarget = true;
+        TouchHoldButton fireButton = fireRect.gameObject.AddComponent<TouchHoldButton>();
+        Set(fireButton, "tint", fireImage);
+        Set(player.GetComponent<PlayerInputReader>(), "touchFire", fireButton);
+
         // Bake after everything is placed; only the field's own children count.
         surface.BuildNavMesh();
         string navPath = $"{Root}/Scenes/TestArena_NavMesh.asset";

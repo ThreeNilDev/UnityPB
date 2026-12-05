@@ -31,6 +31,10 @@ public class PlayerInputReader : MonoBehaviour
     [SerializeField]
     private TouchMoveStick touchMove;
 
+    [Tooltip("Optional. On-screen fire button for touch; ORed with the Attack action.")]
+    [SerializeField]
+    private TouchHoldButton touchFire;
+
     [SerializeField]
     private InputActionReference crouchAction;
 
@@ -87,7 +91,10 @@ public class PlayerInputReader : MonoBehaviour
         if (touchMove != null)
             move = Vector2.ClampMagnitude(move + touchMove.Value, 1f);
         stateMachine.SetMoveIntent(move);
-        stateMachine.SetFireIntent(attackAction.action.IsPressed());
+        bool fire = attackAction.action.IsPressed();
+        if (touchFire != null)
+            fire |= touchFire.Held;
+        stateMachine.SetFireIntent(fire);
 
         Vector2 lookInput = lookAction.action.ReadValue<Vector2>();
         bool fromPointer = lookAction.action.activeControl?.device is Pointer;
