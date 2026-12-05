@@ -50,9 +50,16 @@ public class PlayerInputReader : MonoBehaviour
     [SerializeField]
     private InputActionReference crouchAction;
 
-    /// Whether the on-screen controls are live. Decided once, in OnEnable,
-    /// because every input below branches on it and they must all agree.
-    private bool touchActive;
+    /// Whether touch is the input model. Read once, in OnEnable, because the
+    /// cursor mode and the way cover is picked both hang off it and they must
+    /// agree with each other for the whole session.
+    private bool touchDevice;
+
+    /// Whether the on-screen controls are on screen right now, which the debug
+    /// menu can change mid-session. A control nobody can see must not still be
+    /// firing the gun, so the touch inputs are read only while this is true —
+    /// but hiding them does not change how cover is picked.
+    private bool TouchLive => touchControls != null && touchControls.Shown;
 
     /// Set when a cover choice has already been taken for the current hold, so
     /// that clicking to confirm and then releasing the key does not send the
@@ -82,21 +89,21 @@ public class PlayerInputReader : MonoBehaviour
         if (coverSelectAction != null)
             coverSelectAction.action.Enable();
 
-        touchActive = touchControls != null && touchControls.Active;
+        touchDevice = touchControls != null && touchControls.IsTouchDevice;
 
         // Mouse look captures the cursor, so there is no pointer left to click
         // anything with. That is fine on desktop and fatal on touch, where the
         // pointer is the only input there is.
-        if (!touchActive)
+        if (!touchDevice)
             Cursor.lockState = CursorLockMode.Locked;
 
         if (coverMarkers != null)
         {
             coverMarkers.CoverSelected += stateMachine.RequestCover;
-            coverMarkers.SetMode(touchActive ? CoverMarkerMode.Tap : CoverMarkerMode.Aim);
+            coverMarkers.SetMode(touchDevice ? CoverMarkerMode.Tap : CoverMarkerMode.Aim);
         }
 
-        if (!touchActive && coverSelectAction == null)
+        if (!touchDevice && coverSelectAction == null)
         {
             Debug.LogWarning(
                 $"{name}: no coverSelectAction assigned, so there is no way to call cover with a keyboard or pad.",
@@ -125,7 +132,7 @@ public class PlayerInputReader : MonoBehaviour
             // Do not leave the markers hanging on screen because the player
             // was disabled mid-hold, at a round end say. Tap mode wants them
             // up all the time; Aim mode only while the key is down.
-            coverMarkers.SetVisible(touchActive);
+            coverMarkers.SetVisible(touchDevice);
             coverMarkers.CoverSelected -= stateMachine.RequestCover;
         }
     }
@@ -136,7 +143,7 @@ public class PlayerInputReader : MonoBehaviour
             return;
 
         Vector2 move = moveAction.action.ReadValue<Vector2>();
-        if (touchActive && touchMove != null)
+        if (TouchLive && touchMove != null)
             move = Vector2.ClampMagnitude(move + touchMove.Value, 1f);
         stateMachine.SetMoveIntent(move);
 
@@ -147,7 +154,7 @@ public class PlayerInputReader : MonoBehaviour
         // the player empties a magazine into the wall every time they pick
         // cover, which is exactly what happened before.
         bool fire = attackAction.action.IsPressed() && !selectingCover;
-        if (touchActive && touchFire != null)
+        if (TouchLive && touchFire != null)
             fire |= touchFire.Held;
         stateMachine.SetFireIntent(fire);
 
@@ -162,7 +169,7 @@ public class PlayerInputReader : MonoBehaviour
 
         bool crouchDown = crouchAction.action.WasPressedThisFrame();
         bool crouchHeld = crouchAction.action.IsPressed();
-        if (touchActive && touchCrouch != null)
+        if (TouchLive && touchCrouch != null)
         {
             crouchDown |= touchCrouch.PressedThisFrame;
             crouchHeld |= touchCrouch.Held;
@@ -179,7 +186,7 @@ public class PlayerInputReader : MonoBehaviour
     /// suppress the trigger.
     private bool UpdateCoverSelection()
     {
-        if (touchActive || coverSelectAction == null || coverMarkers == null)
+        if (touchDevice || coverSelectAction == null || coverMarkers == null)
             return false;
 
         InputAction select = coverSelectAction.action;

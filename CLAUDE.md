@@ -104,6 +104,14 @@ the HUD Canvas decides once, in `Awake`, and `PlayerInputReader` reads its
   finger is the aim. Stick on the left, look on the right half, fire bottom
   right, crouch on the left edge at mid height.
 
+`TouchControls` keeps those two things apart deliberately. `IsTouchDevice` is
+the input model: resolved in `Awake`, fixed for the session, and what decides
+cover picking and the cursor. `Shown` is only visibility, and the **Touch tab
+of the debug menu** toggles it live — useful on a phone, where the sticks cover
+a third of the screen. Hidden controls are deactivated, not just invisible, so
+they are not read either; hiding them does not change how cover is picked. The
+component's `Mode` (Auto / Always / Never) overrides the device check.
+
 Canvas child order on the HUD is load-bearing: stick, look area, **cover
 markers**, fire, crouch. uGUI picks the later sibling, so the markers must sit
 above the look surfaces and below the buttons. That is why `TouchControls`
@@ -130,6 +138,30 @@ sees an empty enemy team, ends the round at once, and then does it again every
 Free roam reuses `RoundStarted` to respawn, because every listener already
 treats that event as "health back, components back on, everyone on their
 marks". The round number deliberately does not advance.
+
+
+## Test scenes to come (Chris's plan, 2026-12-05)
+
+One room per thing being tested, rather than one arena that half-suits
+everything. `TestArenaBuilder` already generates its scene from code, so a
+second and third builder are cheap, and a generated scene costs nothing to
+throw away and regenerate when the design moves.
+
+- **The cover field** — the current `TestArena`. Movement, stances, cover,
+  peeking. Good enough as it is; this is the basic-movement room.
+- **A multi-storey building, next to the field.** Needed for **Teleport**,
+  which in Shadowrun goes up and down through floors and ceilings as well as
+  through walls — cast while jumping or crouched. A flat arena cannot test
+  that at all. Also the only way to test fall damage, Glider and the vertical
+  half of cover.
+- **A weapons and magic room, with a standing dummy.** For damage numbers,
+  falloff, per-zone multipliers and ability effects, where a bot that shoots
+  back is noise rather than signal. A dummy on the enemy team would take the
+  round out of free roam, so it needs either a "dummy" flag that keeps a body
+  targetable without counting toward a team, or its own scene with free roam
+  forced on.
+
+Hit registration is not a worry: Chris has tested it and it behaves.
 
 ## Known risks (check in this order)
 

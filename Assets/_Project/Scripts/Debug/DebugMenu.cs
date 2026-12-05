@@ -87,7 +87,7 @@ public class DebugMenu : MonoBehaviour
     private void Awake()
     {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        panels = new DebugPanel[] { new HudPanel(), new PlayersPanel(), new BotsPanel(), new MatchPanel() };
+        panels = new DebugPanel[] { new HudPanel(), new PlayersPanel(), new BotsPanel(), new MatchPanel(), new TouchPanel() };
         ui = new DebugWidgets(fontSize, rowHeight);
 
         BuildCanvas();
