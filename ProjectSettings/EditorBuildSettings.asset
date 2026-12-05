@@ -4,7 +4,10 @@
 EditorBuildSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
-  m_Scenes: []
+  m_Scenes:
+  - enabled: 1
+    path: Assets/_Project/Scenes/TestArena.unity
+    guid: 7c51c8be44265834eaf1fe5f88755eae
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 22064f0cd7efadc43be8e6b7b3e03135, type: 3}
   m_UseUCBPForAssetBundles: 0
