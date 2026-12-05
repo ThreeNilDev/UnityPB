@@ -47,6 +47,44 @@ public class Spawner : MonoBehaviour
         }
     }
 
+    /// Put one body back on its own mark, leaving everybody else where they
+    /// are. Used to recover someone who has fallen out of the world mid-round,
+    /// where PlaceEveryone would drag the whole round back to the start line.
+    ///
+    /// It walks the same list in the same order as PlaceEveryone and counts
+    /// the same way, so a body lands on the mark it would have had anyway
+    /// rather than on whichever one happens to be first for its team.
+    public bool PlaceOne(Combatant combatant)
+    {
+        if (combatant == null || combatant.Spectating)
+            return false;
+
+        IReadOnlyList<Combatant> combatants = Combatant.All;
+
+        int redTaken = 0;
+        int blueTaken = 0;
+
+        for (int i = 0; i < combatants.Count; i++)
+        {
+            Combatant other = combatants[i];
+            if (other == null || other.Spectating)
+                continue;
+
+            int index = other.TeamId == TeamId.Red ? redTaken++ : blueTaken++;
+            if (other != combatant)
+                continue;
+
+            SpawnPoint point = NthFor(SpawnPoint.All, other.TeamId, index);
+            if (point == null)
+                return false;
+
+            Place(other, point);
+            return true;
+        }
+
+        return false;
+    }
+
     private static SpawnPoint NthFor(IReadOnlyList<SpawnPoint> points, TeamId team, int index)
     {
         int seen = 0;

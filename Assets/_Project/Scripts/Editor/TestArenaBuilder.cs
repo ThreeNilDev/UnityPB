@@ -637,8 +637,14 @@ public static class TestArenaBuilder
         Set(match, "rules", rules);
         RoundManager rounds = game.AddComponent<RoundManager>();
         Set(rounds, "match", match);
-        game.AddComponent<Spawner>();
+        Spawner spawner = game.AddComponent<Spawner>();
         game.AddComponent<MatchOverScreen>();
+
+        // The arena is walled high enough that jumping cannot leave it, but
+        // that only holds until an ability moves a player vertically. This is
+        // the thing that actually catches it.
+        OutOfBounds bounds = game.AddComponent<OutOfBounds>();
+        Set(bounds, "spawner", spawner);
 
         PaintballPool pool = new GameObject("Paintball Pool").AddComponent<PaintballPool>();
         Set(pool, "prefab", ballPrefab);

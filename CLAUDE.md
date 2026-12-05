@@ -149,6 +149,34 @@ treats that event as "health back, components back on, everyone on their
 marks". The round number deliberately does not advance.
 
 
+## Leaving the world
+
+`OutOfBounds` on the `Game` object watches `Combatant.All` and recovers anyone
+below `floorY` (−10). A height, not a volume: nothing outside the arena has
+ground under it, so leaving it any way at all becomes falling within a second,
+and a box to stay inside would need numbers kept in step with the scene by
+hand.
+
+Falling out is an **elimination**, not a free reset, because a round you can
+escape from by jumping off the map is not a round. `RoundManager` already
+splits the two cases, so free roam respawns and a real round counts a death
+with no extra code. The body is moved back *first* and eliminated second, so
+the fall stops even if nothing listens to the event. A body already out just
+gets moved, with no second event.
+
+Two pieces exist for this and are worth reusing rather than reinventing:
+
+- `Health.Eliminate(cause, zone)` — a death with no shot behind it. `cause`
+  may be null, which every handler already reads as "unknown". `TakeHit` now
+  goes through it. **Fall damage and environmental kills want this.**
+- `PlayerMovement.CancelFall()` — forget the fall in progress: no speed, no
+  queued jump, no recorded drop. **Teleport wants this**, or the speed built
+  up on the way down carries into the arrival and the distance shows up as a
+  fall.
+- `Spawner.PlaceOne(combatant)` — one body back on its own mark, counting
+  marks the same way `PlaceEveryone` does, so it lands where it would have.
+
+
 ## Test scenes to come (Chris's plan, 2026-12-05)
 
 One room per thing being tested, rather than one arena that half-suits
@@ -178,17 +206,15 @@ throw away and regenerate when the design moves.
     the last drop was. Nothing acts on fall distance yet;
     `PlayerMovement.LastFallDistance` is there for fall damage to be tuned
     against.
-  - **There is no kill floor.** Anyone who leaves the world falls for ever,
-    with nothing to recover them, so the arena is instead walled high enough
-    that jumping cannot get out of it: boundary walls went from 2 m to 4 m,
-    the building's three closed sides are 11 m (a 3 m parapet above the
-    roof), the only stand-up cover indoors is under a ceiling, and the ground
-    in front of the building is a full-frontage apron so a drop off the
-    parapet-free roof edge always lands on floor. This is geometry holding a
-    gap shut, not a fix — the first ability that moves a player vertically
-    (Teleport, Glider) reopens it, and then an out-of-bounds reset is needed.
-    `Spawner.PlaceEveryone` is public and `RoundManager.Respawn` already does
-    the free-roam half of it, so the pieces are there.
+  - The ground in front of the building is a full-frontage apron, not a
+    narrow walkway, because the roof has no parapet on that side: a drop off
+    that edge has to land on floor the whole way along.
+  - The arena is also walled higher than it needs to be — boundary walls 4 m
+    rather than 2 m, the building's three closed sides 11 m, the only
+    stand-up cover indoors under a ceiling. That was the stopgap for having
+    no kill floor, and `OutOfBounds` has replaced it as the mechanism. The
+    heights are belt-and-braces now and could come down if the 3 m roof
+    parapet gets in the way of shooting off the back of the building.
 - **A weapons and magic room, with a standing dummy.** For damage numbers,
   falloff, per-zone multipliers and ability effects, where a bot that shoots
   back is noise rather than signal. A dummy on the enemy team would take the

@@ -13,10 +13,6 @@ public class Health : MonoBehaviour, IHittable
 
     public bool IsEliminated => isEliminated;
 
-    private Team ownTeam;
-
-    private void Awake() => ownTeam = GetComponentInParent<Team>();
-
     public void ResetHealth()
     {
         hitsTaken = 0;
@@ -29,7 +25,6 @@ public class Health : MonoBehaviour, IHittable
     {
         if (isEliminated)
             return;
-        // Health.TakeHit — cache your own team in Awake rather than looking it up
         if (!friendlyFire && !Team.AreEnemies(Team.TeamOf(hit.Shooter), Team.TeamOf(gameObject)))
             return;
 
@@ -37,18 +32,30 @@ public class Health : MonoBehaviour, IHittable
         if (hitsTaken < maxHits)
             return;
 
+        Eliminate(hit.Shooter, zone);
+    }
+
+    /// Take this body out with no shot behind it: falling out of the world
+    /// now, fall damage and other environmental kills later. `cause` may be
+    /// null, which reads as "unknown" everywhere the event is handled.
+    ///
+    /// Guarded the same way a hit is, so calling it twice raises one event.
+    /// Returns whether this call was the one that did it.
+    public bool Eliminate(GameObject cause, HitZone zone = HitZone.Torso)
+    {
+        if (isEliminated)
+            return false;
+
         isEliminated = true;
         EventBus<PlayerEliminated>.Raise(
             new PlayerEliminated
             {
                 Victim = gameObject,
-                Shooter = hit.Shooter,
+                Shooter = cause,
                 Zone = zone,
             }
         );
 
-        TeamId mine = ownTeam != null ? ownTeam.Id : TeamId.None;
-        if (!friendlyFire && !Team.AreEnemies(Team.TeamOf(hit.Shooter), mine))
-            return;
+        return true;
     }
 }

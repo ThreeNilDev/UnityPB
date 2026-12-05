@@ -49,6 +49,20 @@ public class PlayerMovement : MonoBehaviour
     /// landing is not thrown away: see Update.
     public void RequestJump() => jumpQueuedUntil = Time.time + jumpBuffer;
 
+    /// Forget the fall in progress: no speed, no queued jump, no recorded
+    /// drop. For anything that moves a body somewhere else without it having
+    /// travelled there — being recovered from out of bounds now, Teleport
+    /// next. Without this the speed built up on the way down carries into the
+    /// arrival, and the distance covered is reported as a fall.
+    public void CancelFall()
+    {
+        verticalVelocity = 0f;
+        jumpQueuedUntil = 0f;
+        groundedUntil = 0f;
+        airborne = false;
+        LastFallDistance = 0f;
+    }
+
     public void SetRadius(float radius) => controller.radius = radius;
     public void SetMoveInput(Vector2 input) => moveInput = Vector2.ClampMagnitude(input, 1f);
     public void SetSpeedMultiplier(float multiplier) => actionMultiplier = multiplier;
