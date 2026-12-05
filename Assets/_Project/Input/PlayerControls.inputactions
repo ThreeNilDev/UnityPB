@@ -40,6 +40,15 @@
 					"processors": "",
 					"interactions": "",
 					"initialStateCheck": false
+				},
+				{
+					"name": "CoverSelect",
+					"type": "Button",
+					"id": "6b4d9f2a-1c7e-4835-9ad6-2e5f8c3b7d14",
+					"expectedControlType": "Button",
+					"processors": "",
+					"interactions": "",
+					"initialStateCheck": false
 				}
 			],
 			"bindings": [
@@ -216,6 +225,28 @@
 					"processors": "",
 					"groups": "Gamepad",
 					"action": "Crouch",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "c2a71f58-9d34-4e6b-83af-15d7e9c4b206",
+					"path": "<Keyboard>/q",
+					"interactions": "",
+					"processors": "",
+					"groups": "Keyboard&Mouse",
+					"action": "CoverSelect",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "3e8b14d6-7c25-4af9-96d1-8b4e2f7a5c03",
+					"path": "<Gamepad>/leftShoulder",
+					"interactions": "",
+					"processors": "",
+					"groups": "Gamepad",
+					"action": "CoverSelect",
 					"isComposite": false,
 					"isPartOfComposite": false
 				}

@@ -81,9 +81,10 @@ public static class TestArenaBuilder
         InputActionReference look = ActionRef("Look");
         InputActionReference attack = ActionRef("Attack");
         InputActionReference crouch = ActionRef("Crouch");
-        if (move == null || look == null || attack == null || crouch == null)
+        InputActionReference coverSelect = ActionRef("CoverSelect");
+        if (move == null || look == null || attack == null || crouch == null || coverSelect == null)
         {
-            Debug.LogError($"TestArenaBuilder: could not find Move/Look/Attack/Crouch in {InputPath}.");
+            Debug.LogError($"TestArenaBuilder: could not find Move/Look/Attack/Crouch/CoverSelect in {InputPath}.");
             return;
         }
 
@@ -103,8 +104,8 @@ public static class TestArenaBuilder
         GameObject splatPrefab = MakeSplatPrefab(paint);
         Button markerPrefab = MakeCoverMarkerPrefab();
 
-        GameObject playerPrefab = MakeBodyPrefab("Player", true, stances, coverSettings, weapon, gun, move, look, attack, crouch);
-        GameObject botPrefab = MakeBodyPrefab("Bot", false, stances, coverSettings, weapon, gun, null, null, null, null);
+        GameObject playerPrefab = MakeBodyPrefab("Player", true, stances, coverSettings, weapon, gun, move, look, attack, crouch, coverSelect);
+        GameObject botPrefab = MakeBodyPrefab("Bot", false, stances, coverSettings, weapon, gun, null, null, null, null, null);
 
         // Reload every generated prefab from disk before wiring it into the
         // scene. Two separate hazards here:
@@ -352,7 +353,16 @@ public static class TestArenaBuilder
         rect.sizeDelta = new Vector2(80f, 80f);
         Image image = go.GetComponent<Image>();
         image.color = new Color(1f, 1f, 1f, 0.6f);
-        go.GetComponent<Button>().targetGraphic = image;
+        Button button = go.GetComponent<Button>();
+        button.targetGraphic = image;
+
+        // No colour transition: CoverMarkerDisplay owns this Image's colour,
+        // because it tints the marker the crosshair has picked out. Selectable
+        // would fight it, pushing normalColor (opaque white by default) on
+        // every enable and overwriting both the tint and the alpha authored
+        // just above.
+        button.transition = Selectable.Transition.None;
+
         return SavePrefab(go, "CoverMarker").GetComponent<Button>();
     }
 
@@ -362,7 +372,8 @@ public static class TestArenaBuilder
     /// the standing capsule, which PlayerStance and PlayerMovement assume.
     private static GameObject MakeBodyPrefab(
         string name, bool human, StanceSettings stances, CoverSettings coverSettings, WeaponData weapon, Material gunMat,
-        InputActionReference move, InputActionReference look, InputActionReference attack, InputActionReference crouch)
+        InputActionReference move, InputActionReference look, InputActionReference attack, InputActionReference crouch,
+        InputActionReference coverSelect)
     {
         GameObject root = new GameObject(name);
 
@@ -452,6 +463,7 @@ public static class TestArenaBuilder
             Set(input, "lookAction", look);
             Set(input, "attackAction", attack);
             Set(input, "crouchAction", crouch);
+            Set(input, "coverSelectAction", coverSelect);
             Set(input, "look", playerLook);
             // "coverMarkers" is a scene object, wired on the instance.
 
@@ -728,6 +740,34 @@ public static class TestArenaBuilder
         TouchHoldButton crouchButton = crouchRect.gameObject.AddComponent<TouchHoldButton>();
         Set(crouchButton, "tint", crouchImage);
         Set(player.GetComponent<PlayerInputReader>(), "touchCrouch", crouchButton);
+
+        // One switch for the whole on-screen overlay. On desktop these are
+        // drawn over the game and, worse, eat mouse clicks, which is what
+        // stopped the cover markers working there. Listed rather than
+        // reparented under a single object, because the canvas child order
+        // above is load-bearing: see TouchControls.
+        TouchControls touchControls = canvasGo.AddComponent<TouchControls>();
+        SetArray(touchControls, "controls", new Object[]
+        {
+            stickGo, lookAreaGo, fireRect.gameObject, crouchRect.gameObject,
+        });
+        Set(player.GetComponent<PlayerInputReader>(), "touchControls", touchControls);
+
+        // A centre dot. Nothing ever drew one, which was survivable while the
+        // only thing aim did was shoot, but picking cover by aim needs the
+        // player to see where the centre of the screen is. Added last so it
+        // draws over everything, and never a raycast target, because it sits
+        // exactly where a touch would land.
+        RectTransform crosshair = new GameObject("Crosshair", typeof(RectTransform)).GetComponent<RectTransform>();
+        crosshair.SetParent(canvasGo.transform, false);
+        crosshair.anchorMin = new Vector2(0.5f, 0.5f);
+        crosshair.anchorMax = new Vector2(0.5f, 0.5f);
+        crosshair.pivot = new Vector2(0.5f, 0.5f);
+        crosshair.anchoredPosition = Vector2.zero;
+        crosshair.sizeDelta = new Vector2(6f, 6f);
+        Image crosshairImage = crosshair.gameObject.AddComponent<Image>();
+        crosshairImage.color = new Color(1f, 1f, 1f, 0.75f);
+        crosshairImage.raycastTarget = false;
 
         // Bake after everything is placed; only the field's own children count.
         surface.BuildNavMesh();

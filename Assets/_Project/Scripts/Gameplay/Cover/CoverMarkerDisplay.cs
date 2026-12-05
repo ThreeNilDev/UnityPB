@@ -38,6 +38,14 @@ public class CoverMarkerDisplay : MonoBehaviour
     [SerializeField]
     private float minScreenSeparation = 100f;
 
+    [Tooltip("Aim mode only. How far from the crosshair, in pixels, a marker can be and still be the one selected.")]
+    [SerializeField]
+    private float aimRadius = 240f;
+
+    [Tooltip("Aim mode only. Tint for the marker the crosshair has picked out.")]
+    [SerializeField]
+    private Color highlightColour = new Color(1f, 0.85f, 0.25f, 0.9f);
+
     [SerializeField, Required]
     private Combatant playerCombatant;
 
@@ -45,9 +53,20 @@ public class CoverMarkerDisplay : MonoBehaviour
 
     private Button[] markers;
     private CoverSegment[] assigned;
+    private Graphic[] graphics;
+    private Color[] idleColours;
+
+    private CoverMarkerMode mode = CoverMarkerMode.Tap;
+    private bool visible = true;
+    private int highlighted = -1;
 
     private readonly List<(CoverSegment cover, Vector3 position, float distance)> candidates =
         new();
+
+    /// The cover the crosshair has picked out, or null. Always null in Tap
+    /// mode, where the finger does the picking and there is nothing to track.
+    public CoverSegment Highlighted =>
+        highlighted >= 0 && highlighted < maxMarkers ? assigned[highlighted] : null;
 
     private void Awake()
     {
@@ -75,19 +94,81 @@ public class CoverMarkerDisplay : MonoBehaviour
 
         markers = new Button[maxMarkers];
         assigned = new CoverSegment[maxMarkers];
+        graphics = new Graphic[maxMarkers];
+        idleColours = new Color[maxMarkers];
 
         for (int i = 0; i < maxMarkers; i++)
         {
             markers[i] = Instantiate(markerPrefab, markerParent);
             markers[i].gameObject.SetActive(false);
 
+            graphics[i] = markers[i].targetGraphic != null
+                ? markers[i].targetGraphic
+                : markers[i].GetComponent<Graphic>();
+            idleColours[i] = graphics[i] != null ? graphics[i].color : Color.white;
+
             int index = i;
             markers[i].onClick.AddListener(() => OnMarkerTapped(index));
+        }
+
+        ApplyMode();
+    }
+
+    /// Chosen by PlayerInputReader once it knows whether the on-screen touch
+    /// controls are live.
+    public void SetMode(CoverMarkerMode value)
+    {
+        mode = value;
+
+        // Tap mode is always on screen, as it was: on a phone the markers are
+        // the only way to call cover. Aim mode starts hidden and is shown only
+        // while the select key is held, so the view is not permanently
+        // cluttered with buttons nobody can click.
+        visible = value == CoverMarkerMode.Tap;
+        ApplyMode();
+    }
+
+    public void SetVisible(bool value) => visible = value;
+
+    /// Runs to the highlighted cover. Returns false if the crosshair is not on
+    /// anything, so the caller can tell a committed choice from a dud press.
+    public bool CommitHighlighted()
+    {
+        CoverSegment cover = Highlighted;
+        if (cover == null)
+            return false;
+
+        CoverSelected?.Invoke(cover);
+        return true;
+    }
+
+    private void ApplyMode()
+    {
+        if (markers == null)
+            return;
+
+        // Switching the raycast off in Aim mode is the whole point of having
+        // modes. Mouse look locks the cursor, which leaves the pointer frozen
+        // wherever it last was, and a marker drifting under that dead pointer
+        // would silently swallow the fire click.
+        bool hittable = mode == CoverMarkerMode.Tap;
+        for (int i = 0; i < maxMarkers; i++)
+        {
+            markers[i].interactable = hittable;
+            if (graphics[i] != null)
+                graphics[i].raycastTarget = hittable;
         }
     }
 
     private void LateUpdate()
     {
+        if (!visible)
+        {
+            Hide(0);
+            highlighted = -1;
+            return;
+        }
+
         Vector3 camPos = viewCamera.transform.position;
         Vector3 camForward = viewCamera.transform.forward;
 
@@ -149,9 +230,47 @@ public class CoverMarkerDisplay : MonoBehaviour
             shown++;
         }
 
-        for (int i = shown; i < maxMarkers; i++)
+        Hide(shown);
+
+        if (mode == CoverMarkerMode.Aim)
+            Highlight(shown);
+    }
+
+    /// Picks the shown marker nearest the crosshair and tints it. Nearest to
+    /// the centre of the screen rather than a raycast, because the marker sits
+    /// slightly above the cover it stands for, so aiming at the cover itself
+    /// should still count.
+    private void Highlight(int shown)
+    {
+        Vector2 centre = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+
+        int best = -1;
+        float bestDistance = aimRadius;
+        for (int i = 0; i < shown; i++)
+        {
+            float distance = Vector2.Distance(markers[i].transform.position, centre);
+            if (distance >= bestDistance)
+                continue;
+            bestDistance = distance;
+            best = i;
+        }
+
+        highlighted = best;
+
+        for (int i = 0; i < shown; i++)
+        {
+            if (graphics[i] != null)
+                graphics[i].color = i == best ? highlightColour : idleColours[i];
+        }
+    }
+
+    private void Hide(int from)
+    {
+        for (int i = from; i < maxMarkers; i++)
         {
             assigned[i] = null;
+            if (graphics[i] != null)
+                graphics[i].color = idleColours[i];
             if (markers[i].gameObject.activeSelf)
                 markers[i].gameObject.SetActive(false);
         }

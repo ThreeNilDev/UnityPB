@@ -27,6 +27,14 @@ public class PlayerInputReader : MonoBehaviour
     [SerializeField]
     private CoverMarkerDisplay coverMarkers;
 
+    [Tooltip("Hold to show cover markers and pick one by aim. Desktop and pad only; touch taps the markers instead.")]
+    [SerializeField]
+    private InputActionReference coverSelectAction;
+
+    [Tooltip("Optional. The on-screen control overlay, which decides whether this reads touch at all.")]
+    [SerializeField]
+    private TouchControls touchControls;
+
     [Tooltip("Optional. On-screen stick for touch; added to the Move action rather than replacing it.")]
     [SerializeField]
     private TouchMoveStick touchMove;
@@ -41,6 +49,15 @@ public class PlayerInputReader : MonoBehaviour
 
     [SerializeField]
     private InputActionReference crouchAction;
+
+    /// Whether the on-screen controls are live. Decided once, in OnEnable,
+    /// because every input below branches on it and they must all agree.
+    private bool touchActive;
+
+    /// Set when a cover choice has already been taken for the current hold, so
+    /// that clicking to confirm and then releasing the key does not send the
+    /// player to the same cover twice.
+    private bool coverCommitted;
 
     private void Awake()
     {
@@ -62,12 +79,29 @@ public class PlayerInputReader : MonoBehaviour
         lookAction.action.Enable();
         attackAction.action.Enable();
         crouchAction.action.Enable();
+        if (coverSelectAction != null)
+            coverSelectAction.action.Enable();
 
-        if (!UnityEngine.Device.Application.isMobilePlatform)
+        touchActive = touchControls != null && touchControls.Active;
+
+        // Mouse look captures the cursor, so there is no pointer left to click
+        // anything with. That is fine on desktop and fatal on touch, where the
+        // pointer is the only input there is.
+        if (!touchActive)
             Cursor.lockState = CursorLockMode.Locked;
 
         if (coverMarkers != null)
+        {
             coverMarkers.CoverSelected += stateMachine.RequestCover;
+            coverMarkers.SetMode(touchActive ? CoverMarkerMode.Tap : CoverMarkerMode.Aim);
+        }
+
+        if (!touchActive && coverSelectAction == null)
+        {
+            Debug.LogWarning(
+                $"{name}: no coverSelectAction assigned, so there is no way to call cover with a keyboard or pad.",
+                this);
+        }
     }
 
     private void OnDisable()
@@ -80,10 +114,20 @@ public class PlayerInputReader : MonoBehaviour
             attackAction.action.Disable();
         if (crouchAction != null)
             crouchAction.action.Disable();
+        if (coverSelectAction != null)
+            coverSelectAction.action.Disable();
 
         Cursor.lockState = CursorLockMode.None;
+        coverCommitted = false;
+
         if (coverMarkers != null)
+        {
+            // Do not leave the markers hanging on screen because the player
+            // was disabled mid-hold, at a round end say. Tap mode wants them
+            // up all the time; Aim mode only while the key is down.
+            coverMarkers.SetVisible(touchActive);
             coverMarkers.CoverSelected -= stateMachine.RequestCover;
+        }
     }
 
     private void Update()
@@ -92,11 +136,18 @@ public class PlayerInputReader : MonoBehaviour
             return;
 
         Vector2 move = moveAction.action.ReadValue<Vector2>();
-        if (touchMove != null)
+        if (touchActive && touchMove != null)
             move = Vector2.ClampMagnitude(move + touchMove.Value, 1f);
         stateMachine.SetMoveIntent(move);
-        bool fire = attackAction.action.IsPressed();
-        if (touchFire != null)
+
+        bool selectingCover = UpdateCoverSelection();
+
+        // Firing is suppressed for the whole hold, because the click that
+        // confirms a cover choice is the same click that shoots. Without this
+        // the player empties a magazine into the wall every time they pick
+        // cover, which is exactly what happened before.
+        bool fire = attackAction.action.IsPressed() && !selectingCover;
+        if (touchActive && touchFire != null)
             fire |= touchFire.Held;
         stateMachine.SetFireIntent(fire);
 
@@ -111,11 +162,39 @@ public class PlayerInputReader : MonoBehaviour
 
         bool crouchDown = crouchAction.action.WasPressedThisFrame();
         bool crouchHeld = crouchAction.action.IsPressed();
-        if (touchCrouch != null)
+        if (touchActive && touchCrouch != null)
         {
             crouchDown |= touchCrouch.PressedThisFrame;
             crouchHeld |= touchCrouch.Held;
         }
         stateMachine.SetStanceButton(crouchDown, crouchHeld);
+    }
+
+    /// Hold the cover key to bring the markers up and aim at one; click or let
+    /// go to run to it. A quick tap therefore means "take the cover I am
+    /// looking at", and a long hold means "let me look around first", without
+    /// needing two separate controls for the two intentions.
+    ///
+    /// Returns whether the key is down, which the caller needs in order to
+    /// suppress the trigger.
+    private bool UpdateCoverSelection()
+    {
+        if (touchActive || coverSelectAction == null || coverMarkers == null)
+            return false;
+
+        InputAction select = coverSelectAction.action;
+        bool held = select.IsPressed();
+        coverMarkers.SetVisible(held);
+
+        if (select.WasPressedThisFrame())
+            coverCommitted = false;
+
+        if (held && !coverCommitted && attackAction.action.WasPressedThisFrame())
+            coverCommitted = coverMarkers.CommitHighlighted();
+
+        if (select.WasReleasedThisFrame() && !coverCommitted)
+            coverMarkers.CommitHighlighted();
+
+        return held;
     }
 }

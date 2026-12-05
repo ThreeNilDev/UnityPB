@@ -85,6 +85,30 @@ session if `Assets/_Project/Scenes/TestArena.unity` is missing, and is skipped
 in batch mode. `Build()` wraps `BuildCore()` in try/catch so a part-way
 failure still reports one readable line.
 
+
+## Controls, and why they differ by device
+
+The two devices get genuinely different interactions, not one scheme with a
+skin, because the pointer means different things on each. `TouchControls` on
+the HUD Canvas decides once, in `Awake`, and `PlayerInputReader` reads its
+`Active` flag; everything else branches off that one answer.
+
+- **Desktop / pad.** Mouse look captures the cursor, so there is no pointer
+  left to click a marker with. Hold **Q** (or pad left shoulder) to bring the
+  cover markers up; the one nearest the crosshair is highlighted; click or
+  release to run to it. A tap of Q therefore means "take the cover I am
+  looking at". Firing is suppressed for the whole hold, because the click that
+  confirms is the click that shoots. The on-screen touch controls are switched
+  off entirely — not hidden, deactivated, so they cannot eat a click.
+- **Touch.** The markers are always up and are tapped directly, since the
+  finger is the aim. Stick on the left, look on the right half, fire bottom
+  right, crouch on the left edge at mid height.
+
+Canvas child order on the HUD is load-bearing: stick, look area, **cover
+markers**, fire, crouch. uGUI picks the later sibling, so the markers must sit
+above the look surfaces and below the buttons. That is why `TouchControls`
+holds a list rather than being a parent object.
+
 ## Known risks (check in this order)
 
 1. **Any compile error blocks everything.** If the builder cannot compile, it
