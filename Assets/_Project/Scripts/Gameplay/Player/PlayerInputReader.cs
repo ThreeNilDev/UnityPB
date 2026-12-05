@@ -27,6 +27,10 @@ public class PlayerInputReader : MonoBehaviour
     [SerializeField]
     private CoverMarkerDisplay coverMarkers;
 
+    [Tooltip("Optional. On-screen stick for touch; added to the Move action rather than replacing it.")]
+    [SerializeField]
+    private TouchMoveStick touchMove;
+
     [SerializeField]
     private InputActionReference crouchAction;
 
@@ -79,7 +83,10 @@ public class PlayerInputReader : MonoBehaviour
         if (moveAction == null || lookAction == null || attackAction == null || crouchAction == null)
             return;
 
-        stateMachine.SetMoveIntent(moveAction.action.ReadValue<Vector2>());
+        Vector2 move = moveAction.action.ReadValue<Vector2>();
+        if (touchMove != null)
+            move = Vector2.ClampMagnitude(move + touchMove.Value, 1f);
+        stateMachine.SetMoveIntent(move);
         stateMachine.SetFireIntent(attackAction.action.IsPressed());
 
         Vector2 lookInput = lookAction.action.ReadValue<Vector2>();

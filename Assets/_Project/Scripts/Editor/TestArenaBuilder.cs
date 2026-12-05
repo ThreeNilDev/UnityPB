@@ -639,11 +639,12 @@ public static class TestArenaBuilder
         // nothing ever instantiated it, so there was no way to look around on
         // mobile at all. A full-screen transparent Image is the drag surface;
         // it goes first in the hierarchy so cover marker taps still win the
-        // raycast, since UI picking favours the later sibling.
+        // raycast, since UI picking favours the later sibling. Right half only,
+        // so it does not fight the movement stick on the left.
         GameObject lookAreaGo = new GameObject("Touch Look Area", typeof(RectTransform));
         RectTransform lookArea = lookAreaGo.GetComponent<RectTransform>();
         lookArea.SetParent(canvasGo.transform, false);
-        lookArea.anchorMin = Vector2.zero;
+        lookArea.anchorMin = new Vector2(0.5f, 0f);
         lookArea.anchorMax = Vector2.one;
         lookArea.offsetMin = Vector2.zero;
         lookArea.offsetMax = Vector2.zero;
@@ -653,6 +654,39 @@ public static class TestArenaBuilder
         lookSurface.raycastTarget = true;
         TouchLookArea touchLook = lookAreaGo.AddComponent<TouchLookArea>();
         Set(touchLook, "look", player.GetComponent<PlayerLook>());
+
+        // Touch movement: a left-half stick to match the look area on the
+        // right, the usual phone shooter layout. Swap the two anchorMin /
+        // anchorMax pairs to hand it over. The handle is only visible while a
+        // finger is down, and the stick plants itself wherever that finger
+        // lands rather than sitting in one corner.
+        GameObject stickGo = new GameObject("Touch Move Stick", typeof(RectTransform));
+        RectTransform stickArea = stickGo.GetComponent<RectTransform>();
+        stickArea.SetParent(canvasGo.transform, false);
+        stickArea.anchorMin = Vector2.zero;
+        stickArea.anchorMax = new Vector2(0.5f, 1f);
+        stickArea.offsetMin = Vector2.zero;
+        stickArea.offsetMax = Vector2.zero;
+        stickArea.pivot = new Vector2(0.5f, 0.5f);
+        stickArea.SetAsFirstSibling();
+        Image stickSurface = stickGo.AddComponent<Image>();
+        stickSurface.color = new Color(0f, 0f, 0f, 0f);
+        stickSurface.raycastTarget = true;
+
+        RectTransform handle = new GameObject("Handle", typeof(RectTransform)).GetComponent<RectTransform>();
+        handle.SetParent(stickArea, false);
+        handle.anchorMin = new Vector2(0.5f, 0.5f);
+        handle.anchorMax = new Vector2(0.5f, 0.5f);
+        handle.pivot = new Vector2(0.5f, 0.5f);
+        handle.sizeDelta = new Vector2(80f, 80f);
+        Image handleImage = handle.gameObject.AddComponent<Image>();
+        handleImage.color = new Color(1f, 1f, 1f, 0.35f);
+        handleImage.raycastTarget = false;
+        handle.gameObject.SetActive(false);
+
+        TouchMoveStick stick = stickGo.AddComponent<TouchMoveStick>();
+        Set(stick, "handle", handle);
+        Set(player.GetComponent<PlayerInputReader>(), "touchMove", stick);
 
         // Bake after everything is placed; only the field's own children count.
         surface.BuildNavMesh();
