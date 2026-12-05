@@ -1,0 +1,57 @@
+# Unity generated / machine-local
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# IDE / toolchain
+.vs/
+.idea/
+.vscode/
+.gradle/
+.consulo/
+ExportedObj/
+/[Aa]ssets/Plugins/Editor/JetBrains*
+*.csproj
+*.unityproj
+*.sln
+*.slnx
+*.suo
+*.user
+*.userprefs
+*.DotSettings.user
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+*.tmp
+*.log
+
+# Builds / packages
+*.apk
+*.aab
+*.unitypackage
+*.app
+crashlytics-build.properties
+sysinfo.txt
+
+# Addressables / Visual Scripting generated caches
+/[Aa]ssets/StreamingAssets/aa*
+/[Aa]ssets/AddressableAssetsData/link.xml*
+/[Aa]ssets/AddressableAssetsData/*/*.bin*
+/[Aa]ssets/Unity.VisualScripting.Generated/
+
+# Third-party SDK imported locally, not committed (see CLAUDE.md)
+/[Aa]ssets/Photon/
+/[Aa]ssets/Photon.meta
+
+# Keep .meta files tracked: Unity needs them for stable GUIDs.
+# Do NOT add a blanket *.meta ignore here.
