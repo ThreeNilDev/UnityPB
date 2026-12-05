@@ -31,6 +31,10 @@ public class PlayerInputReader : MonoBehaviour
     [SerializeField]
     private InputActionReference coverSelectAction;
 
+    [Tooltip("Jump. Optional, so an older prefab without it still runs; a warning says so.")]
+    [SerializeField]
+    private InputActionReference jumpAction;
+
     [Tooltip("Optional. The on-screen control overlay, which decides whether this reads touch at all.")]
     [SerializeField]
     private TouchControls touchControls;
@@ -46,6 +50,10 @@ public class PlayerInputReader : MonoBehaviour
     [Tooltip("Optional. On-screen crouch button for touch; ORed with the Crouch action.")]
     [SerializeField]
     private TouchHoldButton touchCrouch;
+
+    [Tooltip("Optional. On-screen jump button for touch; ORed with the Jump action.")]
+    [SerializeField]
+    private TouchHoldButton touchJump;
 
     [SerializeField]
     private InputActionReference crouchAction;
@@ -88,6 +96,8 @@ public class PlayerInputReader : MonoBehaviour
         crouchAction.action.Enable();
         if (coverSelectAction != null)
             coverSelectAction.action.Enable();
+        if (jumpAction != null)
+            jumpAction.action.Enable();
 
         touchDevice = touchControls != null && touchControls.IsTouchDevice;
 
@@ -109,6 +119,13 @@ public class PlayerInputReader : MonoBehaviour
                 $"{name}: no coverSelectAction assigned, so there is no way to call cover with a keyboard or pad.",
                 this);
         }
+
+        if (jumpAction == null && touchJump == null)
+        {
+            Debug.LogWarning(
+                $"{name}: no jumpAction and no touchJump, so this body cannot jump. Rebuild the test arena.",
+                this);
+        }
     }
 
     private void OnDisable()
@@ -123,6 +140,8 @@ public class PlayerInputReader : MonoBehaviour
             crouchAction.action.Disable();
         if (coverSelectAction != null)
             coverSelectAction.action.Disable();
+        if (jumpAction != null)
+            jumpAction.action.Disable();
 
         Cursor.lockState = CursorLockMode.None;
         coverCommitted = false;
@@ -175,6 +194,15 @@ public class PlayerInputReader : MonoBehaviour
             crouchHeld |= touchCrouch.Held;
         }
         stateMachine.SetStanceButton(crouchDown, crouchHeld);
+
+        // Edge, not hold: holding the button must not bounce the player off
+        // the ground over and over. PlayerMovement buffers the press, so one
+        // read per frame is enough even though it lands before the jump can
+        // be used.
+        bool jump = jumpAction != null && jumpAction.action.WasPressedThisFrame();
+        if (TouchLive && touchJump != null)
+            jump |= touchJump.PressedThisFrame;
+        stateMachine.SetJumpButton(jump);
     }
 
     /// Hold the cover key to bring the markers up and aim at one; click or let

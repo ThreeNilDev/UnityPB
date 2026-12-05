@@ -20,8 +20,26 @@ public class FreeState : IPlayerState
             owner.StanceController .SetStance(next);
         }
 
+        if (owner.JumpPressed)
+            TryJump();
+
         owner.Movement.SetMoveInput(owner.MoveIntent);
         owner.Marker.SetTrigger(owner.FireIntent);
+    }
+
+    /// A crouched jump stands up first, in the same press. The collider is
+    /// shorter and the camera lower while crouched, so launching from there
+    /// would clear less than the player expects and the stand-up would then
+    /// happen in mid-air. If there is no headroom to stand in, the stance
+    /// change is refused and so is the jump — which is the right answer: you
+    /// cannot jump out from under a low ceiling.
+    private void TryJump()
+    {
+        bool standing = owner.StanceController.Current == Stance.Standing
+            || owner.StanceController.SetStance(Stance.Standing);
+
+        if (standing)
+            owner.Movement.RequestJump();
     }
 
     public void Exit()

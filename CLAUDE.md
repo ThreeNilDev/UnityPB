@@ -64,7 +64,8 @@ in the editor yet.
   download server was blocked. Expect API mismatches. Its branch
   (`claude/project-thread-8ljcrw`) was cut *before* PR 1's prefab fix, so
   merge it onto current `main`, never check it out on its own.
-- No networking, no jump, no abilities, no buy system in `main`.
+- No networking, no abilities, no buy system in `main`. No fall damage either
+  — jump and falling exist, but nothing is hurt by landing.
 - `Packages/manifest.json` still lacks `com.unity.test-framework` and the IDE
   packages that PR 1 listed. Add them only if something needs them.
 
@@ -102,7 +103,15 @@ the HUD Canvas decides once, in `Awake`, and `PlayerInputReader` reads its
   off entirely — not hidden, deactivated, so they cannot eat a click.
 - **Touch.** The markers are always up and are tapped directly, since the
   finger is the aim. Stick on the left, look on the right half, fire bottom
-  right, crouch on the left edge at mid height.
+  right, jump just above fire, crouch on the left edge at mid height.
+
+Jump is **space** or pad **A**, and the on-screen button on touch. It reads
+the press edge, not the hold, and `PlayerMovement` gives it a 0.12 s coyote
+window and a 0.12 s input buffer, because `CharacterController.isGrounded`
+flickers off for single frames on ramps and at floor joins — without those a
+jump on a ramp is silently eaten. A crouched jump stands up first in the same
+press, and is refused outright if there is no headroom to stand in. Only
+`FreeState` acts on it: jump does nothing while in cover.
 
 `TouchControls` keeps those two things apart deliberately. `IsTouchDevice` is
 the input model: resolved in `Awake`, fixed for the session, and what decides
@@ -113,9 +122,9 @@ they are not read either; hiding them does not change how cover is picked. The
 component's `Mode` (Auto / Always / Never) overrides the device check.
 
 Canvas child order on the HUD is load-bearing: stick, look area, **cover
-markers**, fire, crouch. uGUI picks the later sibling, so the markers must sit
-above the look surfaces and below the buttons. That is why `TouchControls`
-holds a list rather than being a parent object.
+markers**, fire, crouch, jump, crosshair. uGUI picks the later sibling, so the
+markers must sit above the look surfaces and below the buttons. That is why
+`TouchControls` holds a list rather than being a parent object.
 
 
 ## Testing alone (free roam)
@@ -149,11 +158,37 @@ throw away and regenerate when the design moves.
 
 - **The cover field** — the current `TestArena`. Movement, stances, cover,
   peeking. Good enough as it is; this is the basic-movement room.
-- **A multi-storey building, next to the field.** Needed for **Teleport**,
-  which in Shadowrun goes up and down through floors and ceilings as well as
-  through walls — cast while jumping or crouched. A flat arena cannot test
-  that at all. Also the only way to test fall damage, Glider and the vertical
-  half of cover.
+- **A multi-storey building, next to the field — built.** Not a separate
+  scene: it is a `Building` child of `Field` in `TestArena`, east of the
+  field, reached by walking out through the opened east wall and across an
+  apron. Three walkable levels (ground, first floor, open roof) 4 m apart,
+  so Teleport's 8 m spans exactly two floors. Two ramps in a stairwell that
+  stays open the full height, a window band per floor on the field side, a
+  roof with no parapet on that side, and cover on all three levels.
+  - Ramps, not stairs: a staircase only bakes as walkable NavMesh if every
+    rise stays under the agent's step height after voxelisation, which is a
+    gamble; a shallow ramp always bakes.
+  - A child of `Field` because that `NavMeshSurface` is
+    `CollectObjects.Children`, so one bake covers field, walkway and all
+    three levels and run-to-cover works upstairs. A separate surface would
+    have needed NavMesh links.
+  - Two point lights inside. Nothing bakes lighting and the interior sees no
+    sky, so without them it is a black box.
+  - The HUD shows an `air` line per body: grounded or airborne, and how far
+    the last drop was. Nothing acts on fall distance yet;
+    `PlayerMovement.LastFallDistance` is there for fall damage to be tuned
+    against.
+  - **There is no kill floor.** Anyone who leaves the world falls for ever,
+    with nothing to recover them, so the arena is instead walled high enough
+    that jumping cannot get out of it: boundary walls went from 2 m to 4 m,
+    the building's three closed sides are 11 m (a 3 m parapet above the
+    roof), the only stand-up cover indoors is under a ceiling, and the ground
+    in front of the building is a full-frontage apron so a drop off the
+    parapet-free roof edge always lands on floor. This is geometry holding a
+    gap shut, not a fix — the first ability that moves a player vertically
+    (Teleport, Glider) reopens it, and then an out-of-bounds reset is needed.
+    `Spawner.PlaceEveryone` is public and `RoundManager.Respawn` already does
+    the free-roam half of it, so the pieces are there.
 - **A weapons and magic room, with a standing dummy.** For damage numbers,
   falloff, per-zone multipliers and ability effects, where a bot that shoots
   back is noise rather than signal. A dummy on the enemy team would take the

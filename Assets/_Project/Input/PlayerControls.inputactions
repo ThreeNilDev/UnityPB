@@ -49,6 +49,15 @@
 					"processors": "",
 					"interactions": "",
 					"initialStateCheck": false
+				},
+				{
+					"name": "Jump",
+					"type": "Button",
+					"id": "9f2e45b7-3a18-4c62-bd05-7e14a9c6f382",
+					"expectedControlType": "Button",
+					"processors": "",
+					"interactions": "",
+					"initialStateCheck": false
 				}
 			],
 			"bindings": [
@@ -247,6 +256,28 @@
 					"processors": "",
 					"groups": "Gamepad",
 					"action": "CoverSelect",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "d47f1b05-8e36-4a71-b2c9-6f03a5d81e47",
+					"path": "<Keyboard>/space",
+					"interactions": "",
+					"processors": "",
+					"groups": "Keyboard&Mouse",
+					"action": "Jump",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "b86c3d21-5f74-49ae-9c08-2d1e7f4b6a95",
+					"path": "<Gamepad>/buttonSouth",
+					"interactions": "",
+					"processors": "",
+					"groups": "Gamepad",
+					"action": "Jump",
 					"isComposite": false,
 					"isPartOfComposite": false
 				}

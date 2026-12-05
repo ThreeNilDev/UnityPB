@@ -101,9 +101,10 @@ public static class TestArenaBuilder
         InputActionReference attack = ActionRef("Attack");
         InputActionReference crouch = ActionRef("Crouch");
         InputActionReference coverSelect = ActionRef("CoverSelect");
-        if (move == null || look == null || attack == null || crouch == null || coverSelect == null)
+        InputActionReference jump = ActionRef("Jump");
+        if (move == null || look == null || attack == null || crouch == null || coverSelect == null || jump == null)
         {
-            Debug.LogError($"TestArenaBuilder: could not find Move/Look/Attack/Crouch/CoverSelect in {InputPath}.");
+            Debug.LogError($"TestArenaBuilder: could not find Move/Look/Attack/Crouch/CoverSelect/Jump in {InputPath}.");
             return;
         }
 
@@ -123,8 +124,8 @@ public static class TestArenaBuilder
         GameObject splatPrefab = MakeSplatPrefab(paint);
         Button markerPrefab = MakeCoverMarkerPrefab();
 
-        GameObject playerPrefab = MakeBodyPrefab("Player", true, stances, coverSettings, weapon, gun, move, look, attack, crouch, coverSelect);
-        GameObject botPrefab = MakeBodyPrefab("Bot", false, stances, coverSettings, weapon, gun, null, null, null, null, null);
+        GameObject playerPrefab = MakeBodyPrefab("Player", true, stances, coverSettings, weapon, gun, move, look, attack, crouch, coverSelect, jump);
+        GameObject botPrefab = MakeBodyPrefab("Bot", false, stances, coverSettings, weapon, gun, null, null, null, null, null, null);
 
         // Reload every generated prefab from disk before wiring it into the
         // scene. Two separate hazards here:
@@ -392,7 +393,7 @@ public static class TestArenaBuilder
     private static GameObject MakeBodyPrefab(
         string name, bool human, StanceSettings stances, CoverSettings coverSettings, WeaponData weapon, Material gunMat,
         InputActionReference move, InputActionReference look, InputActionReference attack, InputActionReference crouch,
-        InputActionReference coverSelect)
+        InputActionReference coverSelect, InputActionReference jump)
     {
         GameObject root = new GameObject(name);
 
@@ -483,6 +484,7 @@ public static class TestArenaBuilder
             Set(input, "attackAction", attack);
             Set(input, "crouchAction", crouch);
             Set(input, "coverSelectAction", coverSelect);
+            Set(input, "jumpAction", jump);
             Set(input, "look", playerLook);
             // "coverMarkers" is a scene object, wired on the instance.
 
@@ -568,10 +570,26 @@ public static class TestArenaBuilder
         // Field: 30 m wide, 50 m long, red end at -z, blue end at +z.
         GameObject field = new GameObject("Field");
         Primitive(PrimitiveType.Plane, "Ground", field.transform, Vector3.zero, new Vector3(3f, 1f, 5f), groundMat, keepCollider: true);
-        Wall(field.transform, new Vector3(-15.5f, 1f, 0f), new Vector3(1f, 2f, 50f), bunkerMat);
-        Wall(field.transform, new Vector3(15.5f, 1f, 0f), new Vector3(1f, 2f, 50f), bunkerMat);
-        Wall(field.transform, new Vector3(0f, 1f, -25.5f), new Vector3(32f, 2f, 1f), bunkerMat);
-        Wall(field.transform, new Vector3(0f, 1f, 25.5f), new Vector3(32f, 2f, 1f), bunkerMat);
+        // The boundary walls are 4 m, not the 2 m they were. Jumping from the
+        // top of a 2.4 m tower puts the feet at 3.6 m, which cleared a 2 m
+        // wall, and there is no kill floor to recover anyone who leaves: they
+        // fall for ever. Four metres is out of reach of anything that can be
+        // stood on in here.
+        Wall(field.transform, new Vector3(-15.5f, 2f, 0f), new Vector3(1f, 4f, 50f), bunkerMat);
+        Wall(field.transform, new Vector3(0f, 2f, -25.5f), new Vector3(32f, 4f, 1f), bunkerMat);
+        Wall(field.transform, new Vector3(0f, 2f, 25.5f), new Vector3(32f, 4f, 1f), bunkerMat);
+
+        // The east wall opens for the whole frontage of the building next
+        // door, and the ground carries on as an apron in front of it. Not a
+        // narrow doorway: the roof has no parapet on this side, so what is
+        // below that edge has to be floor the whole way along, or a drop off
+        // the roof lands in a hole instead of on the ground. One NavMesh
+        // spans the lot, which is what makes cover upstairs reachable.
+        Wall(field.transform, new Vector3(15.5f, 2f, -16.7f), new Vector3(1f, 4f, 16.6f), bunkerMat);
+        Wall(field.transform, new Vector3(15.5f, 2f, 16.7f), new Vector3(1f, 4f, 16.6f), bunkerMat);
+        Box(field.transform, "Apron", new Vector3(16.8f, -0.15f, 0f), new Vector3(3.6f, 0.3f, 16.8f), groundMat);
+        Wall(field.transform, new Vector3(17.2f, 2f, -8.6f), new Vector3(4.4f, 4f, 0.4f), bunkerMat);
+        Wall(field.transform, new Vector3(17.2f, 2f, 8.6f), new Vector3(4.4f, 4f, 0.4f), bunkerMat);
 
         Transform redEnd = Child("Red End", field.transform, new Vector3(0f, 0f, -22f));
         Transform blueEnd = Child("Blue End", field.transform, new Vector3(0f, 0f, 22f));
@@ -596,6 +614,8 @@ public static class TestArenaBuilder
         Bunker(cover, $"Bunker {++n}", new Vector3(4f, 0f, 0f), 2f, 1.2f, Stance.Crouched, bunkerMat);
         Bunker(cover, $"Tower {++n}", new Vector3(-11f, 0f, -2.5f), 1.5f, 2.4f, Stance.Standing, bunkerMat);
         Bunker(cover, $"Tower {++n}", new Vector3(11f, 0f, 2.5f), 1.5f, 2.4f, Stance.Standing, bunkerMat);
+
+        Building(field.transform, new Vector3(26f, 0f, 0f), bunkerMat, groundMat);
 
         NavMeshSurface surface = field.AddComponent<NavMeshSurface>();
         surface.collectObjects = CollectObjects.Children;
@@ -774,6 +794,24 @@ public static class TestArenaBuilder
         Set(crouchButton, "tint", crouchImage);
         Set(player.GetComponent<PlayerInputReader>(), "touchCrouch", crouchButton);
 
+        // Jump, stacked above fire rather than mirrored opposite crouch: both
+        // of these are fired in the middle of a gunfight, so both belong under
+        // the right thumb. Smaller than fire, because fire is the one you hunt
+        // for without looking.
+        RectTransform jumpRect = new GameObject("Jump Button", typeof(RectTransform)).GetComponent<RectTransform>();
+        jumpRect.SetParent(canvasGo.transform, false);
+        jumpRect.anchorMin = new Vector2(1f, 0f);
+        jumpRect.anchorMax = new Vector2(1f, 0f);
+        jumpRect.pivot = new Vector2(1f, 0f);
+        jumpRect.sizeDelta = new Vector2(110f, 110f);
+        jumpRect.anchoredPosition = new Vector2(-60f, 210f);
+        Image jumpImage = jumpRect.gameObject.AddComponent<Image>();
+        jumpImage.color = new Color(1f, 1f, 1f, 0.3f);
+        jumpImage.raycastTarget = true;
+        TouchHoldButton jumpButton = jumpRect.gameObject.AddComponent<TouchHoldButton>();
+        Set(jumpButton, "tint", jumpImage);
+        Set(player.GetComponent<PlayerInputReader>(), "touchJump", jumpButton);
+
         // One switch for the whole on-screen overlay. On desktop these are
         // drawn over the game and, worse, eat mouse clicks, which is what
         // stopped the cover markers working there. Listed rather than
@@ -782,7 +820,7 @@ public static class TestArenaBuilder
         TouchControls touchControls = canvasGo.AddComponent<TouchControls>();
         SetArray(touchControls, "controls", new Object[]
         {
-            stickGo, lookAreaGo, fireRect.gameObject, crouchRect.gameObject,
+            stickGo, lookAreaGo, fireRect.gameObject, crouchRect.gameObject, jumpRect.gameObject,
         });
         Set(player.GetComponent<PlayerInputReader>(), "touchControls", touchControls);
 
@@ -858,6 +896,129 @@ public static class TestArenaBuilder
     private static void Wall(Transform parent, Vector3 position, Vector3 size, Material mat)
     {
         Primitive(PrimitiveType.Cube, "Wall", parent, position, size, mat, keepCollider: true);
+    }
+
+    /// Three walkable levels 4 m apart — ground, first floor, open roof — in a
+    /// 16 m box east of the field, reached through the gap in the field's east
+    /// wall.
+    ///
+    /// Why it exists: Teleport goes up and down through floors and ceilings as
+    /// well as sideways through walls, and a flat arena cannot show that at
+    /// all. 4 m storeys mean the 8 m range spans exactly two floors, which is
+    /// the case worth getting right. It is also the only place to test falling,
+    /// and the vertical half of run-to-cover, which has so far only ever been
+    /// tried on one flat surface.
+    ///
+    /// A child of Field on purpose, because that NavMeshSurface collects its
+    /// children: one bake covers field, walkway and all three levels, so cover
+    /// upstairs is reachable. A separate surface would have needed links.
+    private static void Building(Transform parent, Vector3 origin, Material wallMat, Material floorMat)
+    {
+        GameObject root = new GameObject("Building");
+        root.transform.SetParent(parent, false);
+        root.transform.position = origin;
+        Transform t = root.transform;
+
+        // Local space: x and z run -8 to 8, floor surfaces at y = 0, 4 and 8.
+        // The strip from x = 2 to x = 8 is a stairwell open the full height —
+        // the upper slabs stop at x = 2 — so there is a hole to look down, to
+        // fall down, and to teleport up through.
+        Box(t, "Floor 0", new Vector3(0f, -0.15f, 0f), new Vector3(16f, 0.3f, 16f), floorMat);
+        Box(t, "Floor 1", new Vector3(-3f, 3.85f, 0f), new Vector3(10f, 0.3f, 16f), floorMat);
+        Box(t, "Roof", new Vector3(-3f, 7.85f, 0f), new Vector3(10f, 0.3f, 16f), floorMat);
+
+        // Ramps, not stairs. A staircase is walkable NavMesh only if every
+        // rise still measures under the agent's step height once the bake has
+        // voxelised it, which is a gamble at build time; a shallow ramp always
+        // bakes. These two sit side by side rather than switching back on the
+        // same line, so that neither one's underside is ever a head height
+        // above the other's walking surface.
+        Ramp(t, "Ramp 0-1", new Vector3(3.5f, 0f, -6.5f), new Vector3(3.5f, 4f, 6.5f), 3f, floorMat);
+        Ramp(t, "Ramp 1-2", new Vector3(6.5f, 4f, -6.5f), new Vector3(6.5f, 8f, 6.5f), 3f, floorMat);
+
+        // Each ramp lands beside the slab it leaves and starts beside the slab
+        // it arrives at, so crossing a whole floor is the price of going up.
+        Box(t, "Landing 1", new Vector3(3.5f, 3.85f, -6.5f), new Vector3(3f, 0.3f, 3f), floorMat);
+        Box(t, "Landing 2", new Vector3(3.5f, 7.85f, 6.5f), new Vector3(3f, 0.3f, 3f), floorMat);
+
+        // Three solid sides, 11 m tall, so the top 3 m double as the roof's
+        // parapet. Three metres and not one: a jump from the roof puts the
+        // feet at 9.2 m and a jump off the roof's own cover at 10.4 m, and
+        // anything that can be landed on top of is a way out of the world.
+        // The field-facing side is built in bands below.
+        Box(t, "Wall East", new Vector3(8.2f, 5.5f, 0f), new Vector3(0.4f, 11f, 16.8f), wallMat);
+        Box(t, "Wall North", new Vector3(0f, 5.5f, 8.2f), new Vector3(16.8f, 11f, 0.4f), wallMat);
+        Box(t, "Wall South", new Vector3(0f, 5.5f, -8.2f), new Vector3(16.8f, 11f, 0.4f), wallMat);
+
+        // The field-facing wall, in bands: a 1 m sill, a 1.6 m gap to see and
+        // shoot through, then the next floor. A hole in one box is a modelling
+        // job; a gap between two boxes is not. At ground level the middle 4 m
+        // of the sill is left out too, and that is the door. It stops at roof
+        // level with no parapet, so the roof's field edge is a step into an
+        // 8 m drop — which is the point.
+        Box(t, "Sill 0 South", new Vector3(-8.2f, 0.5f, -5.1f), new Vector3(0.4f, 1f, 6.2f), wallMat);
+        Box(t, "Sill 0 North", new Vector3(-8.2f, 0.5f, 5.1f), new Vector3(0.4f, 1f, 6.2f), wallMat);
+        Box(t, "Lintel 0", new Vector3(-8.2f, 3.3f, 0f), new Vector3(0.4f, 1.4f, 16.8f), wallMat);
+        Box(t, "Sill 1", new Vector3(-8.2f, 4.5f, 0f), new Vector3(0.4f, 1f, 16.8f), wallMat);
+        Box(t, "Lintel 1", new Vector3(-8.2f, 7.3f, 0f), new Vector3(0.4f, 1.4f, 16.8f), wallMat);
+
+        // Nothing bakes lighting here and the inside sees no sky, so without
+        // these two the interior is a black box and nothing can be tested in
+        // it at all.
+        PointLight(t, "Light Ground", new Vector3(-2f, 3f, 0f), 18f, 1.1f);
+        PointLight(t, "Light Floor 1", new Vector3(-2f, 7f, 0f), 18f, 1.1f);
+
+        // Cover on every level. Bunker takes a world position, so the origin
+        // has to be added back on.
+        Transform inside = Child("Cover", t, Vector3.zero);
+        Bunker(inside, "Ground Bunker 1", origin + new Vector3(-4f, 0f, 4f), 3f, 1.2f, Stance.Crouched, wallMat);
+        Bunker(inside, "Ground Bunker 2", origin + new Vector3(0f, 0f, -5f), 3f, 1.2f, Stance.Crouched, wallMat);
+        Bunker(inside, "Floor 1 Bunker 1", origin + new Vector3(-4f, 4f, -4f), 3f, 1.2f, Stance.Crouched, wallMat);
+        Bunker(inside, "Floor 1 Bunker 2", origin + new Vector3(-1f, 4f, 4f), 2f, 1.2f, Stance.Crouched, wallMat);
+        Bunker(inside, "Roof Bunker", origin + new Vector3(-3f, 8f, 0f), 3f, 1.2f, Stance.Crouched, wallMat);
+
+        // The one piece of stand-up cover goes on the first floor, under a
+        // ceiling, rather than on the open roof. On the roof a 2.4 m block
+        // would be a step onto the parapet and out of the world; here the
+        // 3.7 m of headroom means the top of it leads nowhere.
+        Bunker(inside, "Floor 1 Tower", origin + new Vector3(-6f, 4f, -6f), 1.5f, 2.4f, Stance.Standing, wallMat);
+    }
+
+    private static GameObject Box(Transform parent, string name, Vector3 centre, Vector3 size, Material mat) =>
+        Primitive(PrimitiveType.Cube, name, parent, centre, size, mat, keepCollider: true);
+
+    /// A sloped plank between two walking surfaces. The two points given are
+    /// where feet land, not where the box's centre line goes, so the half
+    /// thickness comes off both: otherwise every ramp ends 15 cm above the
+    /// floor it is supposed to meet, and a lip that size catches a
+    /// CharacterController.
+    private static void Ramp(Transform parent, string name, Vector3 bottomSurface, Vector3 topSurface, float width, Material mat)
+    {
+        const float thickness = 0.3f;
+        Vector3 drop = new Vector3(0f, thickness * 0.5f, 0f);
+        Vector3 bottom = bottomSurface - drop;
+        Vector3 top = topSurface - drop;
+        Vector3 delta = top - bottom;
+
+        GameObject go = Box(parent, name, (bottom + top) * 0.5f, new Vector3(width, thickness, delta.magnitude), mat);
+
+        // LookRotation puts local +z along the slope and squares world up
+        // against it, which leaves local y normal to the plank and local x
+        // level. That is exactly a ramp, as long as the slope is not vertical.
+        go.transform.localRotation = Quaternion.LookRotation(delta.normalized, Vector3.up);
+    }
+
+    private static void PointLight(Transform parent, string name, Vector3 localPosition, float range, float intensity)
+    {
+        GameObject go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = localPosition;
+
+        Light light = go.AddComponent<Light>();
+        light.type = LightType.Point;
+        light.range = range;
+        light.intensity = intensity;
+        light.shadows = LightShadows.None;
     }
 
     // ---------------------------------------------------------------- helpers

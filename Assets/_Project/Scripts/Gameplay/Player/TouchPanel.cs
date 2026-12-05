@@ -29,7 +29,7 @@ public class TouchPanel : DebugPanel
         }
 
         ui.Toggle("Show touch controls", () => touch.Shown, v => touch.SetShown(v));
-        ui.Line("The stick, look area, fire and crouch buttons. Hidden ones are "
+        ui.Line("The stick, look area, and the fire, crouch and jump buttons. Hidden ones are "
                 + "switched off, not just invisible, so they cannot be read either.");
 
         ui.Header("Input model");

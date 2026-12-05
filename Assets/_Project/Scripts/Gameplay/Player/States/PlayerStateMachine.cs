@@ -51,6 +51,7 @@ public class PlayerStateMachine : MonoBehaviour
     public bool FireIntent { get; private set; }
     public bool StanceButtonPressed { get; private set; }
     public bool StanceButtonHeld { get; private set; }
+    public bool JumpPressed { get; private set; }
 
     private IPlayerState current;
 
@@ -63,6 +64,15 @@ public class PlayerStateMachine : MonoBehaviour
         if (pressed)
             StanceButtonPressed = true;
         StanceButtonHeld = held;
+    }
+
+    /// Latched the same way as the stance button: the reader runs in Update
+    /// and so does this, in no fixed order, so a press read after the state
+    /// has already ticked would otherwise be lost. Cleared after the tick.
+    public void SetJumpButton(bool pressed)
+    {
+        if (pressed)
+            JumpPressed = true;
     }
 
     private void Awake()
@@ -85,9 +95,24 @@ public class PlayerStateMachine : MonoBehaviour
     {
         current?.Tick(Time.deltaTime);
         StanceButtonPressed = false;
+        JumpPressed = false;
 
         DebugHud.Set(name, "state", current?.GetType().Name ?? "none");
         DebugHud.Set(name, "stance", stance.Current.ToString());
+        DebugHud.Set(name, "air", AirLine());
+    }
+
+    /// Grounded or not, and how far the last drop was. On the HUD because the
+    /// multi-storey scene is about heights, and a number beats judging a fall
+    /// by eye — fall damage will need one to be balanced against.
+    private string AirLine()
+    {
+        if (!movement.IsGrounded)
+            return $"airborne {movement.VerticalVelocity:F1} m/s";
+
+        return movement.LastFallDistance > 0.1f
+            ? $"grounded · last drop {movement.LastFallDistance:F1} m"
+            : "grounded";
     }
 
     public void ChangeState(IPlayerState next)

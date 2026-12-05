@@ -7,6 +7,15 @@ public class PlayerMovement : MonoBehaviour
     [SerializeField] private float gravity = -20f;
     [SerializeField] private float coverMoveSharpness = 12f;
 
+    [Tooltip("Upward speed at take-off. 7 against gravity -20 clears about 1.2 m.")]
+    [SerializeField] private float jumpSpeed = 7f;
+
+    [Tooltip("How long after walking off an edge a jump still counts.")]
+    [SerializeField] private float coyoteTime = 0.12f;
+
+    [Tooltip("How long a jump pressed just before landing is remembered for.")]
+    [SerializeField] private float jumpBuffer = 0.12f;
+
     private CharacterController controller;
     private Vector2 moveInput;
     private float verticalVelocity;
@@ -16,13 +25,30 @@ public class PlayerMovement : MonoBehaviour
     public Vector3 ColliderOffset => leanOffset;
     private float standingHeight;
 
+    private float groundedUntil;
+    private float jumpQueuedUntil;
+    private bool airborne;
+    private float peakY;
+
     public float MoveSpeed => moveSpeed;
     public float StanceMultiplier => stanceMultiplier;
     public float Radius => controller.radius;
     public float StandingHeight => standingHeight;
     public float CurrentHeight => controller.height;
 
-    
+    public bool IsGrounded => controller.isGrounded;
+    public float VerticalVelocity => verticalVelocity;
+
+    /// How far the last fall was, in metres, measured from the highest point
+    /// reached rather than from where the fall began — so stepping off a roof
+    /// counts the whole drop. Nothing acts on it yet; it is here so the
+    /// multi-storey test scene can show a number to tune fall damage against.
+    public float LastFallDistance { get; private set; }
+
+    /// Ask to jump. Queued rather than applied, so a press a moment before
+    /// landing is not thrown away: see Update.
+    public void RequestJump() => jumpQueuedUntil = Time.time + jumpBuffer;
+
     public void SetRadius(float radius) => controller.radius = radius;
     public void SetMoveInput(Vector2 input) => moveInput = Vector2.ClampMagnitude(input, 1f);
     public void SetSpeedMultiplier(float multiplier) => actionMultiplier = multiplier;
@@ -63,13 +89,54 @@ public class PlayerMovement : MonoBehaviour
     {
         Vector3 move = transform.right * moveInput.x + transform.forward * moveInput.y;
 
-        if (controller.isGrounded && verticalVelocity < 0f)
+        bool grounded = controller.isGrounded;
+        if (grounded)
+            groundedUntil = Time.time + coyoteTime;
+
+        TrackFall(grounded);
+
+        if (grounded && verticalVelocity < 0f)
             verticalVelocity = -2f;
+
+        // Both windows are small, and both are there because
+        // CharacterController.isGrounded flickers off for single frames on
+        // slopes and at the seam between two colliders — which describes most
+        // of a ramp and every floor join in the building scene. Without them a
+        // jump pressed on a ramp, or a fraction early while landing, is simply
+        // eaten, and it reads as the button not working.
+        if (Time.time <= jumpQueuedUntil && Time.time <= groundedUntil)
+        {
+            verticalVelocity = jumpSpeed;
+            jumpQueuedUntil = 0f;
+            groundedUntil = 0f;
+        }
+
         verticalVelocity += gravity * Time.deltaTime;
 
         Vector3 velocity = move * moveSpeed * actionMultiplier * stanceMultiplier;
         velocity.y = verticalVelocity;
         controller.Move(velocity * Time.deltaTime);
+    }
+
+    private void TrackFall(bool grounded)
+    {
+        if (!grounded)
+        {
+            if (!airborne)
+            {
+                airborne = true;
+                peakY = transform.position.y;
+            }
+
+            peakY = Mathf.Max(peakY, transform.position.y);
+            return;
+        }
+
+        if (!airborne)
+            return;
+
+        airborne = false;
+        LastFallDistance = Mathf.Max(0f, peakY - transform.position.y);
     }
 
     public void MoveTo(Vector3 worldPosition, float deltaTime)
