@@ -21,8 +21,14 @@ public class TouchHoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHan
     [SerializeField] private Color heldColour = new Color(1f, 1f, 1f, 0.65f);
 
     private Color idleColour = Color.white;
+    private int pressedFrame = -1;
 
     public bool Held { get; private set; }
+
+    /// The press edge, for callers that want the moment and not the state.
+    /// Compared by frame rather than cleared by a consumer, so the order the
+    /// EventSystem and the reader run in only ever costs a frame.
+    public bool PressedThisFrame => pressedFrame == Time.frameCount;
 
     private void Awake()
     {
@@ -33,6 +39,7 @@ public class TouchHoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHan
     public void OnPointerDown(PointerEventData e)
     {
         Held = true;
+        pressedFrame = Time.frameCount;
         if (tint != null)
             tint.color = heldColour;
     }

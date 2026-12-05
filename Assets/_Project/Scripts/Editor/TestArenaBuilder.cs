@@ -710,6 +710,25 @@ public static class TestArenaBuilder
         Set(fireButton, "tint", fireImage);
         Set(player.GetComponent<PlayerInputReader>(), "touchFire", fireButton);
 
+        // Crouch, on the left as asked. Anchored to the left edge at mid
+        // height rather than in the bottom corner: the stick plants itself
+        // wherever the thumb lands anywhere in the left half, so a button in
+        // the thumb's resting zone would keep stealing stick presses.
+        // Parented after the stick, so where they do overlap the button wins.
+        RectTransform crouchRect = new GameObject("Crouch Button", typeof(RectTransform)).GetComponent<RectTransform>();
+        crouchRect.SetParent(canvasGo.transform, false);
+        crouchRect.anchorMin = new Vector2(0f, 0.5f);
+        crouchRect.anchorMax = new Vector2(0f, 0.5f);
+        crouchRect.pivot = new Vector2(0f, 0.5f);
+        crouchRect.sizeDelta = new Vector2(120f, 120f);
+        crouchRect.anchoredPosition = new Vector2(40f, 0f);
+        Image crouchImage = crouchRect.gameObject.AddComponent<Image>();
+        crouchImage.color = new Color(1f, 1f, 1f, 0.3f);
+        crouchImage.raycastTarget = true;
+        TouchHoldButton crouchButton = crouchRect.gameObject.AddComponent<TouchHoldButton>();
+        Set(crouchButton, "tint", crouchImage);
+        Set(player.GetComponent<PlayerInputReader>(), "touchCrouch", crouchButton);
+
         // Bake after everything is placed; only the field's own children count.
         surface.BuildNavMesh();
         string navPath = $"{Root}/Scenes/TestArena_NavMesh.asset";

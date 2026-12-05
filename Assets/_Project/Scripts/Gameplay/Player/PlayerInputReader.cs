@@ -35,6 +35,10 @@ public class PlayerInputReader : MonoBehaviour
     [SerializeField]
     private TouchHoldButton touchFire;
 
+    [Tooltip("Optional. On-screen crouch button for touch; ORed with the Crouch action.")]
+    [SerializeField]
+    private TouchHoldButton touchCrouch;
+
     [SerializeField]
     private InputActionReference crouchAction;
 
@@ -105,9 +109,13 @@ public class PlayerInputReader : MonoBehaviour
 
         look.AddLook(lookDelta);
 
-        stateMachine.SetStanceButton(
-            crouchAction.action.WasPressedThisFrame(),
-            crouchAction.action.IsPressed()
-        );
+        bool crouchDown = crouchAction.action.WasPressedThisFrame();
+        bool crouchHeld = crouchAction.action.IsPressed();
+        if (touchCrouch != null)
+        {
+            crouchDown |= touchCrouch.PressedThisFrame;
+            crouchHeld |= touchCrouch.Held;
+        }
+        stateMachine.SetStanceButton(crouchDown, crouchHeld);
     }
 }
