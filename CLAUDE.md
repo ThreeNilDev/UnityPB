@@ -1,0 +1,150 @@
+# CLAUDE.md: UnityPB
+
+Context for Claude Code working in this repo. Unity **6000.3.9f1** (6.3 LTS),
+built-in render pipeline, new Input System only (`activeInputHandler: 1`).
+
+## Goal
+
+An original multiplayer team FPS inspired by the *feel* of Shadowrun (2007):
+round-based team shooter where guns mix with magic and tech abilities. Four
+character types with trade-offs, varied weapons and abilities. It must stay
+original: no names, characters, races, art, maps or text from Shadowrun.
+Mobile is a possible target, so keep performance and touch input in mind.
+
+## Why the code looks like this
+
+Chris is deliberately reusing classes from two earlier projects, so expect
+seams rather than a single coherent architecture:
+
+- a **single-player paintball game vs bots** — the whole of `Gameplay/`,
+  `Core/` and `Debug/` comes from here. Health is hit-count based, bots are
+  utility-AI, rounds are coroutine-timed. This is why the domain language is
+  paintball (`Paintball`, `Marker`, `SplatManager`) in a game that is meant to
+  become an FPS with guns and abilities.
+- a **puzzle horror game** with PlayStation-era shaders (`PSXShaderKit`). The
+  shaders have **not** been brought across yet. If they are wanted for the
+  look, that is a separate import; the inherited `.gitignore` from PR 1 still
+  referenced `Assets/PSXShaderKit/` and `Assets/FPS Horror Sound Pack/`, which
+  is where that reference came from.
+
+Renaming the paintball vocabulary is a real refactor, not a rename: GUIDs,
+serialised field names and the `Gameplay/Combact` folder (sic, misspelled)
+all hang off it. Leave it unless Chris asks.
+
+## Current state (2026-12-05)
+
+**PR 1 is merged into `main`.** The merge was resolved file by file, because
+local `main` and PR 1 had each built the test arena independently and were
+complementary, not redundant. See the merge commit for the full reasoning.
+
+What is in place now:
+
+- PR 1's `TestArenaBuilder.cs` (663 lines) replaced main's 336-line version.
+  Main's crashed setting the get-only `Hitbox.Zone` property by reflection,
+  and behind that had a null `Team` in `CreateSpawnPoint`, unset `[Required]`
+  transforms on `CoverSegment`, and no camera or light at all.
+- Main's runtime fixes kept: `PaintballPool`, `CoverMarkerDisplay`, `Marker`,
+  `PlayerInputReader` (already had PR 1's crouch fix plus null diagnostics),
+  `UIInputBootstrap`, `SceneDiagnostics`.
+- Real `ProjectSettings/*.asset` committed, not the old hand-written stub.
+  `TagManager.asset` holds `Body` at layer 8 and `Hitbox` at layer 9.
+- A clean Unity `.gitignore`. The repo previously had none at all.
+- `com.unity.ai.navigation` 2.0.10 added; the builder needs `NavMeshSurface`.
+- Generated scenes, prefabs and settings assets are **still not committed**.
+  Commit them once they look right in the editor.
+
+**Next step: open Unity and run Tools > UnityPB > Rebuild Test Arena**, then
+read the first error in the Console. Nothing in the merged state has been run
+in the editor yet.
+
+### Not yet done
+
+- **PR 2 (Photon Fusion 2) is unmerged** and was never compiled — it was
+  written against the Fusion 2 / Simple KCC docs without the SDK, because the
+  download server was blocked. Expect API mismatches. Its branch
+  (`claude/project-thread-8ljcrw`) was cut *before* PR 1's prefab fix, so
+  merge it onto current `main`, never check it out on its own.
+- No networking, no jump, no abilities, no buy system in `main`.
+- `Packages/manifest.json` still lacks `com.unity.test-framework` and the IDE
+  packages that PR 1 listed. Add them only if something needs them.
+
+## Layout
+
+- `Gameplay/Player`: CharacterController movement, stances (stand/crouch/prone),
+  cover state machine (NavMesh run-to-cover), `PlayerInputReader`, touch look.
+- `Gameplay/Weapons`: `Marker`, `Paintball`, `WeaponData`.
+- `Gameplay/Combact` (sic): hit-count `Health`, hitboxes, elimination.
+- `Gameplay/Match`: Red/Blue teams, `RoundManager`, `MatchManager`, spawns.
+- `Gameplay/Bots`: utility-AI bots (vision, hearing, cover, peek, advance).
+- `Core`: static `EventBus`, `PaintballPool`, settings.
+- `Debug`: debug menu/HUD panels.
+- All scripts are in `Assembly-CSharp` / `Assembly-CSharp-Editor`; no asmdefs.
+
+`TestArenaBuilder` is `[InitializeOnLoad]`: it auto-builds once per editor
+session if `Assets/_Project/Scenes/TestArena.unity` is missing, and is skipped
+in batch mode. `Build()` wraps `BuildCore()` in try/catch so a part-way
+failure still reports one readable line.
+
+## Known risks (check in this order)
+
+1. **Any compile error blocks everything.** If the builder cannot compile, it
+   cannot run, so no scene is generated and the Tools menu vanishes. Fix
+   compile errors before anything else.
+2. **Writing to serialised state from editor code.** Use `SerializedObject` /
+   `SerializedProperty`, as the builder's `Set`/`Apply` helpers do. Do not set
+   a C# property by reflection: `Hitbox.Zone` is get-only over a `zone` field,
+   and that is exactly what broke main's builder.
+3. **Stale references after `SaveAsPrefabAsset`.** The references it returns go
+   stale once the prefab is imported and serialise as null. Reload from disk,
+   as `BuildCore()` does, then let `CheckSceneReferences()` report anything
+   still missing.
+4. **GUIDs / missing scripts.** PR 1's `.meta` files are now committed, so
+   GUIDs are stable across machines. If prefabs show "Missing (Mono Script)",
+   something regenerated them; `Editor/SceneValidator.cs` and
+   `Editor/SceneDiagnostics.cs` help.
+5. **Pink materials** mean a render pipeline mismatch. The project is built-in
+   RP; the builder uses `Standard` unless a URP asset is active.
+6. **Input**: UI needs `InputSystemUIInputModule`. Old Input Manager calls
+   (`Input.GetKey`) throw with `activeInputHandler: 1`.
+7. **Fusion, once PR 2 lands.** Verify every API against the imported SDK, not
+   from memory: `INetworkRunnerCallbacks` members, `StartGameArgs` fields,
+   `SceneRef.FromIndex`, `NetworkButtons.WasPressed`, and Simple KCC's
+   `SetGravity` / `AddLookRotation` / `Move` / `GetLookRotation`. Also check
+   the `NetPlayer` prefab is in the Fusion prefab table. Escape hatch if the
+   Fusion code will not compile: remove the `UNITYPB_FUSION` define in Player
+   settings, or move `Assets/Photon` aside, get back to a clean compile, then
+   fix the networking errors one at a time.
+
+## House rules
+
+Work in small commits. Explain each fix in plain language. Do not change the
+design decisions below without asking Chris.
+
+## Design decisions (from Chris)
+
+- **Netcode: Photon Fusion 2, decided.** Host mode while developing, dedicated
+  server later. Internet Quick Play/matchmaking, not LAN-by-IP. Paid tiers OK
+  if it grows.
+- Netcode rules for ported systems: simulate in `FixedUpdateNetwork` from tick
+  input and `[Networked]` state; no `Update`/`Time.deltaTime`/
+  `UnityEngine.Random`/coroutine timers in gameplay sim. Hotspots to migrate:
+  deltaTime movement, random spread, coroutine round timers, static `EventBus`
+  with GameObject refs, NavMesh run-to-cover state.
+- **100 HP** with per-weapon damage (replacing hit-count health). Possibly a
+  slower pace for mobile.
+- **No passive HP regen.** Healing comes from abilities, map pickups/health
+  stations, teammates. Draft also has Downed/revive (bleed-out ~20 s, 3 s hold
+  to revive).
+- **Round-based elimination first.**
+- **Magic and tech both need downsides.** Draft: one Energy pool + per-ability
+  cooldowns, ability data as ScriptableObjects, 4 slots; e.g. a tech field that
+  suppresses magic.
+- **4 original races with trade-offs**: frail/high-magic; balanced with more
+  money; tanky, low-magic, shield; magic-drain with fast regen. Draft names
+  (original): Veilborn, Freeholder, Bulwark, Lodestone.
+- **Buy system undecided.** Chris likes a round-buy idea (Perfect Dark Zero
+  style) but is wary of balancing guns plus powers. Don't build one without
+  asking.
+- The combat design doc (HP, downed/revive, abilities) is a Claude Doc outside
+  the repo: https://claude.ai/artifact/UY7J2KkVDksgBCgwzgRUC1 (draft, not
+  final). It is not in the repo.
