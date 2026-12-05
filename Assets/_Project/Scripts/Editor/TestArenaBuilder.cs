@@ -52,6 +52,25 @@ public static class TestArenaBuilder
         Build();
     }
 
+    // Bots off by default. With them on, dying means waiting out a round end,
+    // which is no way to work on how the player moves. The toggle survives a
+    // rebuild; the "Bots" object it switches can also just be ticked in the
+    // Hierarchy, which takes effect on the next Play with no rebuild at all.
+    private const string BotsMenu = "Tools/UnityPB/Spawn Bots";
+    private const string BotsPref = "UnityPB.SpawnBots";
+
+    private static bool SpawnBots => EditorPrefs.GetBool(BotsPref, false);
+
+    [MenuItem(BotsMenu)]
+    private static void ToggleBots() => EditorPrefs.SetBool(BotsPref, !SpawnBots);
+
+    [MenuItem(BotsMenu, validate = true)]
+    private static bool ToggleBotsChecked()
+    {
+        Menu.SetChecked(BotsMenu, SpawnBots);
+        return true;
+    }
+
     // Wrapped so a failure part-way through still reports usefully: main's
     // builder had this and it is the only reason the 'Zone' setter failure
     // showed up as one readable line in the Console instead of a raw throw.
@@ -619,12 +638,26 @@ public static class TestArenaBuilder
         events.AddComponent<InputSystemUIInputModule>();
 
         // Bodies: the human plus two bots on red, three bots on blue.
-        GameObject player = Body(playerPrefab, "Player", TeamId.Red, new Vector3(0f, 1.1f, -21f), red, pool);
-        Body(botPrefab, "Red Bot 1", TeamId.Red, new Vector3(-6f, 1.1f, -21f), red, pool);
-        Body(botPrefab, "Red Bot 2", TeamId.Red, new Vector3(6f, 1.1f, -21f), red, pool);
-        Body(botPrefab, "Blue Bot 1", TeamId.Blue, new Vector3(6f, 1.1f, 21f), blue, pool);
-        Body(botPrefab, "Blue Bot 2", TeamId.Blue, new Vector3(0f, 1.1f, 21f), blue, pool);
-        Body(botPrefab, "Blue Bot 3", TeamId.Blue, new Vector3(-6f, 1.1f, 21f), blue, pool);
+        //
+        // Every bot goes under one parent so the lot can be switched off with
+        // a single tick, which is the point: an inactive GameObject never runs
+        // Awake, so those Combatants never register, the roster comes back
+        // with one team on it, and RoundManager drops into free roam. No
+        // rebuild needed to change your mind either way.
+        GameObject player = Body(playerPrefab, "Player", TeamId.Red, new Vector3(0f, 1.1f, -21f), red, pool, null);
+
+        GameObject bots = new GameObject("Bots");
+        Body(botPrefab, "Red Bot 1", TeamId.Red, new Vector3(-6f, 1.1f, -21f), red, pool, bots.transform);
+        Body(botPrefab, "Red Bot 2", TeamId.Red, new Vector3(6f, 1.1f, -21f), red, pool, bots.transform);
+        Body(botPrefab, "Blue Bot 1", TeamId.Blue, new Vector3(6f, 1.1f, 21f), blue, pool, bots.transform);
+        Body(botPrefab, "Blue Bot 2", TeamId.Blue, new Vector3(0f, 1.1f, 21f), blue, pool, bots.transform);
+        Body(botPrefab, "Blue Bot 3", TeamId.Blue, new Vector3(-6f, 1.1f, 21f), blue, pool, bots.transform);
+        bots.SetActive(SpawnBots);
+
+        Debug.Log(SpawnBots
+            ? "TestArenaBuilder: bots ON. Tools > UnityPB > Spawn Bots to turn them off."
+            : "TestArenaBuilder: bots OFF, so the round runs as free roam. "
+              + "Tools > UnityPB > Spawn Bots, or tick the Bots object in the Hierarchy.");
 
         // Cover markers: tap one to run to that cover.
         GameObject canvasGo = new GameObject("HUD Canvas", typeof(RectTransform));
@@ -780,10 +813,12 @@ public static class TestArenaBuilder
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
     }
 
-    private static GameObject Body(GameObject prefab, string name, TeamId team, Vector3 position, Material colour, PaintballPool pool)
+    private static GameObject Body(GameObject prefab, string name, TeamId team, Vector3 position, Material colour, PaintballPool pool, Transform parent)
     {
         GameObject go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
         go.name = name;
+        if (parent != null)
+            go.transform.SetParent(parent, false);
         go.transform.position = position;
         go.transform.rotation = Quaternion.LookRotation(team == TeamId.Red ? Vector3.forward : Vector3.back);
         Set(go.GetComponent<Team>(), "id", (int)team);

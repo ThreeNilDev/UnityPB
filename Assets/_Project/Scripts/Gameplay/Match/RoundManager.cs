@@ -24,6 +24,14 @@ public class RoundManager : MonoBehaviour
     [SerializeField]
     private float endDelay = 3f;
 
+    [Tooltip("With fewer than two teams in the round, run as free roam: no winner, no round end, and respawn instead of waiting. For testing on your own.")]
+    [SerializeField]
+    private bool freeRoamWhenAlone = true;
+
+    [Tooltip("Free roam only. Seconds before a body that went down is put back in play.")]
+    [SerializeField]
+    private float respawnDelay = 1f;
+
     [Tooltip("Seconds after a match ends before the next starts by itself. 0 waits for Play again. For running bot matches back to back.")]
     [SerializeField]
     private float autoRestartDelay = 0f;
@@ -36,6 +44,7 @@ public class RoundManager : MonoBehaviour
 
     private float roundStartTime;
     private bool roundActive;
+    private bool freeRoam;
     private int roundNumber;
     private int matchNumber;
 
@@ -118,10 +127,23 @@ public class RoundManager : MonoBehaviour
         roundNumber++;
         roundActive = true;
 
+        // One team on the field means there is nothing to win, so the winner
+        // check would end the round the instant it started, and then again
+        // every endDelay for ever. That is what made testing alone impossible.
+        freeRoam = freeRoamWhenAlone && TeamsInRoster() < 2;
+
         EventBus<RoundStarted>.Raise(new RoundStarted { RoundNumber = roundNumber });
 
         Debug.Log($"Round {roundNumber} roster — {Status()}");
         UpdateAliveHud();
+
+        if (freeRoam)
+        {
+            Debug.Log(
+                $"Round {roundNumber} is FREE ROAM: one team on the field, so nothing " +
+                "ends it. Tick the Bots object back on in the Hierarchy for real rounds.");
+            return;
+        }
 
         // Otherwise the backstop ends the round at once and blames a missed elimination.
         if (AliveOn(TeamId.Red) == 0 || AliveOn(TeamId.Blue) == 0)
@@ -146,11 +168,22 @@ public class RoundManager : MonoBehaviour
         Debug.Log($"{e.Victim.name} ({victim.TeamId}) out — {Status()}");
         UpdateAliveHud();
 
+        if (freeRoam)
+        {
+            StartCoroutine(Respawn(victim));
+            return;
+        }
+
         CheckForWinner(backstop: false);
     }
 
     private void CheckForWinner(bool backstop)
     {
+        // Nothing to win, and nothing to end. Checked here as well as at the
+        // call sites because Update polls this every frame as a backstop.
+        if (freeRoam)
+            return;
+
         int red = AliveOn(TeamId.Red);
         int blue = AliveOn(TeamId.Blue);
 
@@ -202,6 +235,40 @@ public class RoundManager : MonoBehaviour
                 alive++;
 
         return alive;
+    }
+
+    /// How many of the two teams have anybody in this round at all. Two means
+    /// a real match; one, or none, means there is nobody to play against.
+    private int TeamsInRoster()
+    {
+        bool red = false;
+        bool blue = false;
+        for (int i = 0; i < roster.Count; i++)
+        {
+            if (roster[i].TeamId == TeamId.Red)
+                red = true;
+            else if (roster[i].TeamId == TeamId.Blue)
+                blue = true;
+        }
+
+        return (red ? 1 : 0) + (blue ? 1 : 0);
+    }
+
+    /// In free roam there is nobody to lose to, so going down — off a ledge,
+    /// or to your own paint — must not end anything. RoundStarted is the right
+    /// event to put someone back with: every listener already treats it as
+    /// "health back, components back on, everyone on their marks", which is
+    /// exactly a respawn. The round number deliberately does not move.
+    private IEnumerator Respawn(Combatant victim)
+    {
+        Debug.Log($"{victim.name} went down in free roam — respawning.");
+        yield return new WaitForSeconds(respawnDelay);
+
+        for (int i = 0; i < roster.Count; i++)
+            if (roster[i] != null)
+                roster[i].Health.ResetHealth();
+
+        EventBus<RoundStarted>.Raise(new RoundStarted { RoundNumber = roundNumber });
     }
 
     /// e.g. "red 1 in [Bot Red: in, Bot Red (1): OUT]  |  blue 2 in [...]"
@@ -263,6 +330,9 @@ public class RoundManager : MonoBehaviour
             return $"MATCH {matchNumber} OVER — red {match.RedScore} : blue {match.BlueScore}";
 
         string score = match != null ? $" · score {match.RedScore}-{match.BlueScore}" : "";
+
+        if (freeRoam)
+            return $"FREE ROAM · {Time.time - roundStartTime:F0}s · no bots, nothing to win";
 
         return roundActive
             ? $"M{matchNumber} R{roundNumber} · {Time.time - roundStartTime:F0}s · red {AliveOn(TeamId.Red)} blue {AliveOn(TeamId.Blue)}{score}"

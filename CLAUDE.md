@@ -109,6 +109,28 @@ markers**, fire, crouch. uGUI picks the later sibling, so the markers must sit
 above the look surfaces and below the buttons. That is why `TouchControls`
 holds a list rather than being a parent object.
 
+
+## Testing alone (free roam)
+
+Bots are **off by default**. `Tools > UnityPB > Spawn Bots` is a checked menu
+item whose state survives a rebuild, and the `Bots` object it produces can also
+just be ticked in the Hierarchy, which takes effect on the next Play with no
+rebuild. An inactive parent means those `Combatant`s never run `Awake`, so they
+never register, and the roster comes back with one team on it.
+
+`RoundManager` then drops into **free roam**: no winner check, no round end, and
+an elimination respawns you after `respawnDelay` instead of ending anything.
+Turn it off with `freeRoamWhenAlone` on the RoundManager if you ever want the
+old behaviour back.
+
+This matters more than it sounds. With one team on the field the winner check
+sees an empty enemy team, ends the round at once, and then does it again every
+`endDelay` for ever — which is why testing without bots was impossible before.
+
+Free roam reuses `RoundStarted` to respawn, because every listener already
+treats that event as "health back, components back on, everyone on their
+marks". The round number deliberately does not advance.
+
 ## Known risks (check in this order)
 
 1. **Any compile error blocks everything.** If the builder cannot compile, it
