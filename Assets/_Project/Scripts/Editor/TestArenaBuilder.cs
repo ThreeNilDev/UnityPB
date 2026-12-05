@@ -88,7 +88,7 @@ public class TestArenaBuilder
         ground.name = "Ground";
         ground.transform.localScale = new Vector3(30, 1, 50);
         ground.transform.position = new Vector3(0, -0.5f, 0);
-        DestroyImmediate(ground.GetComponent<Collider>());
+        Object.DestroyImmediate(ground.GetComponent<Collider>());
         var groundCollider = ground.AddComponent<BoxCollider>();
         groundCollider.size = new Vector3(30, 1, 50);
         var groundMat = new Material(Shader.Find("Standard")) { color = new Color(0.3f, 0.5f, 0.3f) };
@@ -128,7 +128,7 @@ public class TestArenaBuilder
         cover.name = "CoverSegment";
         cover.transform.position = position;
         cover.transform.localScale = new Vector3(2, 2, 1);
-        DestroyImmediate(cover.GetComponent<Collider>());
+        Object.DestroyImmediate(cover.GetComponent<Collider>());
         cover.AddComponent<BoxCollider>();
 
         var coverScript = cover.AddComponent<CoverSegment>();
@@ -156,7 +156,6 @@ public class TestArenaBuilder
         var roundMgr = managerObj.AddComponent<RoundManager>();
         var matchMgr = managerObj.AddComponent<MatchManager>();
         var debugMenu = managerObj.AddComponent<DebugMenu>();
-        var debugHub = managerObj.AddComponent<DebugHub>();
 
         Debug.Log("✓ Created game managers");
     }

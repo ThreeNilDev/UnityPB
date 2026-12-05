@@ -9,7 +9,7 @@ public class SceneDiagnostics
         Debug.Log("=== Scene Setup Diagnostics ===\n");
 
         // Check for PaintballPool
-        PaintballPool pool = Object.FindObjectOfType<PaintballPool>();
+        PaintballPool pool = Object.FindFirstObjectByType<PaintballPool>();
         if (pool != null)
         {
             var prefabField = pool.GetType().GetField("prefab", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
@@ -39,7 +39,7 @@ public class SceneDiagnostics
         }
 
         // Check for Marker
-        Marker[] markers = Object.FindObjectsOfType<Marker>();
+        Marker[] markers = Object.FindObjectsByType<Marker>(FindObjectsSortMode.None);
         if (markers.Length > 0)
         {
             foreach (Marker marker in markers)
@@ -63,7 +63,7 @@ public class SceneDiagnostics
         }
 
         // Check for CoverMarkerDisplay
-        CoverMarkerDisplay coverDisplay = Object.FindObjectOfType<CoverMarkerDisplay>();
+        CoverMarkerDisplay coverDisplay = Object.FindFirstObjectByType<CoverMarkerDisplay>();
         if (coverDisplay != null)
         {
             var fields = new[] { "viewCamera", "player", "markerPrefab", "markerParent", "playerCombatant" };
