@@ -14,6 +14,32 @@ Single-player paintball against bots: stances, cover, utility-AI bots and a roun
 To rebuild from scratch: **Tools > UnityPB > Rebuild Test Arena** (this overwrites the
 generated scene, prefabs and settings).
 
+## Multiplayer (Photon Fusion 2)
+
+Online play uses [Photon Fusion 2](https://doc.photonengine.com/fusion/current/getting-started/sdk-download)
+in host mode: one player's machine runs the game and plays too, and Photon's cloud handles
+matchmaking and relaying, so nobody types an IP address. The SDK isn't in this repo, so
+after cloning:
+
+1. Download and import the **Fusion 2.1 SDK** `.unitypackage`
+   ([SDK & Download](https://doc.photonengine.com/fusion/current/getting-started/sdk-download)).
+2. Download and import the **Simple KCC** addon `.unitypackage`
+   ([Simple KCC](https://doc.photonengine.com/fusion/v2/addons/simple-kcc)).
+3. Create a free **Fusion** app on the [Photon dashboard](https://dashboard.photonengine.com/)
+   and paste its App ID into the Fusion Hub (**Tools > Fusion > Fusion Hub**).
+
+Once both packages are in, the editor switches on the `UNITYPB_FUSION` define, compiles the
+networking scripts (`Assets/_Project/Scripts/Networking`) and builds
+`Assets/_Project/Scenes/NetworkArena.unity`. Rebuild it any time from
+**Tools > UnityPB > Rebuild Network Arena**.
+
+To test with two players: open NetworkArena, **File > Build And Run**, press **Quick Play**
+in the build, then press Play in the editor and **Quick Play** again with the same session
+name. Whoever presses first hosts. Space jumps.
+
+So far only movement and look are networked. Shooting, health, rounds and bots still run
+single-player in TestArena and move across one system at a time.
+
 ## Controls
 
 | Action | Keyboard / mouse | Gamepad |
