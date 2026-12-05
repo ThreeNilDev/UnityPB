@@ -13,6 +13,14 @@ public class MatchManager : MonoBehaviour
     public int RedScore => redScore;
     public int BlueScore => blueScore;
 
+    private void Awake()
+    {
+        if (rules == null)
+            Debug.LogError(
+                $"{name}: MatchManager has no MatchRules asset. Rounds will not be scored "
+                + "and the match will never end.", this);
+    }
+
     private void OnEnable()  => EventBus<RoundEnded>.Subscribe(HandleRoundEnded);
     private void OnDisable() => EventBus<RoundEnded>.Unsubscribe(HandleRoundEnded);
 
@@ -33,6 +41,11 @@ public class MatchManager : MonoBehaviour
         else if (e.WinningTeam == (int)TeamId.Blue) blueScore++;
 
         roundsPlayed++;
+
+        // Already reported in Awake. Keep counting rounds, just skip the
+        // match-over test rather than throwing on every round end.
+        if (rules == null)
+            return;
 
         if (!rules.IsMatchOver(redScore, blueScore, roundsPlayed)) return;
 

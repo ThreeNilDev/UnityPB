@@ -130,6 +130,14 @@ public static class TestArenaBuilder
         botPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath("Bot"));
         ballPrefab = ballGo == null ? null : ballGo.GetComponent<Paintball>();
         markerPrefab = markerGo == null ? null : markerGo.GetComponent<Button>();
+
+        // MatchRules is the one settings asset used after the Refresh rather
+        // than before it, and it came out null in the scene while the three
+        // assigned earlier (WeaponData, CoverSettings, StanceSettings) were
+        // fine in the prefab. Re-resolve it from disk like the prefabs above,
+        // or MatchManager.HandleRoundEnded throws on the first round end and
+        // scoring never runs.
+        rules = AssetDatabase.LoadAssetAtPath<MatchRules>($"{Root}/Settings/MatchRules.asset");
         if (ballPrefab == null || markerPrefab == null || splatPrefab == null || playerPrefab == null || botPrefab == null)
         {
             Debug.LogError("TestArenaBuilder: a generated prefab could not be loaded back, so the scene was not built.");
@@ -256,6 +264,8 @@ public static class TestArenaBuilder
             () => LoadComponent<Button>("CoverMarker"), "Cover Marker prefab");
         repaired |= Repair(Object.FindAnyObjectByType<SplatManager>(), "splatPrefab",
             () => AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath("Splat")), "Splat prefab");
+        repaired |= Repair(Object.FindAnyObjectByType<MatchManager>(), "rules",
+            () => AssetDatabase.LoadAssetAtPath<MatchRules>($"{Root}/Settings/MatchRules.asset"), "Match rules");
 
         if (!repaired)
             return;
