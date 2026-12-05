@@ -625,6 +625,25 @@ public static class TestArenaBuilder
         SetMask(markers, "sightBlockers", 1 << 0);
         Set(player.GetComponent<PlayerInputReader>(), "coverMarkers", markers);
 
+        // Touch look. TouchLookArea came across from the paintball project but
+        // nothing ever instantiated it, so there was no way to look around on
+        // mobile at all. A full-screen transparent Image is the drag surface;
+        // it goes first in the hierarchy so cover marker taps still win the
+        // raycast, since UI picking favours the later sibling.
+        GameObject lookAreaGo = new GameObject("Touch Look Area", typeof(RectTransform));
+        RectTransform lookArea = lookAreaGo.GetComponent<RectTransform>();
+        lookArea.SetParent(canvasGo.transform, false);
+        lookArea.anchorMin = Vector2.zero;
+        lookArea.anchorMax = Vector2.one;
+        lookArea.offsetMin = Vector2.zero;
+        lookArea.offsetMax = Vector2.zero;
+        lookArea.SetAsFirstSibling();
+        Image lookSurface = lookAreaGo.AddComponent<Image>();
+        lookSurface.color = new Color(0f, 0f, 0f, 0f);
+        lookSurface.raycastTarget = true;
+        TouchLookArea touchLook = lookAreaGo.AddComponent<TouchLookArea>();
+        Set(touchLook, "look", player.GetComponent<PlayerLook>());
+
         // Bake after everything is placed; only the field's own children count.
         surface.BuildNavMesh();
         string navPath = $"{Root}/Scenes/TestArena_NavMesh.asset";
