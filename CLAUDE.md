@@ -31,7 +31,7 @@ Renaming the paintball vocabulary is a real refactor, not a rename: GUIDs,
 serialised field names and the `Gameplay/Combact` folder (sic, misspelled)
 all hang off it. Leave it unless Chris asks.
 
-## Current state (2026-12-05)
+## Current state (2026-12-06)
 
 **PR 1 is merged into `main`.** The merge was resolved file by file, because
 local `main` and PR 1 had each built the test arena independently and were
@@ -50,12 +50,13 @@ What is in place now:
   `TagManager.asset` holds `Body` at layer 8 and `Hitbox` at layer 9.
 - A clean Unity `.gitignore`. The repo previously had none at all.
 - `com.unity.ai.navigation` 2.0.10 added; the builder needs `NavMeshSurface`.
-- Generated scenes, prefabs and settings assets are **still not committed**.
-  Commit them once they look right in the editor.
+- Generated scenes, prefabs and settings assets are now committed, as of
+  2026-12-06: jump and the building were run in the editor and behave.
 
-**Next step: open Unity and run Tools > UnityPB > Rebuild Test Arena**, then
-read the first error in the Console. Nothing in the merged state has been run
-in the editor yet.
+**Next step: run Tools > UnityPB > Rebuild Test Arena** so the ability
+wiring reaches the prefabs and the scene, then press **1** and watch the
+`essence` line on the HUD. Nothing in the ability code has been run in the
+editor yet; both assemblies compile clean against the 6000.3.9f1 DLLs.
 
 ### Not yet done
 
@@ -64,8 +65,11 @@ in the editor yet.
   download server was blocked. Expect API mismatches. Its branch
   (`claude/project-thread-8ljcrw`) was cut *before* PR 1's prefab fix, so
   merge it onto current `main`, never check it out on its own.
-- No networking, no abilities, no buy system in `main`. No fall damage either
-  — jump and falling exist, but nothing is hurt by landing.
+- No networking and no buy system in `main`. The ability foundation and
+  Teleport are in; the other eleven abilities, the four types and
+  `MetatypeData` are not. No fall damage either — jump and falling exist,
+  and `PlayerMovement.LastFallDistance` is there to tune against, but
+  nothing is hurt by landing.
 - `Packages/manifest.json` still lacks `com.unity.test-framework` and the IDE
   packages that PR 1 listed. Add them only if something needs them.
 
@@ -75,6 +79,8 @@ in the editor yet.
   cover state machine (NavMesh run-to-cover), `PlayerInputReader`, touch look.
 - `Gameplay/Weapons`: `Marker`, `Paintball`, `WeaponData`.
 - `Gameplay/Combact` (sic): hit-count `Health`, hitboxes, elimination.
+- `Gameplay/Abilities`: `Essence` pool, `AbilityData` (ScriptableObject),
+  `AbilityLoadout` (slots + the tick loop), `TeleportAbility`.
 - `Gameplay/Match`: Red/Blue teams, `RoundManager`, `MatchManager`, spawns.
 - `Gameplay/Bots`: utility-AI bots (vision, hearing, cover, peek, advance).
 - `Core`: static `EventBus`, `PaintballPool`, settings.
@@ -112,6 +118,11 @@ flickers off for single frames on ramps and at floor joins — without those a
 jump on a ramp is silently eaten. A crouched jump stands up first in the same
 press, and is refused outright if there is no headroom to stand in. Only
 `FreeState` acts on it: jump does nothing while in cover.
+
+Abilities are **1–4**, or pad right shoulder / X / Y / d-pad up. The press
+edge only, and the loadout decides what each slot is — the keys are bound to
+a slot, never to a particular ability. Slot 1 is Teleport on the Player
+prefab and the rest are empty. See the Abilities section.
 
 `TouchControls` keeps those two things apart deliberately. `IsTouchDevice` is
 the input model: resolved in `Awake`, fixed for the session, and what decides
@@ -176,6 +187,59 @@ Two pieces exist for this and are worth reusing rather than reinventing:
 - `Spawner.PlaceOne(combatant)` — one body back on its own mark, counting
   marks the same way `PlaceEveryone` does, so it lands where it would have.
 
+
+## Abilities
+
+The foundation is in; Teleport is the only ability written. The shape it
+sets is meant to make the other eleven cheap, so prefer extending it to
+working around it.
+
+**One pool, three bands.** `Essence` holds `Available`, `Depleted` and
+`Reserved`, and refills toward a *ceiling* of `capacity - reserved` rather
+than toward capacity. Reserving essence therefore takes capacity away
+rather than imposing a wait, which is the trade-off the whole design rests
+on. Capacity and regen are serialised on the component now and move to the
+type data at step 4. **There is no cooldown and must not be one**: see the
+design decisions.
+
+**An ability is an asset.** Subclass `AbilityData`, override `Activate`,
+make the asset. `AbilityLoadout` never learns what any ability is, so
+nothing grows a switch as abilities arrive. The asset is **shared by every
+body that has it assigned, on both teams** — so it must hold no per-body
+state. Everything it needs arrives in `AbilityContext`; anything that has
+to persist belongs in the loadout, which is per body.
+
+**`Activate` may refuse.** Return false and the cost is handed straight
+back. Teleport uses this when there is nowhere to land. Charging for a cast
+that visibly did nothing is the worst way to lose a pool.
+
+**The netcode seam is already cut.** `AbilityLoadout.Simulate(presses,
+move, deltaTime)` is the whole of the gameplay: it takes its input and its
+delta as arguments, reads no Unity time, allocates nothing, and is the only
+thing that mutates state. `FixedUpdate` and `Update` around it are the
+adapter — `FixedUpdate` feeds it latched presses, `Update` only writes the
+HUD. When Fusion lands, `Simulate` is called from `FixedUpdateNetwork` with
+the tick's buttons and `Runner.DeltaTime`, the fields become `[Networked]`,
+and `FixedUpdate` is deleted. Keep new ability code on the right side of
+that line: no `Time.deltaTime`, no `UnityEngine.Random`, no coroutines.
+
+Presses are latched rather than read because input lands in `Update`, which
+does not line up with the fixed step; a tap between two steps would
+otherwise be dropped. Fusion delivers the same bits in its tick input, so
+the latch goes with the adapter.
+
+**Teleport** is 8 m in the direction you are *moving* (the tick's input, not
+the camera, and not a measured velocity — two machines must agree), through
+anything in the way. Only the destination is tested, never the route: going
+through walls is the point. Casting while airborne goes **up** and while
+crouched goes **down**, which is what makes it level traversal rather than a
+dodge; the test building's floors are 4 m apart so 8 m is exactly two. If
+the full distance lands inside something it tries shorter hops and takes the
+longest that fits, refusing below 2 m. It calls `PlayerMovement.CancelFall()`
+on arrival, so a teleport is also a way to survive a drop.
+
+Abilities are refused in cover and on the way to it, because those states
+drive the body's position themselves and would fight anything that moves it.
 
 ## Test scenes to come (Chris's plan, 2026-12-05)
 
@@ -275,9 +339,18 @@ design decisions below without asking Chris.
   stations, teammates. Draft also has Downed/revive (bleed-out ~20 s, 3 s hold
   to revive).
 - **Round-based elimination first.**
-- **Magic and tech both need downsides.** Draft: one Energy pool + per-ability
-  cooldowns, ability data as ScriptableObjects, 4 slots; e.g. a tech field that
-  suppresses magic.
+- **Magic and tech pay in essence, and there are no cooldowns. Decided
+  2026-12-06, against the manual.** One pool per body with three bands, as
+  the original HUD showed them: available, depleted (spent, regenerating),
+  and reserved. Magic spends on each use and some magic reserves more while
+  active; tech costs nothing to use but reserves essence for as long as it
+  is merely *assigned*. Cost against regen is the entire limiter. **Do not
+  add a cooldown** — the point is that a frail high-essence type can cast
+  back to back and a tanky one cannot, and a timer hands every type the
+  same rhythm. If something needs holding back, change its cost or the
+  caster's regen. Ability data is ScriptableObjects; the slot count is the
+  length of the loadout array, not a constant (the manual gives three, this
+  design says four).
 - **4 original races with trade-offs**: frail/high-magic; balanced with more
   money; tanky, low-magic, shield; magic-drain with fast regen. Draft names
   (original): Veilborn, Freeholder, Bulwark, Lodestone.

@@ -40,9 +40,9 @@ nothing is lost either way:
 
 | Can do in Shadowrun | UnityPB today | Gap |
 | --- | --- | --- |
-| Jump (A button) | Nothing. No jump in any script. | **Missing.** Needs `CharacterController` vertical velocity and a grounded check. Cheap, and it changes every sightline in the arena. |
+| Jump (A button) | **Done.** Space / pad A / on-screen button, with coyote and buffer windows. | A crouched jump stands up first and is refused with no headroom. |
 | Crouch (left stick click) | **Done.** Stand / crouch / prone, with per-stance hitbox sets. | Prone is further than Shadowrun went. |
-| Teleport 8 m in the direction you are moving, through walls; up or down by casting while jumping or crouched | Nothing. | **Missing.** The vertical case is the clever bit — it turns a dodge into level traversal. |
+| Teleport 8 m in the direction you are moving, through walls; up or down by casting while jumping or crouched | `TeleportAbility`. | **Built**, 2026-12-06. Vertical included: airborne goes up, crouched goes down. |
 | Glide, and take no fall damage | Nothing. No fall damage either. | **Missing.** Depends on jump existing. |
 | Run to cover, peek from it | **Done**, and better. NavMesh run-to-cover, cover state machine, tap-a-marker to move. | Shadowrun had no cover system. This is the project's strongest system — worth protecting when netcode lands. |
 
@@ -89,7 +89,7 @@ without spending a slot on it.
 | **Summon** | A minion that fights to the death, holds an area, and will break off to attack any other minion — including a friendly one. *Holds essence.* | No AI you can own. The bot brain is a plausible base. |
 | **Smoke** | While active you take **no weapon or fall damage** and cannot be found by Enhanced Vision or locked by Smartlink. Gust still hurts you. Ends when essence runs out, then a recovery window with no weapons, magic or tech. | No vision denial, no invulnerability window. `BotVision` would have to respect it. |
 | **Gust** | Knocks a hostile back — lethal near a drop. Damages anyone in Smoke. Deflects grenades, extends your own Glider, drops an enemy's. | Nothing. |
-| **Teleport** | 8 m in your direction of travel, through walls; up or down if cast jumping or crouched. | Nothing. |
+| **Teleport** | 8 m in your direction of travel, through walls; up or down if cast jumping or crouched. | **Built.** No investment, as the manual lists none. |
 
 ### Tech
 
@@ -128,11 +128,14 @@ Two consequences worth having:
    strictly better. The AntiMagic Generator locking nothing made it the default
    pick-up for anyone.
 
-`CLAUDE.md` currently settles on "one Energy pool + per-ability cooldowns, 4
-slots". That is simpler and perfectly workable. The locking model is more
-interesting and costs little extra — one number per ability per type. **Worth
-deciding before any ability is written**, because it changes what `AbilityData`
-holds.
+**Decided 2026-12-06: the essence model, and no cooldowns at all.** Chris
+chose it over `CLAUDE.md`'s draft of "one Energy pool + per-ability
+cooldowns" on the grounds that back-to-back casting is what pays for the
+frail high-essence type being made of paper, and a cooldown hands every
+type the same rhythm. The manual backs it: no cooldown appears anywhere in
+the book. `Essence` carries the three bands and `AbilityData` carries the
+three costs — spent per use, reserved while active, reserved while
+assigned. `CLAUDE.md` has been updated; this paragraph is the reasoning.
 
 ### Mechanics worth stealing that are not abilities
 
@@ -280,13 +283,17 @@ Each step is useful on its own and unblocks the next.
 
 1. **100 HP with per-zone and per-weapon damage.** Replaces hit-count `Health`.
    Unblocks types, falloff, melee, downed state. Already decided.
-2. **Jump.** Small, immediately felt, and tests whether the arena still reads
-   well when players can leave the ground.
-3. **Energy pool and `AbilityData`,** with two cheap abilities to prove the
-   shape. Decide locking versus cooldowns before writing either. Write them
-   tick-based from the start: `CLAUDE.md` requires `FixedUpdateNetwork` from tick
-   input and `[Networked]` state, with no `Update`, no `Time.deltaTime`, no
-   `UnityEngine.Random` and no coroutine timers.
+2. **Jump.** ~~Small, immediately felt, and tests whether the arena still
+   reads well when players can leave the ground.~~ **Done**, 2026-12-05.
+3. **Essence pool and `AbilityData`.** **Done**, 2026-12-06, with Teleport as
+   the first ability. Locking versus cooldowns was decided first, as this
+   list asked: essence with reserves, no cooldowns. Written tick-based from
+   the start — `AbilityLoadout.Simulate` takes its input and delta as
+   arguments and touches no Unity time, so `FixedUpdateNetwork` is a
+   substitution rather than a rewrite. **Still wanted: a second ability, a
+   tech, to exercise the assigned-lock path** — Wired Reflexes is the
+   cheapest (movement, jump height and reload are all numbers that already
+   exist) and it is the only part of the model no asset currently uses.
 4. **`MetatypeData` and the four types,** tuned against bots.
 5. **Weapon loadouts, weights and melee.** Gives Troll and Elf their signatures
    and the buy system something to sell.
