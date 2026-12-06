@@ -153,6 +153,23 @@ public class PlayerInputReader : MonoBehaviour
             jumpAction.action.Disable();
         EnableAbilityActions(false);
 
+        // Let go of everything on the way out. Nothing else zeroes these, so
+        // a reader disabled mid-stride left the body walking and possibly
+        // firing — which the catalogue menu makes obvious, because opening it
+        // is exactly that. A round end disabling the reader had the same bug,
+        // more quietly.
+        //
+        // The stance is deliberately left alone: it is a state the body is
+        // in, not an intent it is expressing, and standing up unasked while
+        // someone reads a menu would be both surprising and refusable for
+        // want of headroom.
+        if (stateMachine != null)
+        {
+            stateMachine.SetMoveIntent(Vector2.zero);
+            stateMachine.SetFireIntent(false);
+            stateMachine.SetJumpButton(false);
+        }
+
         Cursor.lockState = CursorLockMode.None;
         coverCommitted = false;
 
