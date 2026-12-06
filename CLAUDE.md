@@ -26,8 +26,9 @@ Chris is deliberately reusing classes from two earlier projects, so expect
 seams rather than a single coherent architecture:
 
 - a **single-player paintball game vs bots** — the whole of `Gameplay/`,
-  `Core/` and `Debug/` comes from here. Health is hit-count based, bots are
-  utility-AI, rounds are coroutine-timed. This is why the domain language is
+  `Core/` and `Debug/` comes from here. Bots are utility-AI and rounds are
+  coroutine-timed. Health came from here too, as a hit counter, and has since
+  been rewritten to 100 points. This is why the domain language is
   paintball (`Paintball`, `Marker`, `SplatManager`) in a game that is meant to
   become an FPS with guns and abilities.
 - a **puzzle horror game** with PlayStation-era shaders (`PSXShaderKit`). The
@@ -62,10 +63,15 @@ What is in place now:
 - Generated scenes, prefabs and settings assets are now committed, as of
   2026-12-06: jump and the building were run in the editor and behave.
 
-**Next step: run Tools > UnityPB > Rebuild Test Arena** so the ability
-wiring reaches the prefabs and the scene, then press **1** and watch the
-`essence` line on the HUD. Nothing in the ability code has been run in the
-editor yet; both assemblies compile clean against the 6000.3.9f1 DLLs.
+**Next step: run Tools > UnityPB > Rebuild Test Arena.** A rebuild is what
+carries the ability wiring, the 100-point health and the new
+`DamageSettings.asset` into the prefabs and the scene — none of it reaches a
+body without one, because the prefabs on disk still carry the old `maxHits`.
+Then, with bots on, shoot one and watch the bar bottom-centre: five torso
+hits or three headshots, and the debug Players panel shows every body's hp.
+Press **1** for Teleport and watch the `essence` line. Neither the ability
+code nor the damage code has been run in the editor yet; both assemblies
+compile clean against the 6000.3.9f1 DLLs.
 
 ### Not yet done
 
@@ -76,9 +82,10 @@ editor yet; both assemblies compile clean against the 6000.3.9f1 DLLs.
   merge it onto current `main`, never check it out on its own.
 - No networking and no buy system in `main`. The ability foundation and
   Teleport are in; the other eleven abilities, the four types and
-  `MetatypeData` are not. No fall damage either — jump and falling exist,
-  and `PlayerMovement.LastFallDistance` is there to tune against, but
-  nothing is hurt by landing.
+  `MetatypeData` are not. Still no fall damage — jump and falling exist, and
+  `PlayerMovement.LastFallDistance` is there to tune against, but nothing is
+  hurt by landing. `Health.ApplyDamage` is now the channel for it, so that is
+  a small component rather than a rewrite.
 - `Packages/manifest.json` still lacks `com.unity.test-framework` and the IDE
   packages that PR 1 listed. Add them only if something needs them.
 
@@ -87,7 +94,8 @@ editor yet; both assemblies compile clean against the 6000.3.9f1 DLLs.
 - `Gameplay/Player`: CharacterController movement, stances (stand/crouch/prone),
   cover state machine (NavMesh run-to-cover), `PlayerInputReader`, touch look.
 - `Gameplay/Weapons`: `Marker`, `Paintball`, `WeaponData`.
-- `Gameplay/Combact` (sic): hit-count `Health`, hitboxes, elimination.
+- `Gameplay/Combact` (sic): `Health` (100 points), `DamageSettings` (per-zone
+  multipliers), hitboxes, elimination.
 - `Gameplay/Abilities`: `Essence` pool, `AbilityData` (ScriptableObject),
   `AbilityLoadout` (slots + the tick loop), `TeleportAbility`.
 - `Gameplay/Match`: Red/Blue teams, `RoundManager`, `MatchManager`, spawns.
@@ -155,11 +163,11 @@ component's `Mode` (Auto / Always / Never) overrides the device check.
 
 Canvas child order on the HUD is load-bearing. In order: stick, look area,
 **cover markers**, fire, crouch, jump, essence meter, ability tiles, round
-timer, crosshair, **catalogue menu**. uGUI picks the later sibling, so the
-markers must sit above the look surfaces and below the buttons, the ability
-tiles above everything they could be mistaken for, and the menu last of all
-because it covers the whole screen. That is why `TouchControls` holds a list
-rather than being a parent object.
+timer, health bar, crosshair, **catalogue menu**. uGUI picks the later
+sibling, so the markers must sit above the look surfaces and below the
+buttons, the ability tiles above everything they could be mistaken for, and
+the menu last of all because it covers the whole screen. That is why
+`TouchControls` holds a list rather than being a parent object.
 
 **Tab** opens the catalogue menu, on the pad the view button, and on touch
 the `GEAR` button top-left — there being no Tab key on a phone. It is a
@@ -315,6 +323,86 @@ it.
   open button only exists if `TouchControls` has already worked out the
   device and component `Awake` order is undefined.
 
+## Damage, and the 100-point body
+
+`Health` was a hit counter — `maxHits = 1`, so one of anything killed. It is
+**100 points** as of 2026-12-06, which is the design decision and the thing
+six of the ten remaining abilities and all four character types were waiting
+on: there is no "frail" type and no healing worth having while every body
+dies to exactly one of everything.
+
+**A hit's damage is multiplied twice, in two different places, on purpose.**
+
+- **Range falloff is the weapon's**, applied by `Paintball` at impact, because
+  the projectile is the only thing that knows how far it flew. `WeaponData`
+  carries `damage`, `fullDamageRange`, `falloffRange` and `minimumFraction`,
+  and `DamageAt(distance)` is linear between the two ranges and flat outside
+  them — enough shape to tell a shotgun from a rifle with no curve asset to
+  keep in step. The marker is 20 damage, full to 25 m, half past 60 m.
+- **The zone multiplier is the body's**, applied by `Health`, because the
+  hitbox is the only thing that knows where the shot landed. They live in one
+  shared `DamageSettings` asset: head 2x, torso 1x, legs 0.85, arms 0.75, and
+  a floor of 1 so a shot that connects always costs something.
+
+Keeping them apart is what lets a hit read as "18 at 34 m, head" rather than
+one number with no account of where it came from. `PaintballHit` carries
+`Damage` and `Distance` for that reason.
+
+**The zone multipliers are shared, not per-weapon.** "A headshot is worth
+double" is a rule about the game, not about the gun, and it is the kind of
+thing a player learns once and then relies on. Per-weapon zone behaviour
+would let a shotgun and a rifle disagree about what a head is: a balance
+lever nobody asked for and a rule nobody could learn. If one weapon ever
+genuinely needs its own, it can carry an override.
+
+**They are named fields, not a `float[]` indexed by `HitZone`.** That array is
+known risk 8 waiting to happen — Unity serialises an enum as its integer, so
+it would silently repoint itself the day anybody inserts a zone. A switch over
+names survives a reorder.
+
+**Three ways in, and the split between them is the point.**
+
+| | |
+| --- | --- |
+| `TakeHit(hit, zone)` | A shot. Owns the friendly-fire rule, applies the zone multiplier, and is still the `IHittable` entry point `Hitbox` forwards to. |
+| `ApplyDamage(amount, cause, zone)` | Damage with no shot behind it. No team check, no zone multiplier: the amount is final. Returns whether it was the call that killed. |
+| `Eliminate(cause, zone)` | Straight to zero, `cause` optional. Unchanged, because `OutOfBounds` depends on it. |
+
+The team check stays up in `TakeHit` rather than moving down into
+`ApplyDamage` **deliberately**: lower down it would make Wired Reflexes'
+surge refuse to hurt its own caster, which is precisely what that ability is
+for. For the same reason `ApplyDamage` applies no zone multiplier — a fall
+does not hit you in the head, and an ability that costs its caster health
+means that much health, not that much times wherever its own hitbox is.
+
+**`ApplyDamage` is what fall damage wants**, with `PlayerMovement.LastFallDistance`,
+and it is the one piece that was missing. There is still no fall damage: the
+channel exists and nothing uses it yet.
+
+**`Heal` exists; passive regeneration does not**, by decision. Healing comes
+from abilities, pickups and teammates. `Heal` will not revive a body that is
+already out — coming back is the downed/revive system's job, not a side
+effect of being healed.
+
+`Health` reads no Unity time, rolls nothing random and allocates nothing, so
+it ports to `FixedUpdateNetwork` with `current` becoming `[Networked]` and no
+other change.
+
+**On the HUD.** `HealthBar`, bottom-centre, is a track with a fill over it and
+the number beside it; the track showing through *is* the damage taken, so
+there is no second driven fill. Quarter marks at 25/50/75 turn "about half"
+into "two more of those". It is **not** bottom-right where the source puts it,
+for the usual reason: that is fire and jump on touch. It is a bar and not the
+essence meter's pips because essence is spent in whole named amounts and
+damage is not — 20 from a torso hit, 40 from a head, 17 from the same gun at
+forty metres would all round into the same picture. The debug Players panel
+shows every body's hp, which is how you watch a bot wear down.
+
+**20 damage is a test number, not a balance proposal.** Five torso shots or
+three headshots: deliberately slow, so zones, falloff and healing are all
+visible in one engagement where a two-shot kill would hide every one of them.
+The real weapons are nine catalogue entries and none of them is costed.
+
 ## Leaving the world
 
 `OutOfBounds` on the `Game` object watches `Combatant.All` and recovers anyone
@@ -445,9 +533,10 @@ whichever wrote last won.
 nothing. `WiredReflexesAbility` is tech: free to use, **locks 25 while
 merely assigned** and invests 20 more while surged. Carrying it therefore
 drops the usable pool from 100 to 75 and Teleport from five casts to three,
-which is the trade the whole model exists for. Its self-injury is missing
-and flagged in the file: the surge is supposed to cost health, and `Health`
-is still hit-count, so it holds essence instead until the 100 HP rewrite.
+which is the trade the whole model exists for. Its self-injury is still
+missing, and is no longer *blocked*: `Health.ApplyDamage` exists now. What
+it waits on is two decisions — how much a surge costs and when, and whether
+that replaces the 20 essence it invests. The file argues both sides.
 
 **An investment has to be affordable.** Reserving essence means holding it,
 so a sustained ability needs its cost *and* its investment in hand before
@@ -632,7 +721,8 @@ design decisions below without asking Chris.
   `UnityEngine.Random`/coroutine timers in gameplay sim. Hotspots to migrate:
   deltaTime movement, random spread, coroutine round timers, static `EventBus`
   with GameObject refs, NavMesh run-to-cover state.
-- **100 HP** with per-weapon damage (replacing hit-count health). Possibly a
+- **100 HP** with per-weapon damage, replacing hit-count health. **Built
+  2026-12-06**; the damage section below has the shape of it. Possibly a
   slower pace for mobile.
 - **No passive HP regen.** Healing comes from abilities, map pickups/health
   stations, teammates. Draft also has Downed/revive (bleed-out ~20 s, 3 s hold

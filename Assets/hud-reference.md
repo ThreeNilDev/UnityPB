@@ -135,10 +135,31 @@ darker red section above it is health lost. Roughly 80–85% full in this frame.
 Vertical rather than horizontal, tucked against the right edge beside the weapon
 viewmodel.
 
-*UnityPB mapping:* 100 HP per the design decisions. Because there is **no passive
-regen**, the lost portion matters: consider showing it as a distinct colour (as
-here) so a player can see how much healing they need. A tick every 25 HP helps
-read damage values. Today `Health` is hit-count; this needs the HP rewrite first.
+*UnityPB mapping:* **built**, 2026-12-06, as `HealthBar`, once `Health` became
+100 points. Three departures from the above, all for the same reason:
+
+- **Bottom-centre, not bottom-right.** On touch, bottom-right is fire and jump —
+  the mobile clash this document warns about, and the one that already moved
+  essence to the top-left and the clock to the top-centre. Bottom-centre is
+  empty on both devices, so one layout serves both and nothing has to branch.
+- **Horizontal, not vertical**, which is simply the shape that fits the space
+  that was free.
+- **The track is the lost portion**, rather than a second driven fill: what
+  shows through behind the fill *is* the damage taken, in a darker red, which is
+  what the note above asks for. With no passive regen, that reading matters.
+
+A tick every 25 HP is in, and it does more than help read damage values: it
+turns "about half" into "two more of those". The number is printed beside the
+bar rather than over it, because a label on a fill that changes colour
+underneath is the one place this HUD would have had to fight itself for
+contrast.
+
+A bar and not the pips the essence meter uses, deliberately. Essence is spent
+in whole named amounts — *this costs two of those* — so quantising it is the
+useful thing. Damage arrives in arbitrary numbers: 20 from a torso hit, 40 from
+a head, 17 from the same gun at forty metres. Pips would round all of that into
+the same picture. What you need from health is "how much of me is left" and
+"will the next one kill me", and a continuous bar answers both.
 
 ### 10. Round timer, left of the health bar [seen]
 `3:12`, small, bottom-right. Round time remaining **[likely]**.

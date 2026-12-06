@@ -116,7 +116,7 @@ Techs cost no essence to use, but **lock** some of your pool while assigned.
 | --- | --- | --- |
 | **Smartlink** | Laser sight: better accuracy, zoom on any weapon, and IFF that marks friendlies and **blocks you firing on them**. The laser is visible to enemies. | Nothing. Note the self-balancing cost: the thing that helps you aim also gives your position away. |
 | **Enhanced Vision** | A pulse revealing all combatants through walls within **60 m**, colour-coded, ranged. You are told when you have been scanned, and by whom. Smoke hides you from it. | Nothing. Needs a render pass or overlay. |
-| **Wired Reflexes** | Passively: faster movement, higher jump, faster reload. Holding a katana without swinging **deflects most incoming fire from the front**. Activating it boosts further but **injures and can kill you**. | **Partly built**, 2026-12-06. Speed and jump, carried and surged, and it is what proves the assigned-lock path. Missing: faster reload (no magazine model) and the self-injury (Health is still hit-count), plus the katana deflect. |
+| **Wired Reflexes** | Passively: faster movement, higher jump, faster reload. Holding a katana without swinging **deflects most incoming fire from the front**. Activating it boosts further but **injures and can kill you**. | **Partly built**, 2026-12-06. Speed and jump, carried and surged, and it is what proves the assigned-lock path. Missing: faster reload (no magazine model); the katana deflect; and the self-injury, which is no longer *blocked* — `Health.ApplyDamage` exists as of the 100 HP rewrite — but waits on two decisions: how much a surge costs and when, and whether that replaces the 20 essence it currently invests. |
 | **Glider** | Soar short distances; no fall damage. | Nothing. |
 | **AntiMagic Generator** | A sticky grenade that absorbs all magic in an area, destroys Trees, minions and Strangle crystals, and drains essence. Four per purchase. **Locks no essence.** | Nothing to suppress. |
 
@@ -298,8 +298,18 @@ weapon weights to exist before it plays as intended.
 
 Each step is useful on its own and unblocks the next.
 
-1. **100 HP with per-zone and per-weapon damage.** Replaces hit-count `Health`.
-   Unblocks types, falloff, melee, downed state. Already decided.
+1. **100 HP with per-zone and per-weapon damage.** ~~Replaces hit-count
+   `Health`.~~ **Done**, 2026-12-06. `Health` is 100 points; `WeaponData`
+   carries damage and a linear range falloff; a shared `DamageSettings` asset
+   carries the per-zone multipliers — head 2x, torso 1x, legs 0.85, arms 0.75 —
+   shared rather than per-weapon, because a headshot multiplier is a rule about
+   the game and not about the gun, and a player should only have to learn it
+   once. `HealthBar` puts it on the HUD, bottom-centre.
+   `ApplyDamage(amount, cause)` is the channel for damage with no shot behind
+   it, which is what fall damage, hazards and the Wired Reflexes self-injury
+   all need, and `Heal` is there for the healing abilities. Still no passive
+   regen, by decision. What this step was blocking is now unblocked: the four
+   types, melee, the downed state, and six of the ten remaining abilities.
 2. **Jump.** ~~Small, immediately felt, and tests whether the arena still
    reads well when players can leave the ground.~~ **Done**, 2026-12-05.
 3. **Essence pool and `AbilityData`.** **Done**, 2026-12-06, with Teleport as
