@@ -95,13 +95,19 @@ three states for that resource (available, locked by what you carry, spent and
 regenerating); all seven here look identical, so this frame shows a full pool.
 
 *UnityPB mapping:* the **essence** pool. Two options:
-- Discrete pips (as here): very readable, works well at small sizes and on phones,
-  pairs naturally with ability costs shown as dots (element 3).
-- A bar: finer-grained, better if essence regenerates smoothly. **Chosen**, because
-  it does: essence refills continuously, and 20- and 25-point costs do not divide
-  a 100 pool into a sensible pip count.
-If the locking model from `feature-gap.md` is adopted, pips make it easy: locked
-pips drawn hollow or dim, spent pips empty, available pips full.
+- Discrete pips (as here): very readable, works well at small sizes and on
+  phones, pairs naturally with ability costs shown as dots (element 3).
+  **Chosen**, on the strength of the buy menu: see
+  [buy-menu-reference.md](buy-menu-reference.md), which shows every ability
+  priced in these same pips. A shared unit is the whole argument — "this
+  costs two of those" needs no number.
+- A bar: finer-grained, better if essence regenerates smoothly. Tried first,
+  and replaced. The objection it answered — that essence refills
+  continuously and pips quantise it — is instead handled by filling the
+  leading pip fractionally.
+The locking model is now the model, and pips make it easy, as this said they
+would: locked pips drawn in a different hue at the *top* of the column, spent
+pips empty, available pips full.
 
 ### 7. Team / zone indicator and place name, bottom-left [seen; meaning likely]
 A small cluster of triangle markers above the text `Main Plaza`. The text is the
@@ -184,27 +190,49 @@ game's if the scene behind it were blanked.
 Only two of the elements above exist yet. Both departed from the source layout,
 and the reasons are the useful part:
 
-- **Essence, element 6.** Built as `EssenceBar`: three bands — available,
-  depleted, reserved — whose total length is *capacity*, so the reserved band
-  growing as you assign abilities shows capacity being taken away rather than a
-  wait being imposed. That is the point of the ability model, so the HUD had to
-  make it visible. A bar rather than pips by this document's own test, since
-  essence regenerates smoothly. **Moved to the top-left**, per the mobile clash
-  note: bottom-left is the stick and crouch.
+- **Essence, element 6.** Built as `EssenceMeter`: a column of pips, the leading
+  one part-lit so smooth regeneration still reads, and reserved pips drawn in a
+  different hue at the **top** of the column — so assigning an ability visibly
+  takes the top off the pool rather than eating into what you have. That is the
+  point of the ability model, so the HUD had to make it visible. **Moved to the
+  top-left**, per the mobile clash note: bottom-left is the stick and crouch.
 - **Ability slots, element 3.** Built as `AbilitySlotTile`, one per slot, in a
   column up the **right edge above the jump button** rather than in the corners.
   On touch the tile is the button, so it has to be under the thumb that is
   already on fire and jump; and "right side = what you can do right now" is this
-  document's own reading of the layout, so the column belongs there. State is
-  colour only — ready, too expensive, running, empty — because nothing on this
-  HUD draws text and the project has no font set up.
+  document's own reading of the layout. A bracket down one side and a mark per
+  key number beside it, after the source's paired slot tiles.
+- **The cost dots, element 3** — guessed here as "the ability's resource cost"
+  and confirmed by the buy menu. Built, and as **two** rows rather than one,
+  because the buy menu shows two prices for every ability: gold for what a use
+  costs, pale for what it holds while carried or running. A tile with no gold
+  pips and two pale ones is free to use and costs a fifth of your pool to carry.
 
-The cost dots beside the slot (element 3) are **not** built. They are worth
-having: this document argues ability cost should be shown in the same unit as
-the pool so the two can be compared at a glance, and with a bar that means a
-tick mark on the bar rather than dots.
+State is colour only — ready, too expensive, running, empty — and key numbers are
+marks rather than digits. Nothing on this HUD draws text: TextMeshPro ships inside
+the ugui package but its font assets are not imported into `Assets/`, so drawing a
+single character would add a setup step. Names and numbers stay on the debug HUD
+until that is worth doing.
 
 One reading is now confirmed rather than inferred: "No ability cooldown timers
 visible; nothing is cooling down here" is not a quiet frame. There are no
-cooldowns in the source at all — the manual never mentions one — and UnityPB
-has adopted that, so no element of this HUD will ever show one.
+cooldowns in the source at all — the manual never mentions one, and the buy menu
+prices every ability in essence instead — and UnityPB has adopted that, so no
+element of this HUD will ever show one.
+
+## On how close to the source this should look
+
+Chris has asked for the HUD to sit closer to these screenshots, and the structure
+above does: tiles with brackets, a pip column, prices in pips, an accent colour on
+dark panels. That is the generic grammar of the genre and there is nothing to
+protect in it.
+
+What stays ours is the part that actually identifies the original: its specific
+burnt-orange on red-brown, the notched hexagonal panel outlines, the corporate
+chevron motif, and the typeface. The colours here are serialised fields on
+`EssenceMeter` and `AbilitySlotTile`, so the palette is a knob rather than a
+rewrite.
+
+The "Original look" test above still stands and is still the one to
+apply: blank the scene behind a screenshot of our HUD, and it should not be
+mistaken for theirs.

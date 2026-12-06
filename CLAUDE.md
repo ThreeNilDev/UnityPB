@@ -269,16 +269,33 @@ so a sustained ability needs its cost *and* its investment in hand before
 it will start. Without that check it would start on an empty pool and the
 reserve would eat the ceiling out from under whatever was left.
 
-**On the HUD.** `EssenceBar` (top-left) draws the pool as three bands whose
-total length is *capacity*, so the reserved band growing as you assign
-things shows capacity being taken away rather than a wait imposed.
-`AbilitySlotTile` draws each slot, and on touch **the tile is the button** —
-state is colour, since nothing on this HUD draws text. The tiles are
-deliberately **not** in `TouchControls`' list, which is the one exception to
-that rule: the stick and the buttons are controls and nothing else, so
-desktop deactivates them, but a slot tile is a readout on every device and
-only its raycasting follows the input model. See `Assets/hud-reference.md`
-for where HUD elements belong and why, including the mobile clash.
+**On the HUD.** `EssenceMeter` (top-left) draws the pool as a column of
+pips, the leading one part-lit so smooth regeneration still reads, with
+reserved pips in a different hue at the **top** — so assigning an ability
+visibly takes the top off the pool rather than eating into what you have.
+
+`AbilitySlotTile` draws each slot with **two price rows in the same pip
+unit**, taken from the meter so the two cannot drift apart: gold for what a
+use costs, pale for what the ability holds while carried or running. That
+split is not a HUD invention — it is the shape of `AbilityData`, and the
+source's own buy menu shows both numbers for every ability. A tile with no
+gold pips and two pale ones is free to use and costs a fifth of your pool
+just to carry, which is Wired Reflexes exactly.
+
+On touch **the tile is the button**. State is colour and key numbers are
+marks, because nothing on this HUD draws text: TextMeshPro ships inside the
+ugui package but its font assets are not imported, so one character would
+add a setup step. The tiles are deliberately **not** in `TouchControls`'
+list, which is the one exception to that rule: the stick and the buttons
+are controls and nothing else, so desktop deactivates them, but a slot tile
+is a readout on every device and only its raycasting follows the input
+model.
+
+Palette and layout follow the source's *grammar* — bracketed tiles, pips,
+an accent on dark panels — at Chris's request. All the colours are
+serialised fields, so the palette is a knob. `Assets/hud-reference.md` and
+`Assets/buy-menu-reference.md` cover where elements belong, what the source
+showed, and which parts of its look must stay out.
 
 ## Test scenes to come (Chris's plan, 2026-12-05)
 
