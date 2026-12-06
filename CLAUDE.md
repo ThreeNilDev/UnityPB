@@ -63,23 +63,35 @@ What is in place now:
 - Generated scenes, prefabs and settings assets are now committed, as of
   2026-12-06: jump and the building were run in the editor and behave.
 - The abilities and the damage model were run in the editor on 2026-12-06 and
-  behave. The surge is the path that was checked end to end: pressing **2**
-  takes 15 off your health at once, the `ON` in the debug `slots` line clears
-  itself about five seconds later with nothing pressed, and repeating it until
-  the pool of health is gone eliminates you and — in free roam — respawns you.
-  That last part matters more than it looks: it is `ApplyDamage` →
-  `Eliminate` → `PlayerEliminated` → respawn, which is the same channel fall
-  damage will use, so the channel is exercised and not merely compiled.
-  **Still unverified: everything that needs a target.** Per-zone multipliers,
-  range falloff and the health bar reading down from gunfire have not been
-  watched, because that needs bots on and bots are off by default.
+  behave. Verified against bots: **five torso hits kill, three headshots
+  kill.** The headshot count is the one that proves anything about zones —
+  torso is 1x, so 20 a hit is exactly what an unwired or null
+  `DamageSettings` would also produce, and only the 40 of a head hit is a
+  number nothing else in the chain can make. So 100 HP, the marker's 20, the
+  head 2x, hit registration and elimination by gunfire are all confirmed.
+- The surge was checked end to end: pressing **2** takes 15 off your health
+  at once, the `ON` in the debug `slots` line clears itself about five
+  seconds later with nothing pressed, and repeating it until the health is
+  gone eliminates you and — in free roam — respawns you. That last part
+  matters more than it looks: it is `ApplyDamage` → `Eliminate` →
+  `PlayerEliminated` → respawn, the same channel fall damage will use, so the
+  channel is exercised and not merely compiled.
 
-**Next time bots are on, this is the thing to look at.** Shoot one and watch
-the bar bottom-centre: five torso hits or three headshots, with the debug
-Players panel showing every body's hp. That is `DamageSettings` (head 2x,
-torso 1x, legs 0.85, arms 0.75) and `WeaponData.DamageAt` (20, full to 25 m,
-half past 60 m) being multiplied in the two different places the damage
-section describes, and neither multiplication has been seen happen.
+**Two zones are not confirmed, and one of them cannot be.** Each body is
+three boxes per stance — `Legs`, `Torso`, `Head` under each of `Standing`,
+`Crouched` and `Prone`. **`HitZone.Arm` has no collider on either prefab**:
+`GunArm` is a bare Transform with a viewmodel under it, so nothing in the
+project can produce an arm hit and the 0.75 is config waiting for a body
+that has arms. Legs (0.85, six hits) is reachable but was not isolated,
+because a box body makes a deliberate low shot awkward.
+
+**Range falloff is not confirmed either, and needs one shot, not a kill.**
+Counting hits is the wrong test: read the hp in the debug Players panel
+instead. One torso hit from your own spawn, 42 m across the field, leaves
+**85** rather than the 80 of a close hit — `(42-25)/(60-25)` is about half
+way from full damage to the floor, so 20 becomes about 15. Note the arena is
+only ~42 m deep, so `minimumFraction` at 60 m is not reachable in it at all
+and the flat part of the curve past `falloffRange` has nowhere to be seen.
 
 ### Not yet done
 
@@ -351,6 +363,14 @@ dies to exactly one of everything.
   hitbox is the only thing that knows where the shot landed. They live in one
   shared `DamageSettings` asset: head 2x, torso 1x, legs 0.85, arms 0.75, and
   a floor of 1 so a shot that connects always costs something.
+
+**`HitZone.Arm` is unreachable today**, and worth knowing before anybody
+tunes the 0.75. Each body is three boxes per stance — `Legs`, `Torso`,
+`Head` under `Standing`, `Crouched` and `Prone` — and `GunArm` is a bare
+Transform carrying the viewmodel, with no collider and no `Hitbox`. So no
+shot in the project can produce an arm hit. The multiplier is not dead code,
+it is config waiting for a body that has arms; leave it alone rather than
+deleting it.
 
 Keeping them apart is what lets a hit read as "18 at 34 m, head" rather than
 one number with no account of where it came from. `PaintballHit` carries
