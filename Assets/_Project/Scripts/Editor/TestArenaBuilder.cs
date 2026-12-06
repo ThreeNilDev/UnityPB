@@ -132,12 +132,13 @@ public static class TestArenaBuilder
         MatchRules rules = MakeAsset<MatchRules>("Settings/MatchRules.asset");
         StanceSettings stances = MakeStanceSettings();
         TeleportAbility teleport = MakeTeleport();
+        WiredReflexesAbility wired = MakeWiredReflexes();
 
         Paintball ballPrefab = MakeBallPrefab(paint);
         GameObject splatPrefab = MakeSplatPrefab(paint);
         Button markerPrefab = MakeCoverMarkerPrefab();
 
-        GameObject playerPrefab = MakeBodyPrefab("Player", true, stances, coverSettings, weapon, gun, move, look, attack, crouch, coverSelect, jump, abilityActions, new AbilityData[] { teleport, null, null, null });
+        GameObject playerPrefab = MakeBodyPrefab("Player", true, stances, coverSettings, weapon, gun, move, look, attack, crouch, coverSelect, jump, abilityActions, new AbilityData[] { teleport, wired, null, null });
         GameObject botPrefab = MakeBodyPrefab("Bot", false, stances, coverSettings, weapon, gun, null, null, null, null, null, null, null, new AbilityData[4]);
 
         // Reload every generated prefab from disk before wiring it into the
@@ -293,6 +294,30 @@ public static class TestArenaBuilder
         so.FindProperty("stepBack").floatValue = 0.5f;
         so.FindProperty("probeShrink").floatValue = 0.9f;
         so.FindProperty("blockers").intValue = 1 << 0;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        return asset;
+    }
+
+    /// The second ability, and the one that proves the lock path: it costs
+    /// nothing to use and 25 of the pool to merely carry, so a body holding
+    /// it has 75 to work with and Teleport goes from five casts to three.
+    /// That is the trade the whole model is built around, and until this
+    /// existed no asset exercised it.
+    private static WiredReflexesAbility MakeWiredReflexes()
+    {
+        WiredReflexesAbility asset = MakeAsset<WiredReflexesAbility>("Settings/Abilities/WiredReflexes.asset");
+        SerializedObject so = new SerializedObject(asset);
+        so.FindProperty("displayName").stringValue = "Wired Reflexes";
+        so.FindProperty("kind").enumValueIndex = (int)AbilityKind.Tech;
+        so.FindProperty("essenceCost").floatValue = 0f;
+        so.FindProperty("essenceInvested").floatValue = 20f;
+        so.FindProperty("essenceLocked").floatValue = 25f;
+        so.FindProperty("assignedRegenScale").floatValue = 1f;
+        so.FindProperty("sustained").boolValue = true;
+        so.FindProperty("passiveSpeedScale").floatValue = 1.15f;
+        so.FindProperty("passiveJumpScale").floatValue = 1.08f;
+        so.FindProperty("surgeSpeedScale").floatValue = 1.25f;
+        so.FindProperty("surgeJumpScale").floatValue = 1.12f;
         so.ApplyModifiedPropertiesWithoutUndo();
         return asset;
     }
