@@ -208,15 +208,33 @@ Three departures from the source, all deliberate:
   its `AbilityData` assigned, and then the figures come off the asset, so the
   menu can never misquote what the HUD shows.
 
-**Names.** Ten abilities were named for the first time to build this, because
-the names in this document are the source's and a menu is game text. Rekindle,
-Wellspring, Bindweed, Effigy, Veil and Downdraft for the magic; Boresight,
-Sweep, Kite and Null Field for the tech. All drafts. `Wired Reflexes` is still
-the source's own term and is the one left to deal with — it is in a committed
-asset, the Player prefab and the scene, so it is a refactor rather than an
-edit, and its own card says so.
+**Names: the source's own, as placeholders.** Reversed on the day it was
+written. I first replaced all ten with originals, and Chris pointed out that
+without icons or silhouettes an unfamiliar name tells you nothing — which was
+right, and worse than that, I had chosen *evocative* originals when the names
+in this document are mostly plain descriptions. Teleport, Resurrect, Summon,
+Smoke, Gust and Glider are ordinary words; that is why they read at a glance,
+and it was never Shadowrun that made them clear.
+
+So the cards show the names recorded above, and each entry carries a
+`proposedName` holding the original to swap in — Revive, Heal Totem, Snare,
+Sentry, Cloak, Shove, Reflex Boost, Laser Sight, Scan, Glide, Magic Jammer.
+The footer on the menu says the names are placeholders. Of the twelve, the
+only ones that are really Shadowrun's rather than plain English are
+**Smartlink** and **Wired Reflexes**, both tabletop coinages, and arguably
+**Tree of Life**; what is recognisable is the *set*, not the words.
 
 **Still open and untouched:** points 1, 4, 5 and 6 — whether there is a buy
 system, the buy window, how money is earned and whether it carries over, and
 how any of this should behave on a phone. Point 3, three slots or four, is
 visible in the menu as four, which is still only the array length.
+
+**Icons.** Each card now carries a glyph: four or five rectangles arranged by
+`GlyphDrawer`, chosen from a `GlyphShape` on the entry. An up arrow for
+Teleport, two barrels for the shotgun, an X for AntiMagic, a widening pulse
+for Enhanced Vision. The source's cards had real icons and these are not
+that — but every image in this project is already a sprite-less box, so a
+glyph made of boxes costs nothing and waits on nobody, and it is what makes
+a placeholder name legible. The four types get silhouettes that differ in
+build rather than in detail, because how big a target each is happens to be
+the actual difference between them.

@@ -118,6 +118,9 @@ public class BuyMenu : MonoBehaviour
     private TextMeshProUGUI[] rowPrices;
     private int[] rowEntries;
 
+    private RectTransform[] glyphBars;
+    private Image[] glyphImages;
+
     private TextMeshProUGUI detailName;
     private TextMeshProUGUI detailStatus;
     private TextMeshProUGUI detailSummary;
@@ -321,11 +324,13 @@ public class BuyMenu : MonoBehaviour
             detailStatus.SetText(string.Empty);
             detailSummary.SetText(string.Empty);
             detailGap.SetText(string.Empty);
+            GlyphDrawer.Draw(glyphBars, glyphImages, GlyphShape.None, planned);
             ShowPips(false, 0f, 0f);
             return;
         }
 
         detailName.SetText(entry.displayName);
+        GlyphDrawer.Draw(glyphBars, glyphImages, entry.glyph, StatusColour(entry.status));
 
         detailStatus.SetText(StatusWord(entry.status));
         detailStatus.color = StatusColour(entry.status);
@@ -447,7 +452,7 @@ public class BuyMenu : MonoBehaviour
         TextMeshProUGUI hint = Label(frame, "Hint", 17f, TextAlignmentOptions.BottomRight, dimText);
         Anchor(hint.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
             new Vector2(600f, 24f), new Vector2(-32f, 20f));
-        hint.SetText("nothing here can be bought yet — the economy is undecided");
+        hint.SetText("names are placeholders · nothing is for sale yet · see CLAUDE.md");
 
         BuildTabs(frame);
         BuildRows(frame);
@@ -550,12 +555,39 @@ public class BuyMenu : MonoBehaviour
         detailName = Label(card, "Name", 28f, TextAlignmentOptions.TopLeft, bodyText);
         Anchor(detailName.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
             new Vector2(0f, 38f), new Vector2(24f, -22f));
-        detailName.rectTransform.offsetMax = new Vector2(-24f, detailName.rectTransform.offsetMax.y);
+        // Kept clear of the glyph in the top-right corner, so a long name
+        // wraps under itself rather than running behind the picture.
+        detailName.rectTransform.offsetMax = new Vector2(-92f, detailName.rectTransform.offsetMax.y);
 
         detailStatus = Label(card, "Status", 18f, TextAlignmentOptions.TopLeft, planned);
         Anchor(detailStatus.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
             new Vector2(0f, 24f), new Vector2(24f, -62f));
-        detailStatus.rectTransform.offsetMax = new Vector2(-24f, detailStatus.rectTransform.offsetMax.y);
+        detailStatus.rectTransform.offsetMax = new Vector2(-92f, detailStatus.rectTransform.offsetMax.y);
+
+        // The picture, top-right of the card, where the source put its icon.
+        // A fixed pool of bars that GlyphDrawer positions: the selection
+        // changes on a click, and a screen that allocates on every click is
+        // one that stutters on a phone.
+        //
+        // The bars are anchored to the centre of this box, so every number in
+        // GlyphDrawer reads as a distance from the middle of the picture.
+        RectTransform glyph = Panel(card, "Glyph", new Color(1f, 1f, 1f, 0f));
+        Anchor(glyph, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+            new Vector2(52f, 52f), new Vector2(-24f, -18f));
+
+        glyphBars = new RectTransform[GlyphDrawer.MaxBars];
+        glyphImages = new Image[GlyphDrawer.MaxBars];
+        for (int i = 0; i < GlyphDrawer.MaxBars; i++)
+        {
+            RectTransform bar = Panel(glyph, $"Bar {i + 1}", bodyText);
+            Anchor(bar, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.zero);
+
+            Image image = bar.GetComponent<Image>();
+            image.enabled = false;
+            glyphBars[i] = bar;
+            glyphImages[i] = image;
+        }
 
         detailSummary = Label(card, "Summary", 20f, TextAlignmentOptions.TopLeft, bodyText);
         Anchor(detailSummary.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),

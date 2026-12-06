@@ -20,15 +20,22 @@ names proposed for UnityPB's own features are deliberately different, and the
 mechanics are built around systems this project already has: stances, cover, hit
 zones, the round loop.
 
-**Those original names now exist**, as of 2026-12-06, because the catalogue
-menu needed them and a menu is game text rather than research. The mapping is
-Rekindle, Wellspring, Bindweed, Effigy, Veil and Downdraft for the six magics
-below that were not Teleport; Boresight, Sweep, Kite and Null Field for the
-four techs that were not Wired Reflexes. They are drafts held in
-`Assets/_Project/Settings/GameCatalogue.asset`, so renaming any of them costs
-nothing. `Wired Reflexes` is the one still carrying the source name: it is in a
-committed asset and in the prefab, so it needs a small refactor rather than an
-edit.
+**Those original names exist, but are not the ones on screen.** On
+2026-12-06 the catalogue menu needed names, and after first replacing all ten
+Chris decided the menu should show the ones below instead, as development
+placeholders: without icons or silhouettes an unfamiliar name tells you
+nothing. Note that the names in this section are mostly plain descriptions —
+Teleport, Resurrect, Summon, Smoke, Gust, Glider — which is exactly why they
+read at a glance, so the clarity was never coming from them being
+Shadowrun's.
+
+The originals are kept per entry in
+`Assets/_Project/Settings/GameCatalogue.asset` as `proposedName`: Revive, Heal
+Totem, Snare, Sentry, Cloak and Shove for the magic; Reflex Boost, Laser
+Sight, Scan, Glide and Magic Jammer for the tech. They have to go in before
+anything ships, and the menu footer says so on screen. The carve-out is
+recorded in `CLAUDE.md`, which also records that it covers the menu only —
+not filenames, not class names, not the HUD.
 
 A note on the type names: `CLAUDE.md` records a decision to keep races original,
 with draft names Veilborn / Freeholder / Bulwark / Lodestone. Human, Dwarf, Elf

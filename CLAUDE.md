@@ -11,6 +11,15 @@ character types with trade-offs, varied weapons and abilities. It must stay
 original: no names, characters, races, art, maps or text from Shadowrun.
 Mobile is a possible target, so keep performance and touch input in mind.
 
+**One standing exception, and only one.** The catalogue menu shows the
+source's own ability and weapon names, as development placeholders. Chris
+decided this on 2026-12-06 so the menu is readable while nothing has icons.
+It is **not** a relaxation of the rule above: every entry carries a
+`proposedName` with the original to swap in, the menu's own footer says the
+names are placeholders, and they must be replaced before anything ships. See
+the catalogue menu section. Do not take this as licence to use source names
+anywhere else — not in asset filenames, not in class names, not on the HUD.
+
 ## Why the code looks like this
 
 Chris is deliberately reusing classes from two earlier projects, so expect
@@ -243,14 +252,41 @@ it.
   true and more useful, because it says where the balance work is. An entry
   becomes costed by having its `ability` filled in, which is a drag in the
   inspector, not a code change.
-- **The names are ours, and ten of them are new.** This is game text, so
-  `CLAUDE.md`'s originality rule applies, and `docs/feature-gap.md` is where
-  the source's own names belong. Rekindle, Wellspring, Bindweed, Effigy,
-  Veil, Downdraft, Boresight, Sweep, Kite, Null Field are all drafts —
-  strings in an asset, so renaming any costs nothing. **`Wired Reflexes` is
-  the outstanding one**: it is the source's exact term, it is already in a
-  committed asset and the prefab and the scene, so renaming it is a small
-  refactor rather than an edit. Flagged on its own card.
+- **The names on the cards are the source's, and they are placeholders.**
+  Chris chose this on 2026-12-06, over my objection, because nothing here
+  has art yet and "Strangle" says what it does in a way "Bindweed" does
+  not. He is right about that, and I had made it worse: the source's names
+  are mostly plain descriptions — Teleport, Resurrect, Summon, Smoke, Gust,
+  Glider are ordinary words — and I had replaced them with evocative ones,
+  which is the opposite of readable. The clarity was never coming from them
+  being Shadowrun's.
+  So every entry also carries **`proposedName`**, the original to swap in:
+  Revive, Heal Totem, Snare, Sentry, Cloak, Shove for the magic; Reflex
+  Boost, Laser Sight, Scan, Glide, Magic Jammer for the tech; Sidearm,
+  Marksman Rifle, Autocannon, Launcher, Blade for five of the weapons. The
+  rename is then a column swap rather than twelve naming decisions taken
+  again, and what still has to change is data rather than somebody's memory.
+  The menu's footer says the names are placeholders, so they cannot ship by
+  being forgotten.
+  Three of them are what actually matters: **Smartlink** and **Wired
+  Reflexes** are Shadowrun's own coinages from the tabletop game, and **Tree
+  of Life** has a character of its own. The rest are words nobody owns. What
+  is recognisable is the *set* — the same twelve names, in the same two
+  categories, in the same menu — so it is the set that has to change, not
+  each word. Note that `WiredReflexes.asset` and its `displayName` already
+  carried the source's term before any of this, which is the one place it
+  has leaked past the menu.
+- **Each card has a glyph**, four or five rectangles arranged by
+  `GlyphDrawer` from a `GlyphShape` on the entry: an up arrow for Teleport,
+  two barrels for the shotgun, an X for AntiMagic. Crude, and the point of
+  them is that they cost nothing and need nobody — every image in this
+  project is a sprite-less box already. Shapes are named for what they look
+  like rather than which entry uses them, so renaming an entry never orphans
+  its picture. The four types get silhouettes that differ in build rather
+  than detail, because how big a target each one is happens to be the real
+  difference between them. They are drawn into a fixed pool of bars that is
+  repositioned on selection, never created, because a screen that allocates
+  on every click stutters on a phone.
 - **It lays itself out.** `BuyMenu` builds its whole UI in `Awake` rather
   than being laid out by `TestArenaBuilder`, which gets one object and five
   references. The row count is a fact about the catalogue, so a builder
@@ -532,6 +568,19 @@ design decisions below without asking Chris.
   asking. The **catalogue menu** (Tab) now shows everything that would be on
   sale and sells none of it, on purpose — see the section above. Money, the
   buy window, earning and carry-over are all still open.
+- **Placeholder names in the catalogue menu, decided 2026-12-06.** The menu
+  shows the source's own ability and weapon names, because without icons an
+  original name nobody has seen before tells you nothing. Chris made this
+  call after I argued against it; the argument and the carve-out are in the
+  Goal section, and the originals to swap in are in each entry's
+  `proposedName`. **These have to be replaced before anything ships.** My
+  objection, for the record, was not that the individual words are risky —
+  most of them are ordinary English — but that the same twelve names in the
+  same two categories in the same menu is recognisable as a set, and that
+  placeholder names grow roots: `CLAUDE.md` already documents what happened
+  with the paintball vocabulary, where GUIDs and serialised field names now
+  hang off it. Keeping them out of filenames and class names is what stops
+  that happening here.
 - **Feature gap list: `docs/feature-gap.md`.** What Shadowrun (2007) let players
   do that this game cannot yet, per-system, plus proposed mechanics for the four
   types and a suggested build order. Chris chose Human / Dwarf / Elf / Troll as

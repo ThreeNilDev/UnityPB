@@ -46,10 +46,16 @@ public enum BuildStatus
 [System.Serializable]
 public class CatalogueEntry
 {
-    [Tooltip("As shown. Must be ours, not the source's: this is game text.")]
+    [Tooltip("As shown on the card. Currently the source's own name, as a development placeholder -- see CLAUDE.md.")]
     public string displayName;
 
+    [Tooltip("The original name to replace displayName with. Kept here so choosing them again is not work that has to be redone.")]
+    public string proposedName;
+
     public CatalogueTab tab;
+
+    [Tooltip("The little drawing on the card. Named by shape, so renaming an entry never orphans its picture.")]
+    public GlyphShape glyph;
 
     public BuildStatus status;
 
