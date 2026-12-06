@@ -97,7 +97,9 @@ editor yet; both assemblies compile clean against the 6000.3.9f1 DLLs.
 - `Gameplay/UI`: `EssenceMeter`, `AbilitySlotTile`, `RoundTimer`, `BuyMenu`,
   `ClickRelay`. Touch controls live in `Gameplay/Player` instead, with the
   reader that consumes them.
-- `Core`: static `EventBus`, `PaintballPool`, settings.
+- `Core`: static `EventBus`, `PaintballPool`, settings, and `NetVersion` —
+  the protocol version, which lives here rather than with the networking so
+  that it exists before the networking does.
 - `Debug`: debug menu/HUD panels.
 - All scripts are in `Assembly-CSharp` / `Assembly-CSharp-Editor`; no asmdefs.
 
@@ -575,6 +577,26 @@ Hit registration is not a worry: Chris has tested it and it behaves.
    `Assets/Photon` aside, get back to a clean compile, then fix the networking
    errors one at a time. `Editor/FusionDefineToggle.cs` in that PR is what adds
    and removes the define.
+
+   **Two things to do to `NetLauncher` on merge, not later.**
+   `Core/NetVersion.cs` is already on `main` and compiles with no Fusion
+   dependency, so the protocol version exists before the networking does:
+
+   - Wrap the session name. `StartGameArgs.SessionName = sessionName` becomes
+     `NetVersion.Session(sessionName)`. Fusion matches players by session
+     name, so `unitypb-dev#p1` and `unitypb-dev#p2` are different rooms and an
+     old build cannot find a new one. **This is the guard that matters**,
+     because it needs no Photon API and therefore cannot be got wrong.
+   - Then also set Photon's own app version, which segregates the matchmaking
+     lobby rather than only the room. Left unwritten on purpose: the SDK is
+     not here, so the call would be from memory, which is what this whole item
+     is about. Verify it against the imported SDK.
+
+   And bump `NetVersion.Protocol` whenever the wire or the simulation changes
+   — the rules are listed in that file. Bumping during development costs
+   nothing because everyone rebuilds; forgetting costs a day of chasing a
+   desync that looks like a gameplay bug, since a mismatched bit field errors
+   on neither machine.
 8. **Enums are append-only, and this bites before any networking.** Unity
    serialises an enum field as its **integer**, not its name, so every
    committed asset holds a position rather than a meaning:
@@ -599,6 +621,12 @@ design decisions below without asking Chris.
 - **Netcode: Photon Fusion 2, decided.** Host mode while developing, dedicated
   server later. Internet Quick Play/matchmaking, not LAN-by-IP. Paid tiers OK
   if it grows.
+- **Protocol version: `Core/NetVersion.cs`, `Protocol = 1`, set 2026-12-06.**
+  Chris asked for it up front so it would not be forgotten at merge time. It
+  guards against mismatched builds misreading each other's packed input,
+  which errors on neither machine and so reads as a gameplay bug. Bump it for
+  any change to the wire or to simulation both sides must agree on; the rules
+  are in the file and the two merge steps are in known risk 7.
 - Netcode rules for ported systems: simulate in `FixedUpdateNetwork` from tick
   input and `[Networked]` state; no `Update`/`Time.deltaTime`/
   `UnityEngine.Random`/coroutine timers in gameplay sim. Hotspots to migrate:

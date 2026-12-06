@@ -1,0 +1,61 @@
+/*
+ * The protocol version: what makes two builds willing to play together.
+ *
+ * Set now, before there is any networking, because the thing it protects
+ * against is easy to cause and very hard to recognise. Tick input is packed
+ * into a compact binary struct — NetInput and NetButtons in PR 2 — so a bit
+ * position *is* the protocol. If an older client sends bit 3 meaning "use
+ * ability 1" and a newer host reads bit 3 as "use ability 2", nothing errors:
+ * both machines are happy and the game simply misbehaves, differently for
+ * each player. That is the worst class of bug this project can have.
+ *
+ * The fix is not to make renumbering safe. It is to stop mismatched builds
+ * from meeting at all, and then renumbering is merely a rebuild.
+ *
+ * Two ways it is applied, and the first one needs no Photon API:
+ *
+ *   1. The session name carries the version, via Session() below. Fusion
+ *      matches players by session name, so "unitypb-dev#p1" and
+ *      "unitypb-dev#p2" are simply different rooms and an old build cannot
+ *      find a new one. This works with the single SessionName field
+ *      NetLauncher already sets, which is why it is the primary guard: there
+ *      is no API here to get wrong.
+ *   2. Photon's own app version, once the SDK is imported. Belt and braces,
+ *      and it also segregates the matchmaking lobby rather than just the
+ *      room. Deliberately NOT written yet: the Fusion SDK is not in the
+ *      project, so the call would be from memory, and known risk 7 in
+ *      CLAUDE.md says not to do that. Plumb it when the SDK lands and
+ *      verify it against the real API.
+ *
+ * WHEN TO BUMP Protocol. Any change to what goes over the wire or how a tick
+ * is simulated, specifically:
+ *
+ *   - adding, removing, reordering or renumbering anything in NetButton;
+ *   - changing the fields of NetInput, or their order or types;
+ *   - adding, removing or reordering [Networked] properties;
+ *   - changing the tick rate;
+ *   - changing simulation that both sides must agree on — Teleport's
+ *     distance, the gravity constant, a movement speed — because a
+ *     prediction that disagrees with the host is a rubber-band, not an
+ *     error.
+ *
+ * Not needed for anything a single machine decides on its own: HUD, menus,
+ * colours, the catalogue, editor tooling.
+ *
+ * Bumping costs nothing during development, where everyone rebuilds anyway.
+ * Forgetting to bump costs a day of chasing a desync. So bump freely.
+ */
+public static class NetVersion
+{
+    /// Incremented, never reused. See the rules above for when.
+    public const int Protocol = 1;
+
+    /// A session name nobody on another protocol can find. Keep every
+    /// StartGameArgs.SessionName going through here rather than passing a
+    /// bare name, or the guard is not on.
+    public static string Session(string name) => $"{name}#p{Protocol}";
+
+    /// For a build's own UI and for logs, so a mismatch is readable in a
+    /// screenshot rather than being guessed at from behaviour.
+    public static string Label => $"protocol {Protocol}";
+}
