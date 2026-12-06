@@ -207,13 +207,22 @@ left as m:ss, top-centre.
   is the tick the round started on. Do not replace it with a coroutine or an
   `Update` subtraction: coroutine round timers are on the migration list in
   the design decisions for exactly this reason.
-- **Free roam has no clock**, by design — nothing ends a round there — so
-  testing alone shows none. `RoundTimer` hides the label rather than
-  freezing it, in free roam, between rounds and when the length is 0: a
-  stopped clock on screen reads as a bug, and a `3:00` that never moves
-  reads as a worse one.
-- The time is **rounded up**, so the last second shows `0:01` for all of
-  itself and `0:00` only when there is genuinely nothing left. The text is
+- **Free roam has no deadline**, by design — nothing ends a round there — so
+  it gets a **dimmed count-up** instead of a countdown: how long you have
+  been at it, not how long you have left. Same for a round length of 0.
+  Chris asked for this on 2026-12-06, having found the clock invisible while
+  testing alone, which it was: bots are off by default, so every solo
+  session is free roam.
+  The two modes are deliberately not interchangeable. A countdown is bright
+  and warns near the end; a count-up is faint, because nothing happens when
+  it gets anywhere, and a clock that *looks* like a deadline and is not is
+  worse than no clock. Between rounds the label is hidden outright, since
+  neither reading means anything there.
+- **Rounded up counting down, down counting up.** The last second of a round
+  shows `0:01` for all of itself and `0:00` only when there is genuinely
+  nothing left — a clock that reaches zero with a second still to play is
+  the usual way for one of these to lie. Counting up, the mirror: the first
+  second reads `0:00`, not `0:01`. The text is
   rewritten once a second, not once a frame, because setting text rebuilds
   the mesh; the colour is set every frame, because the low-time threshold
   can be crossed without the second changing.

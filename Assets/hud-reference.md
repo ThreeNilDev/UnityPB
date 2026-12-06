@@ -153,9 +153,17 @@ smuggle in behind a clock.
 that moved essence to the top-left. Top-centre is clear on both devices and is
 where the genre usually puts a round timer.
 
-Hidden rather than frozen when there is no clock: free roam has none by design,
-and nor does a round length of 0. This document's own note — "hide it in free
-roam" — turned out to cover between-rounds too.
+This document said "hide it in free roam", and that turned out to be half
+right. Free roam has no deadline, so it shows a **dimmed count-up** instead —
+how long you have been at it. Chris asked for that once he found the clock
+invisible while testing alone, which it was: bots are off by default, so every
+solo session is free roam and there was nothing to count down to. Only between
+rounds is the label hidden outright.
+
+The two modes are kept visibly apart on purpose. A countdown is bright and
+warns near the end; a count-up is faint, because nothing happens when it gets
+anywhere, and a clock that looks like a deadline and is not is worse than no
+clock.
 
 This entry used to add "under Fusion it must come from networked tick state, not
 a coroutine", which was right and is honoured: the time left is derived from the

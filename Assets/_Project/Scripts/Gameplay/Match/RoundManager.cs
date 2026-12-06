@@ -70,6 +70,16 @@ public class RoundManager : MonoBehaviour
     public float RoundTimeRemaining =>
         RoundTimed ? Mathf.Max(0f, roundLength - (Time.time - roundStartTime)) : 0f;
 
+    /// Whether a round is running at all, timed or not. Free roam counts:
+    /// there is no deadline there, but there is still a round in progress.
+    public bool RoundRunning => roundActive;
+
+    /// How long the round has been going. The counterpart to
+    /// RoundTimeRemaining, for free roam and for a round length of 0, where
+    /// there is nothing to count down to but how long you have been at it is
+    /// still worth showing. Derived the same way, so the two cannot disagree.
+    public float RoundElapsed => roundActive ? Mathf.Max(0f, Time.time - roundStartTime) : 0f;
+
     private void OnEnable()
     {
         EventBus<PlayerEliminated>.Subscribe(HandleEliminated);
