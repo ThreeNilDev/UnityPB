@@ -282,14 +282,28 @@ source's own buy menu shows both numbers for every ability. A tile with no
 gold pips and two pale ones is free to use and costs a fifth of your pool
 just to carry, which is Wired Reflexes exactly.
 
-On touch **the tile is the button**. State is colour and key numbers are
-marks, because nothing on this HUD draws text: TextMeshPro ships inside the
-ugui package but its font assets are not imported, so one character would
-add a setup step. The tiles are deliberately **not** in `TouchControls`'
-list, which is the one exception to that rule: the stick and the buttons
-are controls and nothing else, so desktop deactivates them, but a slot tile
-is a readout on every device and only its raycasting follows the input
-model.
+On touch **the tile is the button**. The tiles are deliberately **not** in
+`TouchControls`' list, which is the one exception to the rule that every
+on-screen control lives there: the stick and the buttons are controls and
+nothing else, so desktop deactivates them, but a slot tile is a readout on
+every device and only its raycasting follows the input model.
+
+**The HUD draws text now.** TextMesh Pro ships inside the ugui package but
+its font assets were not in `Assets/`, so until 2026-12-06 state was colour
+alone and key numbers were rows of dots. The essential resources are
+extracted and committed under `Assets/TextMesh Pro`, LiberationSans SDF and
+all, so nothing has to be imported by hand on a fresh clone. Two labels
+hang off each tile: the ability's **name**, right-aligned to the left of the
+tile and tinted with it, and the **key** as a digit in the corner. The
+builder's `Label` helper makes them; it never positions them, because every
+caller wants a different corner.
+
+The key digit is hidden on touch, by `AbilitySlotTile` itself. There is no
+2 key on a phone, where the tile is the button, so the number would name a
+control the player has not got. Label text is written only when the slot
+changes, never per frame, because setting text rebuilds the mesh — and no
+label is ever a raycast target, since an ability name is a wide invisible
+rectangle lying across the touch look area.
 
 Palette and layout follow the source's *grammar* — bracketed tiles, pips,
 an accent on dark panels — at Chris's request. All the colours are

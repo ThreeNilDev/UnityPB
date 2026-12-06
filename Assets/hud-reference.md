@@ -200,19 +200,31 @@ and the reasons are the useful part:
   column up the **right edge above the jump button** rather than in the corners.
   On touch the tile is the button, so it has to be under the thumb that is
   already on fire and jump; and "right side = what you can do right now" is this
-  document's own reading of the layout. A bracket down one side and a mark per
-  key number beside it, after the source's paired slot tiles.
+  document's own reading of the layout. A bracket down one side and the key it
+  answers to beside it, after the source's paired slot tiles.
 - **The cost dots, element 3** — guessed here as "the ability's resource cost"
   and confirmed by the buy menu. Built, and as **two** rows rather than one,
   because the buy menu shows two prices for every ability: gold for what a use
   costs, pale for what it holds while carried or running. A tile with no gold
   pips and two pale ones is free to use and costs a fifth of your pool to carry.
+- **Text, at last.** TextMesh Pro's essential resources were extracted from the
+  ugui package and committed under `Assets/TextMesh Pro` on 2026-12-06, so a
+  fresh clone needs nobody to run `Window > TextMeshPro > Import TMP Essential
+  Resources`. Each tile therefore carries two labels: the ability's **name**,
+  to the left of the tile and right-aligned so every name ends at the same
+  place, and the **key** as a digit in the corner rather than that many dots.
+  The name is the one thing the pips cannot say — "costs two, holds none" does
+  not tell you it is Teleport — and it is what the source prints beside its own
+  slot tiles. State is still colour: ready, too expensive, running, empty, with
+  the name tinted to match so an ability you cannot afford reads as one piece.
 
-State is colour only — ready, too expensive, running, empty — and key numbers are
-marks rather than digits. Nothing on this HUD draws text: TextMeshPro ships inside
-the ugui package but its font assets are not imported into `Assets/`, so drawing a
-single character would add a setup step. Names and numbers stay on the debug HUD
-until that is worth doing.
+Two rules came out of building it. The key digit is **hidden on touch**: there
+is no 2 key on a phone, where the tile is the button. And no label is ever a
+raycast target, because an ability name is a wide invisible rectangle lying
+across the touch look area, which would swallow the drag that turns the camera.
+
+Still no text anywhere else. Numbers for essence, health and ammo stay on the
+debug HUD, and the source does not print them either — the pips are the number.
 
 One reading is now confirmed rather than inferred: "No ability cooldown timers
 visible; nothing is cooling down here" is not a quiet frame. There are no

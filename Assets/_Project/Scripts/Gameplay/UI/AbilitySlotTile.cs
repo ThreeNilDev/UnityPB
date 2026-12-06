@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -35,6 +36,17 @@ using UnityEngine.UI;
  *
  * Both rows are drawn in the same pip unit as EssenceMeter, taken from the
  * meter itself so the two cannot drift apart.
+ *
+ * Two labels, now that TextMeshPro's font assets are in the project: the
+ * ability's name beside the tile, and the key it answers to in the corner.
+ * The name is the one thing the pips cannot say — "costs two, holds none"
+ * does not tell you it is Teleport — and it is what the source prints beside
+ * its own slot tiles. The text is written only when the slot changes, never
+ * every frame, because setting text rebuilds the mesh.
+ *
+ * The key digit is hidden on touch. There is no 2 key on a phone, where the
+ * tile itself is the button, so the number would name a control that is not
+ * there.
  */
 public class AbilitySlotTile : MonoBehaviour, IPointerDownHandler
 {
@@ -72,6 +84,14 @@ public class AbilitySlotTile : MonoBehaviour, IPointerDownHandler
     [SerializeField]
     private TouchControls touchControls;
 
+    [Tooltip("Optional. The ability's name, beside the tile. Tinted with the tile, so an ability you cannot afford reads as one.")]
+    [SerializeField]
+    private TextMeshProUGUI nameLabel;
+
+    [Tooltip("Optional. Which key this slot answers to. Written by the builder, and hidden on touch where there is no keyboard.")]
+    [SerializeField]
+    private TextMeshProUGUI keyLabel;
+
     [Header("States")]
     [SerializeField]
     private Color empty = new Color(1f, 1f, 1f, 0.06f);
@@ -92,12 +112,35 @@ public class AbilitySlotTile : MonoBehaviour, IPointerDownHandler
     [SerializeField]
     private Color reservePip = new Color(0.78f, 0.84f, 0.92f, 0.8f);
 
+    [Header("Label")]
+    [Tooltip("The name of an ability you can use right now.")]
+    [SerializeField]
+    private Color nameReady = new Color(1f, 0.88f, 0.72f, 0.92f);
+
+    [Tooltip("The name of one you cannot afford.")]
+    [SerializeField]
+    private Color nameDimmed = new Color(0.72f, 0.74f, 0.78f, 0.45f);
+
     /// Mirrors PlayerInputReader.TouchLive: the input model decides whether
     /// this is a control at all, and the debug menu's visibility toggle
     /// decides whether it is live right now. A tile nobody can see must not
     /// still be casting.
     private bool TouchLive =>
         touchControls != null && touchControls.IsTouchDevice && touchControls.Shown;
+
+    /// What the name label was last written from, so it is only rewritten
+    /// when the slot actually changes. Setting text on a TextMeshProUGUI
+    /// rebuilds its mesh, and Update runs every frame.
+    private AbilityData labelled;
+    private bool labelWritten;
+
+    private void Awake()
+    {
+        // The key number is a keyboard's business. On touch the tile is the
+        // button, so a digit beside it names a control the player has not got.
+        if (keyLabel != null && touchControls != null && touchControls.IsTouchDevice)
+            keyLabel.enabled = false;
+    }
 
     private void Update()
     {
@@ -129,6 +172,33 @@ public class AbilitySlotTile : MonoBehaviour, IPointerDownHandler
 
         Fill(costPips, ability != null ? ability.EssenceCost : 0f, unit, costPip);
         Fill(reservePips, reserved, unit, reservePip);
+
+        WriteName(ability, active);
+    }
+
+    /// The text only when it changed; the colour every frame, because
+    /// affordability changes as the pool refills and a tint is free.
+    private void WriteName(AbilityData ability, bool active)
+    {
+        if (nameLabel == null)
+            return;
+
+        if (!labelWritten || labelled != ability)
+        {
+            labelled = ability;
+            labelWritten = true;
+            nameLabel.SetText(ability != null ? ability.DisplayName : string.Empty);
+        }
+
+        if (ability == null)
+            return;
+
+        Essence pool = loadout.Essence;
+        bool affordable = active
+            || pool == null
+            || pool.CanAfford(ability.EssenceCost + ability.EssenceInvested);
+
+        nameLabel.color = affordable ? nameReady : nameDimmed;
     }
 
     /// Lights one pip per unit of `amount`, rounded up so a cost smaller than

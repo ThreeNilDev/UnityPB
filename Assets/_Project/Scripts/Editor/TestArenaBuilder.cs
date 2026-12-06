@@ -1,5 +1,6 @@
 using System.IO;
 using System.Linq;
+using TMPro;
 using Unity.AI.Navigation;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -962,6 +963,21 @@ public static class TestArenaBuilder
         // bracket down one side and the key it answers to beside it. The
         // brackets are ours and plain, because the distinctive thing about
         // the original panels is exactly the part that must not be copied.
+
+        // The HUD can draw words now. TMP's essential resources live under
+        // Assets/TextMesh Pro and are committed, so this is found without
+        // anyone running the import menu item first. Non-fatal if it is
+        // missing: Label leaves the font unset and TMP falls back to the one
+        // in its settings, which costs the look and not the scene.
+        TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(
+            "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset");
+        if (font == null)
+        {
+            Debug.LogWarning(
+                "Test arena: LiberationSans SDF not found, so the HUD labels fall back to TextMesh Pro's default font. " +
+                "Window > TextMeshPro > Import TMP Essential Resources puts it back.");
+        }
+
         AbilityLoadout playerAbilities = player.GetComponent<AbilityLoadout>();
         AbilitySlotTile[] abilityTiles = new AbilitySlotTile[4];
         for (int i = 0; i < abilityTiles.Length; i++)
@@ -988,22 +1004,32 @@ public static class TestArenaBuilder
             Image frameImage = frameRect.gameObject.AddComponent<Image>();
             frameImage.raycastTarget = false;
 
-            // Which key this slot answers to, as that many marks rather than
-            // a number: nothing on this HUD draws text, and TextMeshPro's
-            // font assets are not imported into the project.
-            for (int mark = 0; mark <= i; mark++)
-            {
-                RectTransform keyRect = new GameObject($"Key {mark + 1}", typeof(RectTransform)).GetComponent<RectTransform>();
-                keyRect.SetParent(slotRect, false);
-                keyRect.anchorMin = new Vector2(0f, 1f);
-                keyRect.anchorMax = new Vector2(0f, 1f);
-                keyRect.pivot = new Vector2(0f, 1f);
-                keyRect.sizeDelta = new Vector2(5f, 5f);
-                keyRect.anchoredPosition = new Vector2(7f + mark * 8f, -7f);
-                Image keyImage = keyRect.gameObject.AddComponent<Image>();
-                keyImage.color = new Color(1f, 1f, 1f, 0.5f);
-                keyImage.raycastTarget = false;
-            }
+            // Which key this slot answers to, as a digit in the corner. It
+            // was a row of marks until TextMesh Pro's font assets were
+            // imported, and a 3 is simply clearer than three dots.
+            // AbilitySlotTile hides it on touch, where there is no key.
+            TextMeshProUGUI keyText = Label(slotRect, "Key", font, 15f, TextAlignmentOptions.TopLeft);
+            RectTransform keyRect = keyText.rectTransform;
+            keyRect.anchorMin = new Vector2(0f, 1f);
+            keyRect.anchorMax = new Vector2(0f, 1f);
+            keyRect.pivot = new Vector2(0f, 1f);
+            keyRect.sizeDelta = new Vector2(22f, 22f);
+            keyRect.anchoredPosition = new Vector2(6f, -4f);
+            keyText.color = new Color(1f, 1f, 1f, 0.55f);
+            keyText.SetText((i + 1).ToString());
+
+            // The ability's name, out to the left of the tile and
+            // right-aligned, so every name ends at the same place however
+            // long it is. Outside the face rather than on it, because a
+            // label on the tile would have to shrink to fit the longest
+            // name and the tile is also the tap target on touch.
+            TextMeshProUGUI nameText = Label(slotRect, "Name", font, 19f, TextAlignmentOptions.MidlineRight);
+            RectTransform nameRect = nameText.rectTransform;
+            nameRect.anchorMin = new Vector2(0f, 0.5f);
+            nameRect.anchorMax = new Vector2(0f, 0.5f);
+            nameRect.pivot = new Vector2(1f, 0.5f);
+            nameRect.sizeDelta = new Vector2(260f, 30f);
+            nameRect.anchoredPosition = new Vector2(-18f, 0f);
 
             // Two price rows along the bottom of the face: what it costs to
             // use, and what it holds. See AbilitySlotTile.
@@ -1033,6 +1059,8 @@ public static class TestArenaBuilder
             Set(tile, "meter", essenceMeter);
             SetArray(tile, "costPips", costPips);
             SetArray(tile, "reservePips", reservePips);
+            Set(tile, "keyLabel", keyText);
+            Set(tile, "nameLabel", nameText);
             abilityTiles[i] = tile;
         }
 
@@ -1300,6 +1328,32 @@ public static class TestArenaBuilder
         }
 
         return pips;
+    }
+
+    /// A TextMesh Pro label, parented and configured but not positioned:
+    /// every caller wants a different corner, and a helper that guessed
+    /// would only be argued with.
+    ///
+    /// Never a raycast target. Nothing on this HUD is read by pointing at
+    /// the words, and an ability name is a wide invisible rectangle lying
+    /// across the touch look area — it would swallow the drag that turns
+    /// the camera.
+    private static TextMeshProUGUI Label(
+        RectTransform parent, string name, TMP_FontAsset font, float size, TextAlignmentOptions alignment)
+    {
+        TextMeshProUGUI text = new GameObject(name, typeof(RectTransform)).AddComponent<TextMeshProUGUI>();
+        text.rectTransform.SetParent(parent, false);
+
+        // Left unset if the font is missing, so TMP falls back to the one in
+        // its own settings rather than drawing nothing.
+        if (font != null)
+            text.font = font;
+
+        text.fontSize = size;
+        text.alignment = alignment;
+        text.raycastTarget = false;
+        text.SetText(string.Empty);
+        return text;
     }
 
     private static void SetLayerRecursive(GameObject go, int layer)
