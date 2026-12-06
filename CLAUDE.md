@@ -85,13 +85,26 @@ project can produce an arm hit and the 0.75 is config waiting for a body
 that has arms. Legs (0.85, six hits) is reachable but was not isolated,
 because a box body makes a deliberate low shot awkward.
 
-**Range falloff is not confirmed either, and needs one shot, not a kill.**
-Counting hits is the wrong test: read the hp in the debug Players panel
-instead. One torso hit from your own spawn, 42 m across the field, leaves
-**85** rather than the 80 of a close hit — `(42-25)/(60-25)` is about half
-way from full damage to the floor, so 20 becomes about 15. Note the arena is
-only ~42 m deep, so `minimumFraction` at 60 m is not reachable in it at all
-and the flat part of the curve past `falloffRange` has nowhere to be seen.
+**Range falloff works, and the way to see it is height.** Chris confirmed it
+on 2026-12-06 by standing on the cover on the building's roof and shooting
+down across the field. That is the test worth repeating, because distance in
+this arena comes from the diagonal and not from any one axis: the ground runs
+x -15..15 and z -25..25, so spawn to spawn is 42 m but **corner to corner is
+about 58 m**, and the roof's own cover puts the muzzle around 10 m up, which
+buys the rest. Nearly the whole falloff ramp is therefore usable — a torso
+hit is 20 close up and about 11 at the far corner, which is close enough to
+2:1 to be unmistakable.
+
+I had this wrong in two ways and the correction is worth keeping. I measured
+the field as 42 m deep, which is the distance between the spawns rather than
+the length of the ground, and I said the floor of the curve was unreachable.
+The second is still true but only just: the longest sightline in the arena is
+a shade under 60 m, so `minimumFraction`'s flat part past `falloffRange` is
+out of reach by a metre or two, and everything up to it is not.
+
+**Counting hits is still the wrong way to test it.** Read the hp in the debug
+Players panel after a single shot — one number, one trigger pull, and no need
+to land six more while a bot runs about.
 
 ### Not yet done
 
