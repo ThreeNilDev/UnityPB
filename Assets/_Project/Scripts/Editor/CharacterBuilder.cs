@@ -1,0 +1,539 @@
+using System.Collections.Generic;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+
+/*
+ * The humanoid body: a jointed mannequin with a real humanoid Avatar, an
+ * Animator controller laid out for locomotion and cast gestures, and
+ * hitboxes on its bones.
+ *
+ * Why a generated mannequin rather than waiting for a downloaded character:
+ * the Avatar is what makes clips interchangeable. Unity retargets any
+ * humanoid clip — Mixamo, a Kinect capture, an Asset Store pack — onto any
+ * humanoid Avatar, so once the body has one, swapping in animation is a drag
+ * in the inspector and never a code change. A mannequin built here has one
+ * today, with nothing to download and nothing for git to store but text.
+ * Replace the mesh with a real character later and the controller, the
+ * clips and the hitbox fitter all carry over.
+ *
+ * What it makes, under Assets/_Project:
+ *
+ *   Characters/Mannequin.asset             the humanoid Avatar
+ *   Animation/Slots/*.anim                 one empty stand-in clip per slot
+ *   Animation/Character.controller         the state machine (rebuilt each time)
+ *   Animation/UpperBody.mask               arms, chest and head: the gesture layer
+ *   Animation/CharacterClips.overrideController
+ *                                          where real clips go. Created once and
+ *                                          never overwritten: a rebuild keeps
+ *                                          every clip assigned in it.
+ *
+ * The stand-in clips are what the override controller's slots are keyed by,
+ * so they are created only if missing. Regenerating them would give them new
+ * GUIDs and silently empty every slot Chris had filled.
+ */
+public static class CharacterBuilder
+{
+    private const string Root = "Assets/_Project";
+    private const string CharacterDir = Root + "/Characters";
+    private const string AnimDir = Root + "/Animation";
+    private const string SlotDir = AnimDir + "/Slots";
+    private const string AvatarPath = CharacterDir + "/Mannequin.asset";
+    private const string ControllerPath = AnimDir + "/Character.controller";
+    private const string MaskPath = AnimDir + "/UpperBody.mask";
+    private const string OverridePath = AnimDir + "/CharacterClips.overrideController";
+
+    public const string ModelName = "Model";
+
+    // ------------------------------------------------------------ skeleton
+
+    private struct BoneSpec
+    {
+        public string Name, Parent, Human;
+        public Vector3 Local;
+        public BoneSpec(string name, string parent, Vector3 local) { Name = name; Parent = parent; Human = name; Local = local; }
+    }
+
+    // T-pose, feet at the origin, +Z forward. Head bone at 1.6 m, eyes at
+    // about 1.7 — the standing camera height — and every bone at identity
+    // rotation, which is what PlaceholderPose's angles assume. The names are
+    // Unity's humanoid bone names, so the Avatar maps them one to one.
+    private static readonly BoneSpec[] Bones =
+    {
+        new BoneSpec("Hips", null, new Vector3(0f, 0.95f, 0f)),
+        new BoneSpec("Spine", "Hips", new Vector3(0f, 0.10f, 0f)),
+        new BoneSpec("Chest", "Spine", new Vector3(0f, 0.22f, 0f)),
+        new BoneSpec("Neck", "Chest", new Vector3(0f, 0.23f, 0f)),
+        new BoneSpec("Head", "Neck", new Vector3(0f, 0.10f, 0f)),
+        new BoneSpec("LeftShoulder", "Chest", new Vector3(-0.06f, 0.18f, 0f)),
+        new BoneSpec("LeftUpperArm", "LeftShoulder", new Vector3(-0.12f, 0f, 0f)),
+        new BoneSpec("LeftLowerArm", "LeftUpperArm", new Vector3(-0.28f, 0f, 0f)),
+        new BoneSpec("LeftHand", "LeftLowerArm", new Vector3(-0.25f, 0f, 0f)),
+        new BoneSpec("RightShoulder", "Chest", new Vector3(0.06f, 0.18f, 0f)),
+        new BoneSpec("RightUpperArm", "RightShoulder", new Vector3(0.12f, 0f, 0f)),
+        new BoneSpec("RightLowerArm", "RightUpperArm", new Vector3(0.28f, 0f, 0f)),
+        new BoneSpec("RightHand", "RightLowerArm", new Vector3(0.25f, 0f, 0f)),
+        new BoneSpec("LeftUpperLeg", "Hips", new Vector3(-0.10f, -0.05f, 0f)),
+        new BoneSpec("LeftLowerLeg", "LeftUpperLeg", new Vector3(0f, -0.42f, 0f)),
+        new BoneSpec("LeftFoot", "LeftLowerLeg", new Vector3(0f, -0.40f, 0f)),
+        new BoneSpec("LeftToes", "LeftFoot", new Vector3(0f, -0.06f, 0.12f)),
+        new BoneSpec("RightUpperLeg", "Hips", new Vector3(0.10f, -0.05f, 0f)),
+        new BoneSpec("RightLowerLeg", "RightUpperLeg", new Vector3(0f, -0.42f, 0f)),
+        new BoneSpec("RightFoot", "RightLowerLeg", new Vector3(0f, -0.40f, 0f)),
+        new BoneSpec("RightToes", "RightFoot", new Vector3(0f, -0.06f, 0.12f)),
+    };
+
+    private static Dictionary<string, Transform> MakeSkeleton(Transform model)
+    {
+        Dictionary<string, Transform> made = new Dictionary<string, Transform>();
+        foreach (BoneSpec spec in Bones)
+        {
+            Transform t = new GameObject(spec.Name).transform;
+            t.SetParent(spec.Parent == null ? model : made[spec.Parent], false);
+            t.localPosition = spec.Local;
+            t.localRotation = Quaternion.identity;
+            made[spec.Name] = t;
+        }
+        return made;
+    }
+
+    // ------------------------------------------------------------ avatar
+
+    /// Builds the humanoid Avatar from a throwaway copy of the skeleton and
+    /// saves it. Rebuilt every time: it is deterministic, and nothing keys
+    /// off its GUID but the prefabs, which are rebuilt alongside it.
+    public static Avatar MakeAvatar()
+    {
+        EnsureFolder(CharacterDir);
+
+        GameObject temp = new GameObject(ModelName);
+        try
+        {
+            Dictionary<string, Transform> bones = MakeSkeleton(temp.transform);
+
+            List<HumanBone> human = new List<HumanBone>();
+            foreach (BoneSpec spec in Bones)
+            {
+                HumanBone hb = new HumanBone { boneName = spec.Name, humanName = spec.Human };
+                hb.limit.useDefaultValues = true;
+                human.Add(hb);
+            }
+
+            List<SkeletonBone> skeleton = new List<SkeletonBone>
+            {
+                new SkeletonBone { name = ModelName, position = Vector3.zero, rotation = Quaternion.identity, scale = Vector3.one },
+            };
+            foreach (BoneSpec spec in Bones)
+            {
+                Transform t = bones[spec.Name];
+                skeleton.Add(new SkeletonBone { name = spec.Name, position = t.localPosition, rotation = t.localRotation, scale = Vector3.one });
+            }
+
+            HumanDescription description = new HumanDescription
+            {
+                human = human.ToArray(),
+                skeleton = skeleton.ToArray(),
+                upperArmTwist = 0.5f,
+                lowerArmTwist = 0.5f,
+                upperLegTwist = 0.5f,
+                lowerLegTwist = 0.5f,
+                armStretch = 0.05f,
+                legStretch = 0.05f,
+                feetSpacing = 0f,
+                hasTranslationDoF = false,
+            };
+
+            Avatar avatar = AvatarBuilder.BuildHumanAvatar(temp, description);
+            avatar.name = "Mannequin";
+            if (!avatar.isValid || !avatar.isHuman)
+                Debug.LogError("CharacterBuilder: the mannequin Avatar did not come out as a valid humanoid. Clips will not play on it; the placeholder pose still will.");
+
+            AssetDatabase.DeleteAsset(AvatarPath);
+            AssetDatabase.CreateAsset(avatar, AvatarPath);
+            return avatar;
+        }
+        finally
+        {
+            Object.DestroyImmediate(temp);
+        }
+    }
+
+    // ------------------------------------------------------------ the body
+
+    /// One mannequin under `parent`, feet at the parent's origin until
+    /// CharacterAnimator moves it. `firstPerson` makes it cast shadows only,
+    /// so the local player is not looking out through the inside of their
+    /// own head and arms.
+    public static GameObject MakeMannequin(Transform parent, Material bodyMat, Material jointMat, bool firstPerson, int hitboxLayer, Avatar avatar, RuntimeAnimatorController controller)
+    {
+        GameObject model = new GameObject(ModelName);
+        model.transform.SetParent(parent, false);
+        Dictionary<string, Transform> b = MakeSkeleton(model.transform);
+
+        // Fit the hitboxes now, in the T-pose, before any mesh is hung on.
+        Dictionary<HumanBodyBones, Transform> byRole = new Dictionary<HumanBodyBones, Transform>();
+        foreach (BoneSpec spec in Bones)
+            if (System.Enum.TryParse(spec.Human, out HumanBodyBones role))
+                byRole[role] = b[spec.Name];
+        BoneHitboxFitter.Fit(model.transform, r => byRole.TryGetValue(r, out Transform t) ? t : null, hitboxLayer);
+
+        // Meshes: boxes for the trunk, capsules for limbs, a sphere head.
+        // Sized a little inside the hitboxes, so what you aim at is never
+        // smaller than what you see.
+        Limb(b["Hips"], b["Spine"], 0.32f, 0.2f, bodyMat, PrimitiveType.Cube, -0.1f);
+        Limb(b["Spine"], b["Chest"], 0.3f, 0.18f, bodyMat, PrimitiveType.Cube);
+        Limb(b["Chest"], b["Neck"], 0.36f, 0.21f, bodyMat, PrimitiveType.Cube);
+        Limb(b["Neck"], b["Head"], 0.08f, 0.08f, jointMat, PrimitiveType.Capsule);
+        Ball(b["Head"], new Vector3(0f, 0.09f, 0f), 0.24f, bodyMat);
+        // A visor, so which way the body is facing reads at a distance.
+        Box(b["Head"], new Vector3(0f, 0.11f, 0.1f), new Vector3(0.18f, 0.06f, 0.06f), jointMat);
+
+        foreach (string side in new[] { "Left", "Right" })
+        {
+            Limb(b[side + "UpperArm"], b[side + "LowerArm"], 0.11f, 0.11f, bodyMat, PrimitiveType.Capsule);
+            Limb(b[side + "LowerArm"], b[side + "Hand"], 0.09f, 0.09f, bodyMat, PrimitiveType.Capsule);
+            Ball(b[side + "Hand"], new Vector3(side == "Left" ? -0.07f : 0.07f, 0f, 0f), 0.1f, jointMat);
+            Limb(b[side + "UpperLeg"], b[side + "LowerLeg"], 0.15f, 0.15f, bodyMat, PrimitiveType.Capsule);
+            Limb(b[side + "LowerLeg"], b[side + "Foot"], 0.12f, 0.12f, bodyMat, PrimitiveType.Capsule);
+            Box(b[side + "Foot"], new Vector3(0f, -0.04f, 0.06f), new Vector3(0.1f, 0.08f, 0.24f), jointMat);
+        }
+
+        if (firstPerson)
+            foreach (Renderer r in model.GetComponentsInChildren<Renderer>(true))
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+
+        Animator animator = model.AddComponent<Animator>();
+        animator.avatar = avatar;
+        animator.runtimeAnimatorController = controller;
+        animator.applyRootMotion = false;
+        animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+
+        PlaceholderPose pose = model.AddComponent<PlaceholderPose>();
+        SerializedObject so = new SerializedObject(pose);
+        so.FindProperty("hips").objectReferenceValue = b["Hips"];
+        so.FindProperty("spine").objectReferenceValue = b["Spine"];
+        so.FindProperty("chest").objectReferenceValue = b["Chest"];
+        so.FindProperty("neck").objectReferenceValue = b["Neck"];
+        so.FindProperty("leftUpperArm").objectReferenceValue = b["LeftUpperArm"];
+        so.FindProperty("leftLowerArm").objectReferenceValue = b["LeftLowerArm"];
+        so.FindProperty("rightUpperArm").objectReferenceValue = b["RightUpperArm"];
+        so.FindProperty("rightLowerArm").objectReferenceValue = b["RightLowerArm"];
+        so.FindProperty("leftUpperLeg").objectReferenceValue = b["LeftUpperLeg"];
+        so.FindProperty("leftLowerLeg").objectReferenceValue = b["LeftLowerLeg"];
+        so.FindProperty("rightUpperLeg").objectReferenceValue = b["RightUpperLeg"];
+        so.FindProperty("rightLowerLeg").objectReferenceValue = b["RightLowerLeg"];
+        so.ApplyModifiedPropertiesWithoutUndo();
+
+        return model;
+    }
+
+    private static void Limb(Transform from, Transform to, float width, float depth, Material mat, PrimitiveType type, float startOffset = 0f)
+    {
+        Vector3 start = new Vector3(0f, startOffset, 0f);
+        Vector3 end = from.InverseTransformPoint(to.position);
+        Vector3 along = end - start;
+        float length = along.magnitude;
+
+        GameObject go = GameObject.CreatePrimitive(type);
+        Object.DestroyImmediate(go.GetComponent<Collider>());
+        go.name = "Mesh";
+        go.transform.SetParent(from, false);
+        go.transform.localPosition = (start + end) * 0.5f;
+        go.transform.localRotation = Quaternion.FromToRotation(Vector3.up, along);
+        // A capsule primitive is 2 m tall, a cube 1 m.
+        float lengthScale = type == PrimitiveType.Capsule ? length * 0.5f : length;
+        go.transform.localScale = new Vector3(width, lengthScale, depth);
+        go.GetComponent<Renderer>().sharedMaterial = mat;
+    }
+
+    private static void Ball(Transform bone, Vector3 local, float diameter, Material mat)
+    {
+        GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        Object.DestroyImmediate(go.GetComponent<Collider>());
+        go.name = "Mesh";
+        go.transform.SetParent(bone, false);
+        go.transform.localPosition = local;
+        go.transform.localScale = Vector3.one * diameter;
+        go.GetComponent<Renderer>().sharedMaterial = mat;
+    }
+
+    private static void Box(Transform bone, Vector3 local, Vector3 size, Material mat)
+    {
+        GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        Object.DestroyImmediate(go.GetComponent<Collider>());
+        go.name = "Mesh";
+        go.transform.SetParent(bone, false);
+        go.transform.localPosition = local;
+        go.transform.localScale = size;
+        go.GetComponent<Renderer>().sharedMaterial = mat;
+    }
+
+    // ------------------------------------------------------------ animation
+
+    private struct Slot
+    {
+        public string Name;
+        public bool Loop;
+        public Slot(string name, bool loop) { Name = name; Loop = loop; }
+    }
+
+    // Every clip the controller has a place for. Names say what goes in the
+    // slot, not where it comes from: a Mixamo download and a Kinect capture
+    // fill the same slot. docs/characters-and-animation.md lists the Mixamo
+    // clip that fits each one.
+    private static readonly Slot[] Slots =
+    {
+        new Slot("Stand_Idle", true),
+        new Slot("Stand_WalkForward", true), new Slot("Stand_WalkBack", true),
+        new Slot("Stand_WalkLeft", true), new Slot("Stand_WalkRight", true),
+        new Slot("Stand_RunForward", true), new Slot("Stand_RunBack", true),
+        new Slot("Stand_RunLeft", true), new Slot("Stand_RunRight", true),
+        new Slot("Crouch_Idle", true),
+        new Slot("Crouch_WalkForward", true), new Slot("Crouch_WalkBack", true),
+        new Slot("Crouch_WalkLeft", true), new Slot("Crouch_WalkRight", true),
+        new Slot("Prone_Idle", true),
+        new Slot("Prone_CrawlForward", true), new Slot("Prone_CrawlBack", true),
+        new Slot("Air_JumpUp", false), new Slot("Air_Fall", true),
+        new Slot("Gesture_Magic", false), new Slot("Gesture_Tech", false),
+    };
+
+    // Blend positions, in m/s, matched to how fast the body actually moves
+    // in each stance (PlayerMovement 5 m/s, crouched x0.6, prone x0.3). If
+    // a clip's feet slide, move its position to the clip's own speed.
+    private const float WalkSpeed = 2f;
+    private const float RunSpeed = 5f;
+    private const float CrouchSpeed = 3f;
+    private const float CrawlSpeed = 1.5f;
+
+    /// The controller, the mask, the stand-in clips and the override
+    /// controller. Returns the override controller, which is what the bodies
+    /// use, so that whatever has been dropped into it plays.
+    public static AnimatorOverrideController MakeAnimation()
+    {
+        EnsureFolder(AnimDir);
+        EnsureFolder(SlotDir);
+
+        Dictionary<string, AnimationClip> clips = new Dictionary<string, AnimationClip>();
+        foreach (Slot slot in Slots)
+            clips[slot.Name] = StandInClip(slot);
+
+        // Read what is assigned before the controller it hangs off is
+        // replaced: an override controller with no controller reports no
+        // overrides at all.
+        AnimatorOverrideController overrides = AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(OverridePath);
+        List<KeyValuePair<AnimationClip, AnimationClip>> assigned = new List<KeyValuePair<AnimationClip, AnimationClip>>();
+        if (overrides != null && overrides.runtimeAnimatorController != null)
+            overrides.GetOverrides(assigned);
+
+        AvatarMask mask = MakeUpperBodyMask();
+        AnimatorController controller = MakeController(clips, mask);
+
+        if (overrides == null)
+        {
+            overrides = new AnimatorOverrideController(controller) { name = "CharacterClips" };
+            AssetDatabase.CreateAsset(overrides, OverridePath);
+        }
+        else
+        {
+            overrides.runtimeAnimatorController = controller;
+            if (assigned.Count > 0)
+                overrides.ApplyOverrides(assigned);
+            EditorUtility.SetDirty(overrides);
+        }
+
+        int filled = 0;
+        foreach (KeyValuePair<AnimationClip, AnimationClip> pair in assigned)
+            if (pair.Value != null)
+                filled++;
+        Debug.Log(filled == 0
+            ? $"CharacterBuilder: no clips assigned yet, so bodies use the placeholder pose. Drop clips into {OverridePath} to animate them."
+            : $"CharacterBuilder: kept {filled} assigned clip(s) in {OverridePath}.");
+
+        return overrides;
+    }
+
+    private static AnimationClip StandInClip(Slot slot)
+    {
+        string path = $"{SlotDir}/{slot.Name}.anim";
+        AnimationClip clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
+        if (clip != null)
+            return clip;
+
+        clip = new AnimationClip { name = slot.Name };
+        AnimationClipSettings settings = AnimationUtility.GetAnimationClipSettings(clip);
+        settings.loopTime = slot.Loop;
+        AnimationUtility.SetAnimationClipSettings(clip, settings);
+        AssetDatabase.CreateAsset(clip, path);
+        return clip;
+    }
+
+    private static AvatarMask MakeUpperBodyMask()
+    {
+        AvatarMask mask = new AvatarMask { name = "UpperBody" };
+        for (int i = 0; i < (int)AvatarMaskBodyPart.LastBodyPart; i++)
+        {
+            AvatarMaskBodyPart part = (AvatarMaskBodyPart)i;
+            bool upper = part == AvatarMaskBodyPart.Body || part == AvatarMaskBodyPart.Head
+                || part == AvatarMaskBodyPart.LeftArm || part == AvatarMaskBodyPart.RightArm
+                || part == AvatarMaskBodyPart.LeftFingers || part == AvatarMaskBodyPart.RightFingers
+                || part == AvatarMaskBodyPart.LeftHandIK || part == AvatarMaskBodyPart.RightHandIK;
+            mask.SetHumanoidBodyPartActive(part, upper);
+        }
+
+        AssetDatabase.DeleteAsset(MaskPath);
+        AssetDatabase.CreateAsset(mask, MaskPath);
+        return mask;
+    }
+
+    private static AnimatorController MakeController(Dictionary<string, AnimationClip> c, AvatarMask mask)
+    {
+        AssetDatabase.DeleteAsset(ControllerPath);
+        AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
+
+        controller.AddParameter("MoveX", AnimatorControllerParameterType.Float);
+        controller.AddParameter("MoveZ", AnimatorControllerParameterType.Float);
+        controller.AddParameter("Speed", AnimatorControllerParameterType.Float);
+        controller.AddParameter("Stance", AnimatorControllerParameterType.Int);
+        controller.AddParameter("Airborne", AnimatorControllerParameterType.Bool);
+        controller.AddParameter("VerticalSpeed", AnimatorControllerParameterType.Float);
+        controller.AddParameter("LookPitch", AnimatorControllerParameterType.Float);
+        controller.AddParameter("Gesture", AnimatorControllerParameterType.Trigger);
+        controller.AddParameter("GestureKind", AnimatorControllerParameterType.Int);
+
+        // ---- Base layer: one state per stance, plus the air.
+        AnimatorStateMachine sm = controller.layers[0].stateMachine;
+
+        AnimatorState stand = Directional(controller, sm, "Stand", new[]
+        {
+            (c["Stand_Idle"], Vector2.zero),
+            (c["Stand_WalkForward"], new Vector2(0f, WalkSpeed)),
+            (c["Stand_WalkBack"], new Vector2(0f, -WalkSpeed)),
+            (c["Stand_WalkLeft"], new Vector2(-WalkSpeed, 0f)),
+            (c["Stand_WalkRight"], new Vector2(WalkSpeed, 0f)),
+            (c["Stand_RunForward"], new Vector2(0f, RunSpeed)),
+            (c["Stand_RunBack"], new Vector2(0f, -RunSpeed)),
+            (c["Stand_RunLeft"], new Vector2(-RunSpeed, 0f)),
+            (c["Stand_RunRight"], new Vector2(RunSpeed, 0f)),
+        });
+        AnimatorState crouch = Directional(controller, sm, "Crouch", new[]
+        {
+            (c["Crouch_Idle"], Vector2.zero),
+            (c["Crouch_WalkForward"], new Vector2(0f, CrouchSpeed)),
+            (c["Crouch_WalkBack"], new Vector2(0f, -CrouchSpeed)),
+            (c["Crouch_WalkLeft"], new Vector2(-CrouchSpeed, 0f)),
+            (c["Crouch_WalkRight"], new Vector2(CrouchSpeed, 0f)),
+        });
+        AnimatorState prone = Directional(controller, sm, "Prone", new[]
+        {
+            (c["Prone_Idle"], Vector2.zero),
+            (c["Prone_CrawlForward"], new Vector2(0f, CrawlSpeed)),
+            (c["Prone_CrawlBack"], new Vector2(0f, -CrawlSpeed)),
+        });
+
+        BlendTree airTree = Tree(controller, "Air", BlendTreeType.Simple1D, "VerticalSpeed", null);
+        airTree.AddChild(c["Air_Fall"], -4f);
+        airTree.AddChild(c["Air_JumpUp"], 4f);
+        AnimatorState air = sm.AddState("Air");
+        air.motion = airTree;
+
+        sm.defaultState = stand;
+
+        // Any State transitions, so a stance change or a fall cuts straight
+        // across from wherever the body is. Grounded-ness is the debounced
+        // Airborne, not isGrounded, which flickers on ramps.
+        Ground(sm, stand, 0);
+        Ground(sm, crouch, 1);
+        Ground(sm, prone, 2);
+        AnimatorStateTransition toAir = sm.AddAnyStateTransition(air);
+        toAir.AddCondition(AnimatorConditionMode.If, 0f, "Airborne");
+        Quick(toAir);
+
+        // ---- Gesture layer: upper body only, over the top of locomotion.
+        // Empty unless a cast is playing, so the legs keep walking while the
+        // arms cast. This is where Kinect captures fit first: a cast is a
+        // short upper-body move, which is what a depth camera records well.
+        controller.AddLayer("Gesture");
+        AnimatorControllerLayer[] layers = controller.layers;
+        layers[1].defaultWeight = 1f;
+        layers[1].avatarMask = mask;
+        layers[1].blendingMode = AnimatorLayerBlendingMode.Override;
+        controller.layers = layers;
+
+        AnimatorStateMachine gsm = controller.layers[1].stateMachine;
+        AnimatorState empty = gsm.AddState("Empty");
+        gsm.defaultState = empty;
+        GestureState(gsm, empty, "Magic", c["Gesture_Magic"], 0);
+        GestureState(gsm, empty, "Tech", c["Gesture_Tech"], 1);
+
+        EditorUtility.SetDirty(controller);
+        return controller;
+    }
+
+    private static AnimatorState Directional(AnimatorController controller, AnimatorStateMachine sm, string name, (AnimationClip clip, Vector2 at)[] children)
+    {
+        BlendTree tree = Tree(controller, name, BlendTreeType.FreeformDirectional2D, "MoveX", "MoveZ");
+        foreach ((AnimationClip clip, Vector2 at) in children)
+            tree.AddChild(clip, at);
+        AnimatorState state = sm.AddState(name);
+        state.motion = tree;
+        return state;
+    }
+
+    private static BlendTree Tree(AnimatorController controller, string name, BlendTreeType type, string x, string y)
+    {
+        BlendTree tree = new BlendTree
+        {
+            name = name,
+            blendType = type,
+            blendParameter = x,
+            useAutomaticThresholds = false,
+            hideFlags = HideFlags.HideInHierarchy,
+        };
+        if (y != null)
+            tree.blendParameterY = y;
+        AssetDatabase.AddObjectToAsset(tree, controller);
+        return tree;
+    }
+
+    private static void Ground(AnimatorStateMachine sm, AnimatorState state, int stance)
+    {
+        AnimatorStateTransition t = sm.AddAnyStateTransition(state);
+        t.AddCondition(AnimatorConditionMode.IfNot, 0f, "Airborne");
+        t.AddCondition(AnimatorConditionMode.Equals, stance, "Stance");
+        Quick(t);
+    }
+
+    private static void Quick(AnimatorStateTransition t)
+    {
+        t.canTransitionToSelf = false;
+        t.hasExitTime = false;
+        t.duration = 0.15f;
+    }
+
+    private static void GestureState(AnimatorStateMachine gsm, AnimatorState empty, string name, AnimationClip clip, int kind)
+    {
+        AnimatorState state = gsm.AddState(name);
+        state.motion = clip;
+
+        AnimatorStateTransition enter = gsm.AddAnyStateTransition(state);
+        enter.AddCondition(AnimatorConditionMode.If, 0f, "Gesture");
+        enter.AddCondition(AnimatorConditionMode.Equals, kind, "GestureKind");
+        enter.hasExitTime = false;
+        enter.duration = 0.1f;
+        enter.canTransitionToSelf = true;
+
+        AnimatorStateTransition leave = state.AddTransition(empty);
+        leave.hasExitTime = true;
+        leave.exitTime = 0.85f;
+        leave.duration = 0.15f;
+    }
+
+    private static void EnsureFolder(string path)
+    {
+        if (AssetDatabase.IsValidFolder(path))
+            return;
+        int slash = path.LastIndexOf('/');
+        EnsureFolder(path.Substring(0, slash));
+        AssetDatabase.CreateFolder(path.Substring(0, slash), path.Substring(slash + 1));
+    }
+}
