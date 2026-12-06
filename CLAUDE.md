@@ -102,14 +102,36 @@ pull, and nothing to land while a bot runs about.
 
 ### Not yet done
 
-- **PR 2 (Photon Fusion 2) is unmerged** and was never compiled — it was
-  written against the Fusion 2 / Simple KCC docs without the SDK, because the
-  download server was blocked. Expect API mismatches. Its branch
-  (`claude/project-thread-8ljcrw`) was cut *before* PR 1's prefab fix, so
-  merge it onto current `main`, never check it out on its own.
-- No networking and no buy system in `main`. The ability foundation and
-  Teleport are in; the other eleven abilities, the four types and
-  `MetatypeData` are not. Still no fall damage — jump and falling exist, and
+- **PR 2 (Photon Fusion 2) is merged into `main` as of 2026-12-06, and still
+  has never been compiled against the SDK.** The merge turned out to be
+  trivial: against its merge base PR 2 is purely additive, 857 insertions and
+  nothing removed, touching no file PR 1 rewrote. The one conflict was
+  `.gitignore`, resolved by keeping main's side whole — PR 2's was the old
+  inherited one, blanket `*.meta` and all, which is what known risk 4 exists
+  to prevent.
+  Merging before the SDK is safe because every Fusion file is wrapped in
+  `#if UNITYPB_FUSION` and the define is unset, so the new code compiles to
+  nothing; both assemblies were built with all six files in the harness to
+  prove it. **The point of doing it in that order** is that when the SDK
+  lands there is one source of errors — API mismatches — rather than merge
+  artifacts tangled up with them.
+- **The SDK is the blocker, and only Chris can clear it.** Three steps, all
+  needing a Photon login, and `README.md` has them: import the **Fusion 2.1
+  SDK** `.unitypackage`, import the **Simple KCC** addon, then make a free
+  Fusion app on the Photon dashboard and paste its App ID into the Fusion
+  Hub. The download server was blocked when PR 2 was written, which is the
+  whole reason none of this is verified; whether it still is, is the first
+  thing to find out.
+  **What is known about the code's state is narrower than it looks.**
+  Compiling with the define forced on gives 62 errors, every one `CS0246`, a
+  missing type. So the syntax is sound and nothing but the SDK is absent —
+  but that says nothing about whether the API calls are *right*. Wrong member
+  names and signatures surface as `CS1061` / `CS7036` / `CS0117`, and none of
+  those can appear while the types themselves are missing. Known risk 7 lists
+  the API surface to check one call at a time.
+- No buy system in `main`. The ability foundation and Teleport are in; the
+  other eleven abilities, the four types and `MetatypeData` are not. Still no
+  fall damage — jump and falling exist, and
   `PlayerMovement.LastFallDistance` is there to tune against, but nothing is
   hurt by landing. `Health.ApplyDamage` is now the channel for it, so that is
   a small component rather than a rewrite.
@@ -755,19 +777,22 @@ Hit registration is not a worry: Chris has tested it and it behaves.
    errors one at a time. `Editor/FusionDefineToggle.cs` in that PR is what adds
    and removes the define.
 
-   **Two things to do to `NetLauncher` on merge, not later.**
-   `Core/NetVersion.cs` is already on `main` and compiles with no Fusion
-   dependency, so the protocol version exists before the networking does:
+   **Two things to do to `NetLauncher`. One is done, one is deliberately
+   not.** `Core/NetVersion.cs` was on `main` before the networking was, so
+   the protocol version existed before there was anything to version:
 
-   - Wrap the session name. `StartGameArgs.SessionName = sessionName` becomes
-     `NetVersion.Session(sessionName)`. Fusion matches players by session
-     name, so `unitypb-dev#p1` and `unitypb-dev#p2` are different rooms and an
-     old build cannot find a new one. **This is the guard that matters**,
-     because it needs no Photon API and therefore cannot be got wrong.
-   - Then also set Photon's own app version, which segregates the matchmaking
-     lobby rather than only the room. Left unwritten on purpose: the SDK is
-     not here, so the call would be from memory, which is what this whole item
-     is about. Verify it against the imported SDK.
+   - **Done on merge, 2026-12-06.** `StartGameArgs.SessionName` is now
+     `NetVersion.Session(sessionName)`, so `unitypb-dev#p1` and
+     `unitypb-dev#p2` are different rooms and an old build cannot find a new
+     one. **This was the guard that mattered** and it went in first precisely
+     because it needs no Photon API and therefore could not be got wrong. The
+     protocol is on the status line too, because a mismatch has no other
+     symptom: two builds simply never see each other, which reads as a broken
+     connection rather than as different builds.
+   - **Still to do: Photon's own app version**, which segregates the
+     matchmaking lobby rather than only the room. Left unwritten on purpose
+     and it stays that way until the SDK is imported — the call would
+     otherwise be from memory, which is the whole subject of this item.
 
    And bump `NetVersion.Protocol` whenever the wire or the simulation changes
    — the rules are listed in that file. Bumping during development costs
