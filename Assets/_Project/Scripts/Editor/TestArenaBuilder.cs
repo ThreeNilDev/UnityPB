@@ -904,6 +904,76 @@ public static class TestArenaBuilder
         Set(jumpButton, "tint", jumpImage);
         Set(player.GetComponent<PlayerInputReader>(), "touchJump", jumpButton);
 
+        // Ability slots: a column up the right edge above jump. On touch the
+        // tile *is* the button, which is why these are deliberately not in
+        // the TouchControls list below — see AbilitySlotTile. They stay
+        // visible on desktop as a readout and stop raycasting instead.
+        //
+        // Parented after the look area and the other buttons so they sit
+        // above both: nothing underneath may steal a tap aimed at a tile.
+        AbilityLoadout playerAbilities = player.GetComponent<AbilityLoadout>();
+        AbilitySlotTile[] abilityTiles = new AbilitySlotTile[4];
+        for (int i = 0; i < abilityTiles.Length; i++)
+        {
+            RectTransform slotRect = new GameObject($"Ability Slot {i + 1}", typeof(RectTransform)).GetComponent<RectTransform>();
+            slotRect.SetParent(canvasGo.transform, false);
+            slotRect.anchorMin = new Vector2(1f, 0f);
+            slotRect.anchorMax = new Vector2(1f, 0f);
+            slotRect.pivot = new Vector2(1f, 0f);
+            slotRect.sizeDelta = new Vector2(90f, 90f);
+            slotRect.anchoredPosition = new Vector2(-70f, 350f + i * 100f);
+
+            Image slotImage = slotRect.gameObject.AddComponent<Image>();
+            slotImage.color = new Color(1f, 1f, 1f, 0.08f);
+
+            // A smaller square inside, on only while a sustained ability is
+            // running. Never a raycast target: it sits over the tile and
+            // would otherwise eat the tap meant for it.
+            RectTransform markRect = new GameObject("Running", typeof(RectTransform)).GetComponent<RectTransform>();
+            markRect.SetParent(slotRect, false);
+            markRect.anchorMin = new Vector2(0.5f, 0.5f);
+            markRect.anchorMax = new Vector2(0.5f, 0.5f);
+            markRect.pivot = new Vector2(0.5f, 0.5f);
+            markRect.sizeDelta = new Vector2(26f, 26f);
+            markRect.anchoredPosition = Vector2.zero;
+            Image markImage = markRect.gameObject.AddComponent<Image>();
+            markImage.color = new Color(1f, 1f, 1f, 0.9f);
+            markImage.raycastTarget = false;
+
+            AbilitySlotTile tile = slotRect.gameObject.AddComponent<AbilitySlotTile>();
+            Set(tile, "loadout", playerAbilities);
+            Set(tile, "slotIndex", i);
+            Set(tile, "tile", slotImage);
+            Set(tile, "runningMark", markImage);
+            abilityTiles[i] = tile;
+        }
+
+        // The pool, top-left. The reference puts it bottom-left, which on
+        // touch is the move stick and the crouch button; its own mobile note
+        // names the top-left as the alternative. The bar's full length is
+        // capacity, so the reserved band growing as things are assigned shows
+        // capacity being taken away rather than a wait being imposed.
+        RectTransform essenceRect = new GameObject("Essence Bar", typeof(RectTransform)).GetComponent<RectTransform>();
+        essenceRect.SetParent(canvasGo.transform, false);
+        essenceRect.anchorMin = new Vector2(0f, 1f);
+        essenceRect.anchorMax = new Vector2(0f, 1f);
+        essenceRect.pivot = new Vector2(0f, 1f);
+        essenceRect.sizeDelta = new Vector2(26f, 240f);
+        essenceRect.anchoredPosition = new Vector2(40f, -40f);
+        Image essenceBack = essenceRect.gameObject.AddComponent<Image>();
+        essenceBack.color = new Color(0f, 0f, 0f, 0.35f);
+        essenceBack.raycastTarget = false;
+
+        Image availableBand = Band(essenceRect, "Available", new Color(0.45f, 0.85f, 1f, 0.9f));
+        Image depletedBand = Band(essenceRect, "Depleted", new Color(0.45f, 0.85f, 1f, 0.18f));
+        Image reservedBand = Band(essenceRect, "Reserved", new Color(1f, 0.55f, 0.35f, 0.55f));
+
+        EssenceBar essenceBar = essenceRect.gameObject.AddComponent<EssenceBar>();
+        Set(essenceBar, "essence", player.GetComponent<Essence>());
+        Set(essenceBar, "available", availableBand);
+        Set(essenceBar, "depleted", depletedBand);
+        Set(essenceBar, "reserved", reservedBand);
+
         // One switch for the whole on-screen overlay. On desktop these are
         // drawn over the game and, worse, eat mouse clicks, which is what
         // stopped the cover markers working there. Listed rather than
@@ -915,6 +985,11 @@ public static class TestArenaBuilder
             stickGo, lookAreaGo, fireRect.gameObject, crouchRect.gameObject, jumpRect.gameObject,
         });
         Set(player.GetComponent<PlayerInputReader>(), "touchControls", touchControls);
+
+        // Wired after the overlay exists, because each tile asks it whether
+        // this device takes taps at all.
+        for (int i = 0; i < abilityTiles.Length; i++)
+            Set(abilityTiles[i], "touchControls", touchControls);
 
         // A centre dot. Nothing ever drew one, which was survivable while the
         // only thing aim did was shoot, but picking cover by aim needs the
@@ -1137,6 +1212,22 @@ public static class TestArenaBuilder
         if (mat != null)
             go.GetComponent<Renderer>().sharedMaterial = mat;
         return go;
+    }
+
+    /// A band of the essence bar: a full-size child whose anchors EssenceBar
+    /// then drives at runtime. Never a raycast target — the bar is a readout.
+    private static Image Band(RectTransform parent, string name, Color colour)
+    {
+        RectTransform rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+        rect.SetParent(parent, false);
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+        Image image = rect.gameObject.AddComponent<Image>();
+        image.color = colour;
+        image.raycastTarget = false;
+        return image;
     }
 
     private static void SetLayerRecursive(GameObject go, int layer)
