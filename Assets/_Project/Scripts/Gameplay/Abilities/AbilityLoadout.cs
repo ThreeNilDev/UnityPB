@@ -1,0 +1,322 @@
+using System.Text;
+using UnityEngine;
+
+/*
+ * The abilities one body is carrying, and the thing that runs them.
+ *
+ * Split deliberately down the middle:
+ *
+ *   Simulate(presses, move, deltaTime) is the whole of the gameplay. It takes
+ *   its input and its delta as arguments, touches no Unity time, allocates
+ *   nothing, and is the only thing that changes state. Under Fusion this is
+ *   called from FixedUpdateNetwork with the tick's buttons and
+ *   Runner.DeltaTime, and the fields below become [Networked] properties.
+ *
+ *   FixedUpdate and Update are the adapter that feeds it today. FixedUpdate
+ *   hands it the latched presses; Update only writes the HUD. When the netcode
+ *   lands, FixedUpdate is what gets deleted, and nothing above this line
+ *   changes.
+ *
+ * That is why presses are latched rather than read. The press lands in Update,
+ * which does not line up with the fixed step, so a tap between two steps would
+ * otherwise be dropped. Fusion will deliver the same bits in its tick input,
+ * so the latch goes away with the adapter.
+ *
+ * The number of slots is the length of the array and nothing else — no
+ * constant, no enum. The original gave three; the design here calls for four;
+ * neither is baked into any code.
+ */
+public class AbilityLoadout : MonoBehaviour
+{
+    [Tooltip("What is assigned, in slot order. The length of this array is the number of slots.")]
+    [SerializeField]
+    private AbilityData[] slots = new AbilityData[4];
+
+    [SerializeField, Required]
+    private Essence essence;
+
+    [SerializeField]
+    private PlayerMovement movement;
+
+    [SerializeField]
+    private PlayerStance stance;
+
+    [Tooltip("Optional. Used only to refuse abilities while in or running to cover, where something else owns the body's position.")]
+    [SerializeField]
+    private PlayerStateMachine stateMachine;
+
+    [SerializeField, Required]
+    private Combatant combatant;
+
+    private CharacterController controller;
+    private bool[] active;
+    private int pressed;
+    private Vector2 moveInput;
+
+    /// Why the last attempt did nothing, for the HUD. Presentation only:
+    /// nothing reads it back, so it never affects the simulation.
+    private string lastRefusal;
+
+    public int SlotCount => slots != null ? slots.Length : 0;
+    public Essence Essence => essence;
+
+    public AbilityData Slot(int index) =>
+        slots != null && index >= 0 && index < slots.Length ? slots[index] : null;
+
+    public bool IsActive(int index) =>
+        active != null && index >= 0 && index < active.Length && active[index];
+
+    private void Awake()
+    {
+        controller = GetComponent<CharacterController>();
+        EnsureSlotState();
+    }
+
+    private void OnEnable() => EventBus<RoundStarted>.Subscribe(HandleRoundStarted);
+
+    private void OnDisable()
+    {
+        EventBus<RoundStarted>.Unsubscribe(HandleRoundStarted);
+        StopEverything();
+    }
+
+    // ------------------------------------------------------------- adapter
+
+    /// Ask for a slot. Latched until the next simulation step consumes it, so
+    /// a press between two fixed steps is not thrown away.
+    public void RequestActivate(int index)
+    {
+        if (index >= 0 && index < SlotCount)
+            pressed |= 1 << index;
+    }
+
+    public void SetMoveInput(Vector2 input) => moveInput = input;
+
+    private void FixedUpdate()
+    {
+        int presses = pressed;
+        pressed = 0;
+        Simulate(presses, moveInput, Time.fixedDeltaTime);
+    }
+
+    private void Update() => WriteHud();
+
+    // ---------------------------------------------------------- simulation
+
+    /// One step. `presses` is a bitmask, one bit per slot, of the slots asked
+    /// for this step.
+    public void Simulate(int presses, Vector2 move, float deltaTime)
+    {
+        if (essence == null)
+            return;
+
+        // Resized here as well as in Awake because the slot array is an
+        // inspector field, and changing it mid-play while tuning is exactly
+        // what it is for. Without this that is an index out of range.
+        EnsureSlotState();
+
+        essence.Regenerate(deltaTime);
+
+        AbilityContext context = BuildContext(move, deltaTime);
+
+        // A body that is out stops everything it was running and takes no new
+        // orders, but its pool keeps filling, so it comes back ready.
+        if (!CanAct())
+        {
+            StopEverything();
+            PushReserves();
+            return;
+        }
+
+        for (int i = 0; i < SlotCount; i++)
+        {
+            if (IsActive(i) && slots[i] != null)
+                slots[i].Sustain(ref context);
+        }
+
+        for (int i = 0; i < SlotCount; i++)
+        {
+            if ((presses & (1 << i)) != 0)
+                TryActivate(i, ref context);
+        }
+
+        PushReserves();
+    }
+
+    private void TryActivate(int index, ref AbilityContext context)
+    {
+        AbilityData ability = slots[index];
+        if (ability == null)
+        {
+            lastRefusal = "empty slot";
+            return;
+        }
+
+        // A second press on something already running switches it off, and
+        // costs nothing: you are not charged to stop.
+        if (ability.Sustained && active[index])
+        {
+            Deactivate(index, ref context);
+            return;
+        }
+
+        if (!essence.Spend(ability.EssenceCost))
+        {
+            lastRefusal = $"{ability.DisplayName}: needs {ability.EssenceCost:F0}";
+            return;
+        }
+
+        // Refused, so it never happened and the cost goes straight back.
+        // Charging for a cast that visibly did nothing is the worst way to
+        // lose a pool.
+        if (!ability.Activate(ref context))
+        {
+            essence.Refund(ability.EssenceCost);
+            lastRefusal = $"{ability.DisplayName}: nowhere to go";
+            return;
+        }
+
+        lastRefusal = null;
+
+        if (ability.Sustained)
+            active[index] = true;
+    }
+
+    private void Deactivate(int index, ref AbilityContext context)
+    {
+        if (!active[index])
+            return;
+
+        active[index] = false;
+        if (slots[index] != null)
+            slots[index].Deactivate(ref context);
+    }
+
+    /// Recomputed from scratch every step rather than adjusted as things
+    /// change. It is four elements and it can never drift out of step with
+    /// what is assigned and running, which an incremental total can.
+    private void PushReserves()
+    {
+        float locked = 0f;
+        float invested = 0f;
+        float regenScale = 1f;
+
+        for (int i = 0; i < SlotCount; i++)
+        {
+            AbilityData ability = slots[i];
+            if (ability == null)
+                continue;
+
+            locked += ability.EssenceLocked;
+            regenScale *= ability.AssignedRegenScale;
+
+            if (IsActive(i))
+                invested += ability.EssenceInvested;
+        }
+
+        essence.SetLocked(locked);
+        essence.SetInvested(invested);
+        essence.SetRegenScale(regenScale);
+    }
+
+    /// Keeps the per-slot runtime state the same length as the slot array.
+    private void EnsureSlotState()
+    {
+        if (active == null || active.Length != SlotCount)
+            active = new bool[SlotCount];
+    }
+
+    private AbilityContext BuildContext(Vector2 move, float deltaTime) =>
+        new AbilityContext
+        {
+            Body = transform,
+            Controller = controller,
+            Movement = movement,
+            Stance = stance,
+            Combatant = combatant,
+            Essence = essence,
+            MoveInput = move,
+            DeltaTime = deltaTime,
+        };
+
+    /// Abilities are refused in cover and on the way to it, because those
+    /// states drive the body's position themselves and would fight anything
+    /// that moves it. Leaving cover first is a fair price and keeps one owner
+    /// of the body's position at a time.
+    private bool CanAct()
+    {
+        if (combatant != null && combatant.IsEliminated)
+            return false;
+
+        if (stateMachine != null && (stateMachine.InCover || stateMachine.MovingToCover))
+            return false;
+
+        return true;
+    }
+
+    private void StopEverything()
+    {
+        if (active == null)
+            return;
+
+        AbilityContext context = BuildContext(Vector2.zero, 0f);
+        for (int i = 0; i < active.Length; i++)
+            Deactivate(i, ref context);
+    }
+
+    /// Round start is already "health back, components back on, everyone on
+    /// their marks" everywhere else, so the pool comes back with them.
+    private void HandleRoundStarted(RoundStarted e)
+    {
+        if (essence == null)
+            return;
+
+        StopEverything();
+        PushReserves();
+        essence.ResetPool();
+        pressed = 0;
+    }
+
+    // -------------------------------------------------------- presentation
+
+    private static readonly StringBuilder line = new StringBuilder();
+
+    private void WriteHud()
+    {
+        if (essence == null)
+            return;
+
+        DebugHud.Set(
+            name,
+            "essence",
+            $"{essence.Available:F0}/{essence.Capacity:F0}" +
+            $"  spent {essence.Depleted:F0}" +
+            $"  locked {essence.Reserved:F0}" +
+            $"  +{essence.RegenPerSecond:F0}/s");
+
+        line.Clear();
+        for (int i = 0; i < SlotCount; i++)
+        {
+            AbilityData ability = slots[i];
+            if (ability == null)
+                continue;
+
+            if (line.Length > 0)
+                line.Append("  ");
+
+            line.Append(i + 1).Append(' ').Append(ability.DisplayName);
+            line.Append(' ').Append(ability.EssenceCost.ToString("F0"));
+
+            if (IsActive(i))
+                line.Append(" ON");
+            else if (!essence.CanAfford(ability.EssenceCost))
+                line.Append(" --");
+        }
+
+        if (line.Length > 0)
+            DebugHud.Set(name, "slots", line.ToString());
+
+        if (!string.IsNullOrEmpty(lastRefusal))
+            DebugHud.Set(name, "cast", lastRefusal);
+    }
+}
