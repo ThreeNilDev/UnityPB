@@ -134,6 +134,7 @@ public static class TestArenaBuilder
         StanceSettings stances = MakeStanceSettings();
         TeleportAbility teleport = MakeTeleport();
         WiredReflexesAbility wired = MakeWiredReflexes();
+        GameCatalogue catalogue = MakeCatalogue(teleport, wired);
 
         Paintball ballPrefab = MakeBallPrefab(paint);
         GameObject splatPrefab = MakeSplatPrefab(paint);
@@ -174,13 +175,18 @@ public static class TestArenaBuilder
         // or MatchManager.HandleRoundEnded throws on the first round end and
         // scoring never runs.
         rules = AssetDatabase.LoadAssetAtPath<MatchRules>($"{Root}/Settings/MatchRules.asset");
+
+        // Same trap, same fix: the catalogue is made before the Refresh and
+        // used after it, so the reference from MakeCatalogue would serialise
+        // as null in the scene. Re-resolve it from disk.
+        catalogue = AssetDatabase.LoadAssetAtPath<GameCatalogue>($"{Root}/Settings/GameCatalogue.asset");
         if (ballPrefab == null || markerPrefab == null || splatPrefab == null || playerPrefab == null || botPrefab == null)
         {
             Debug.LogError("TestArenaBuilder: a generated prefab could not be loaded back, so the scene was not built.");
             return;
         }
 
-        BuildScene(playerPrefab, botPrefab, ballPrefab, splatPrefab, markerPrefab, rules, red, blue, ground, bunker);
+        BuildScene(playerPrefab, botPrefab, ballPrefab, splatPrefab, markerPrefab, rules, catalogue, red, blue, ground, bunker);
         CheckSceneReferences();
 
         AssetDatabase.SaveAssets();
@@ -323,6 +329,172 @@ public static class TestArenaBuilder
         return asset;
     }
 
+
+    /// The catalogue: everything the game is meant to offer, built or not.
+    ///
+    /// The names here are **ours**. The source's own ability names are in
+    /// docs/feature-gap.md, where they belong — that document is design
+    /// research and says what the gap is. This is game text a player reads,
+    /// so CLAUDE.md's originality rule applies to it, and ten of these had to
+    /// be named for the first time. They are drafts: every one is a string in
+    /// an asset, so renaming any of them costs nothing.
+    ///
+    /// Nothing planned is given a price. The manual has no ability costs in
+    /// it and inventing some here would put numbers on screen that no design
+    /// decision stands behind; "not costed" is the true answer and a more
+    /// useful one, because it says where the balance work is.
+    private static GameCatalogue MakeCatalogue(AbilityData teleport, AbilityData wired)
+    {
+        CatalogueEntry[] entries =
+        {
+            // ---- weapons. Generic categories, so these need no renaming:
+            // every shooter has a shotgun, and nothing about the word is
+            // anyone's. Weights matter because two of the four types have
+            // traits that only exist if heavy weapons do.
+            Entry("Sidearm", CatalogueTab.Weapons, BuildStatus.Partial,
+                "Free and always carried. Weak, accurate enough, and the thing you fall back on.",
+                "The one weapon that exists. Marker fires it, but there is no magazine, no reload, "
+                + "no range falloff, and every hit counts the same until Health is 100 HP."),
+            Entry("SMG", CatalogueTab.Weapons, BuildStatus.Planned,
+                "High rate of fire, poor accuracy. Close work.", "No weapon loadout model: one Marker, one WeaponData."),
+            Entry("Rifle", CatalogueTab.Weapons, BuildStatus.Planned,
+                "Semi-automatic, one zoom step. The reliable middle distance.", "Needs zoom, spread and per-weapon damage."),
+            Entry("Shotgun", CatalogueTab.Weapons, BuildStatus.Planned,
+                "Lethal inside a few metres and almost useless past them.", "Needs range falloff, which arrives with 100 HP."),
+            Entry("Marksman Rifle", CatalogueTab.Weapons, BuildStatus.Planned,
+                "Two zoom steps, and it cannot fire unscoped — raise it or swing it.",
+                "Needs zoom and a melee fallback. The constraint is the point: equipment that limits you rather than scaling."),
+            Entry("Autocannon", CatalogueTab.Weapons, BuildStatus.Planned,
+                "Enormous rate of fire after a spin-up, and heavy enough to cost you your mobility.",
+                "Needs weapon weight, without which the Troll's trait does not exist."),
+            Entry("Launcher", CatalogueTab.Weapons, BuildStatus.Planned,
+                "Area damage, slow reload, expensive ammunition.", "Needs area damage and a reload model."),
+            Entry("Blade", CatalogueTab.Weapons, BuildStatus.Planned,
+                "Moderate from the front, decisive from behind: a hit in the back bleeds out.",
+                "Needs a swing arc, a damage-over-time path and the downed state."),
+            Entry("Grenade", CatalogueTab.Weapons, BuildStatus.Planned,
+                "A small blast, thrown. Comes in pairs and does not take the weapon slot.",
+                "Needs a throwable with area damage. PaintballPool is the pooling pattern to copy."),
+
+            // ---- magic. Spends on each use, and some holds more while it
+            // runs. Ten of these twelve abilities are named here for the
+            // first time; see the note above.
+            Entry("Teleport", CatalogueTab.Magic, BuildStatus.Built,
+                "Eight metres the way you are already moving, straight through whatever is in the way. "
+                + "Cast airborne it goes up, crouched it goes down, which makes it traversal rather than a dodge.",
+                "Refuses when there is nowhere to land rather than charging you for nothing.",
+                teleport),
+            Entry("Rekindle", CatalogueTab.Magic, BuildStatus.Planned,
+                "Brings a downed teammate back. Needs their body, so clearing bodies is how you stop it. "
+                + "Holds essence while it runs.",
+                "No downed state, no bleed-out and no bodies: elimination is immediate and final."),
+            Entry("Wellspring", CatalogueTab.Magic, BuildStatus.Planned,
+                "A placed source that heals anyone standing near it, enemies included, until it is spent. "
+                + "It is solid, so it is cover, and it can be shot.",
+                "No healing of any kind exists. With no passive regen decided, abilities and pickups are the only route to it."),
+            Entry("Bindweed", CatalogueTab.Magic, BuildStatus.Planned,
+                "Roots thrown at the feet that hold anyone caught and drain health and essence. Breaks under fire. "
+                + "Holds essence while it runs.",
+                "Nothing can be drained and no ability denies ground yet."),
+            Entry("Effigy", CatalogueTab.Magic, BuildStatus.Planned,
+                "A construct that holds ground and fights until it dies — and breaks off to attack any other "
+                + "construct, including a friendly one. Holds essence while it runs.",
+                "No AI anyone owns. BotBrain is the obvious base."),
+            Entry("Veil", CatalogueTab.Magic, BuildStatus.Planned,
+                "While it holds you take no weapon or fall damage and cannot be scanned. It ends when the essence "
+                + "does, and leaves you a moment with no weapons and no abilities at all.",
+                "No vision denial and no invulnerability window. BotVision would have to respect it."),
+            Entry("Downdraft", CatalogueTab.Magic, BuildStatus.Planned,
+                "Shoves a body backwards — lethal next to a drop. Swats grenades aside, lifts your own glide and "
+                + "collapses theirs.",
+                "Nothing pushes anything. Needs an impulse the CharacterController respects."),
+
+            // ---- tech. Costs nothing to use and holds essence for as long
+            // as it is merely carried, which is the trade the whole model
+            // rests on.
+            Entry("Wired Reflexes", CatalogueTab.Tech, BuildStatus.Partial,
+                "Carried, it makes you faster and raises your jump. Surged, it pushes both further and hurts you. "
+                + "Holds a quarter of your pool just by being assigned.",
+                "The self-injury is missing, because Health is still hit-count, so it holds extra essence instead. "
+                + "Faster reload needs a magazine. Also: the name is the source's own and should be replaced.",
+                wired),
+            Entry("Boresight", CatalogueTab.Tech, BuildStatus.Planned,
+                "A laser sight: tighter grouping, zoom on any weapon, and it will not let you fire on a teammate. "
+                + "The enemy can see the beam.",
+                "Needs spread, zoom and friendly-fire rules — and there is no friendly fire at all yet."),
+            Entry("Sweep", CatalogueTab.Tech, BuildStatus.Planned,
+                "A pulse that shows every body through walls out to sixty metres, and tells each of them they were "
+                + "swept, and by whom.",
+                "Needs a through-wall overlay. Veil has to defeat it, so the two want building together."),
+            Entry("Kite", CatalogueTab.Tech, BuildStatus.Planned,
+                "Glide a short way, and land from any height without hurt.",
+                "Needs fall damage to be worth having. PlayerMovement.LastFallDistance is already there to tune against."),
+            Entry("Null Field", CatalogueTab.Tech, BuildStatus.Planned,
+                "A charge that swallows every magic in its reach, breaks constructs and drains essence. "
+                + "Holds none of your own pool, which makes it the cheapest thing to carry.",
+                "Nothing to suppress yet. It is the hard counter the other abilities need, so it comes after them."),
+
+            // ---- types. Four shapes of player rather than four stat lines.
+            // Chris chose these names, which supersede CLAUDE.md's drafts;
+            // the archetypes are unchanged and the mapping is in the gap doc.
+            Entry("Human", CatalogueTab.Types, BuildStatus.Planned,
+                "The reference, in every number. Takes a larger cut of the round payout, so trading evenly comes "
+                + "out ahead across a match — the only advantage here that compounds instead of resolving in a firefight.",
+                "Needs MetatypeData and an economy. The right one to build first as the control case."),
+            Entry("Dwarf", CatalogueTab.Types, BuildStatus.Planned,
+                "Small, hard to hit low down, slower. Siphons essence from anyone nearby, teammates included, and "
+                + "from enemy constructs. Largest pool, slowest natural regen, so it has to keep feeding.",
+                "Needs MetatypeData and per-type hitbox scale, which is a real change to MakeBodyPrefab."),
+            Entry("Elf", CatalogueTab.Types, BuildStatus.Planned,
+                "Lowest health, fastest in every stance and fastest in and out of cover. Converts essence to health "
+                + "once out of fire — but a heavy weapon cancels the speed entirely, so it has to give up firepower to be an Elf.",
+                "Needs MetatypeData, 100 HP and weapon weight. Tune last: a fast fragile type in a game with strong cover "
+                + "is either oppressive or useless with very little in between."),
+            Entry("Troll", CatalogueTab.Types, BuildStatus.Planned,
+                "Most health, biggest target, poor mobility. Hardens on command at the cost of essence and more speed, "
+                + "and carries the heavy weapons nobody else can.",
+                "Needs MetatypeData, weapon weight and melee. Smallest pool, so the armour cannot be held long."),
+        };
+
+        GameCatalogue catalogue = MakeAsset<GameCatalogue>("Settings/GameCatalogue.asset");
+        SerializedObject so = new SerializedObject(catalogue);
+        SerializedProperty list = Prop(so, "entries");
+        list.arraySize = entries.Length;
+
+        for (int i = 0; i < entries.Length; i++)
+        {
+            CatalogueEntry entry = entries[i];
+            SerializedProperty element = list.GetArrayElementAtIndex(i);
+            element.FindPropertyRelative("displayName").stringValue = entry.displayName;
+            element.FindPropertyRelative("tab").enumValueIndex = (int)entry.tab;
+            element.FindPropertyRelative("status").enumValueIndex = (int)entry.status;
+            element.FindPropertyRelative("summary").stringValue = entry.summary;
+            element.FindPropertyRelative("gap").stringValue = entry.gap;
+            element.FindPropertyRelative("ability").objectReferenceValue = entry.ability;
+            element.FindPropertyRelative("plannedCost").floatValue = entry.plannedCost;
+            element.FindPropertyRelative("plannedReserve").floatValue = entry.plannedReserve;
+        }
+
+        so.ApplyModifiedPropertiesWithoutUndo();
+        return catalogue;
+    }
+
+    /// One row, so the list above reads as a list rather than as twenty-five
+    /// object initialisers.
+    private static CatalogueEntry Entry(
+        string displayName, CatalogueTab tab, BuildStatus status, string summary, string gap,
+        AbilityData ability = null, float cost = 0f, float reserve = 0f) =>
+        new CatalogueEntry
+        {
+            displayName = displayName,
+            tab = tab,
+            status = status,
+            summary = summary,
+            gap = gap,
+            ability = ability,
+            plannedCost = cost,
+            plannedReserve = reserve,
+        };
     private static Material MakeMaterial(string name, Color colour)
     {
         string path = $"{Root}/Materials/{name}.mat";
@@ -358,6 +530,8 @@ public static class TestArenaBuilder
             () => AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath("Splat")), "Splat prefab");
         repaired |= Repair(Object.FindAnyObjectByType<MatchManager>(), "rules",
             () => AssetDatabase.LoadAssetAtPath<MatchRules>($"{Root}/Settings/MatchRules.asset"), "Match rules");
+        repaired |= Repair(Object.FindAnyObjectByType<BuyMenu>(), "catalogue",
+            () => AssetDatabase.LoadAssetAtPath<GameCatalogue>($"{Root}/Settings/GameCatalogue.asset"), "Game catalogue");
 
         if (!repaired)
             return;
@@ -644,7 +818,7 @@ public static class TestArenaBuilder
 
     private static void BuildScene(
         GameObject playerPrefab, GameObject botPrefab, Paintball ballPrefab, GameObject splatPrefab, Button markerPrefab,
-        MatchRules rules, Material red, Material blue, Material groundMat, Material bunkerMat)
+        MatchRules rules, GameCatalogue catalogue, Material red, Material blue, Material groundMat, Material bunkerMat)
     {
         Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
@@ -1116,6 +1290,39 @@ public static class TestArenaBuilder
         Image crosshairImage = crosshair.gameObject.AddComponent<Image>();
         crosshairImage.color = new Color(1f, 1f, 1f, 0.75f);
         crosshairImage.raycastTarget = false;
+
+        // The catalogue, last of all, so its backdrop covers the whole HUD
+        // including the crosshair — which is right: while you are reading the
+        // menu you are not aiming.
+        //
+        // One empty object and five references. BuyMenu lays itself out, for
+        // the reason given in its own comment: the number of rows is a fact
+        // about the catalogue, not about this scene.
+        RectTransform menuRect = new GameObject("Catalogue Menu", typeof(RectTransform)).GetComponent<RectTransform>();
+        menuRect.SetParent(canvasGo.transform, false);
+        menuRect.anchorMin = Vector2.zero;
+        menuRect.anchorMax = Vector2.one;
+        menuRect.offsetMin = Vector2.zero;
+        menuRect.offsetMax = Vector2.zero;
+
+        BuyMenu buyMenu = menuRect.gameObject.AddComponent<BuyMenu>();
+        Set(buyMenu, "catalogue", catalogue);
+        Set(buyMenu, "font", font);
+        Set(buyMenu, "player", player.GetComponent<PlayerInputReader>());
+        Set(buyMenu, "touchControls", touchControls);
+        Set(buyMenu, "meter", essenceMeter);
+
+        InputActionReference catalogueAction = ActionRef("Catalogue");
+        if (catalogueAction != null)
+        {
+            Set(buyMenu, "toggleAction", catalogueAction);
+        }
+        else
+        {
+            Debug.LogWarning(
+                "Test arena: no Catalogue action in PlayerControls, so Tab will not open the menu. "
+                + "On touch the GEAR button still will.");
+        }
 
         // Bake after everything is placed; only the field's own children count.
         surface.BuildNavMesh();

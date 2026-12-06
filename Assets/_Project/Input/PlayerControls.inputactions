@@ -94,6 +94,15 @@
 					"processors": "",
 					"interactions": "",
 					"initialStateCheck": false
+				},
+				{
+					"name": "Catalogue",
+					"type": "Button",
+					"id": "5a1d8e64-3b07-4c29-91f6-72b4e0d85c13",
+					"expectedControlType": "Button",
+					"processors": "",
+					"interactions": "",
+					"initialStateCheck": false
 				}
 			],
 			"bindings": [
@@ -402,6 +411,28 @@
 					"processors": "",
 					"groups": "Gamepad",
 					"action": "Ability4",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "8d4eb597-d2ac-44f8-e618-a5e93c2fb483",
+					"path": "<Keyboard>/tab",
+					"interactions": "",
+					"processors": "",
+					"groups": "Keyboard&Mouse",
+					"action": "Catalogue",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "9e5fc6a8-e3bd-45a9-f729-b6fa4d3ec594",
+					"path": "<Gamepad>/select",
+					"interactions": "",
+					"processors": "",
+					"groups": "Gamepad",
+					"action": "Catalogue",
 					"isComposite": false,
 					"isPartOfComposite": false
 				}

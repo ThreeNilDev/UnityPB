@@ -180,3 +180,43 @@ Our version should differ in names, icons, palette, frame shape and wording. The
 useful ideas are generic and fine to reuse: cost always visible, greyed rows you
 can still inspect, the per-use vs reserved cost shown as two pip rows, and a team
 loadout grid with gifting.
+
+## What has been built from this (2026-12-06)
+
+**The menu's shape, with none of its economy.** `BuyMenu` on the HUD canvas,
+opened with Tab, draws four pages — Weapons, Magic, Tech, Types — as a list
+pane and a detail card with the two price rows, which is the structure
+recorded above. What it does not have is money, a purchase, or any change to
+a loadout, because decision 1 is still open and an economy would settle it by
+accident.
+
+Three departures from the source, all deliberate:
+
+- **Types replaces Team.** A roster of other players is not something this
+  game has, and the four types are the thing most worth being able to read in
+  one place. The team tab and its gifting stay in the table above as the plan.
+- **Every entry is listed with a build status**: Built, Part built, or Not
+  built yet, as a colour down the rows and in words on the card, with a
+  `MISSING` line naming what is absent. That is the whole reason the screen
+  exists — Chris asked for it as a visual representation of what is left —
+  and it is the same idea as this document's point 3, where unaffordable rows
+  stayed listed and readable. Different reason, same courtesy.
+- **Nothing planned is priced.** This document already records that stats and
+  costs for everything but the one highlighted row are unknown, and the manual
+  has no ability costs at all. So a planned entry reads `not costed` rather
+  than drawing a price nobody has chosen. An entry becomes priced by having
+  its `AbilityData` assigned, and then the figures come off the asset, so the
+  menu can never misquote what the HUD shows.
+
+**Names.** Ten abilities were named for the first time to build this, because
+the names in this document are the source's and a menu is game text. Rekindle,
+Wellspring, Bindweed, Effigy, Veil and Downdraft for the magic; Boresight,
+Sweep, Kite and Null Field for the tech. All drafts. `Wired Reflexes` is still
+the source's own term and is the one left to deal with — it is in a committed
+asset, the Player prefab and the scene, so it is a refactor rather than an
+edit, and its own card says so.
+
+**Still open and untouched:** points 1, 4, 5 and 6 — whether there is a buy
+system, the buy window, how money is earned and whether it carries over, and
+how any of this should behave on a phone. Point 3, three slots or four, is
+visible in the menu as four, which is still only the array length.

@@ -83,6 +83,11 @@ editor yet; both assemblies compile clean against the 6000.3.9f1 DLLs.
   `AbilityLoadout` (slots + the tick loop), `TeleportAbility`.
 - `Gameplay/Match`: Red/Blue teams, `RoundManager`, `MatchManager`, spawns.
 - `Gameplay/Bots`: utility-AI bots (vision, hearing, cover, peek, advance).
+- `Gameplay/Catalogue`: `GameCatalogue` (the asset) and `CatalogueEntry`:
+  every weapon, magic, tech and type the game is meant to have, built or not.
+- `Gameplay/UI`: `EssenceMeter`, `AbilitySlotTile`, `RoundTimer`, `BuyMenu`,
+  `ClickRelay`. Touch controls live in `Gameplay/Player` instead, with the
+  reader that consumes them.
 - `Core`: static `EventBus`, `PaintballPool`, settings.
 - `Debug`: debug menu/HUD panels.
 - All scripts are in `Assembly-CSharp` / `Assembly-CSharp-Editor`; no asmdefs.
@@ -137,10 +142,17 @@ a third of the screen. Hidden controls are deactivated, not just invisible, so
 they are not read either; hiding them does not change how cover is picked. The
 component's `Mode` (Auto / Always / Never) overrides the device check.
 
-Canvas child order on the HUD is load-bearing: stick, look area, **cover
-markers**, fire, crouch, jump, crosshair. uGUI picks the later sibling, so the
-markers must sit above the look surfaces and below the buttons. That is why
-`TouchControls` holds a list rather than being a parent object.
+Canvas child order on the HUD is load-bearing. In order: stick, look area,
+**cover markers**, fire, crouch, jump, essence meter, ability tiles, round
+timer, crosshair, **catalogue menu**. uGUI picks the later sibling, so the
+markers must sit above the look surfaces and below the buttons, the ability
+tiles above everything they could be mistaken for, and the menu last of all
+because it covers the whole screen. That is why `TouchControls` holds a list
+rather than being a parent object.
+
+**Tab** opens the catalogue menu, on the pad the view button, and on touch
+the `GEAR` button top-left — there being no Tab key on a phone. It is a
+readout, not a shop; see the catalogue menu section.
 
 
 ## Testing alone (free roam)
@@ -200,6 +212,61 @@ left as m:ss, top-centre.
 Top-centre rather than the source's bottom-right, which on touch is where
 fire and jump already are — the same mobile clash that moved essence to the
 top-left.
+
+## The catalogue menu
+
+**Tab** (pad view button, or the `GEAR` button on touch) opens `BuyMenu`:
+four pages — Weapons, Magic, Tech, Types — with every planned thing listed,
+what it does, and whether it exists. 4 of 25 are built. It is wired to the
+real `AbilityData` assets, so Teleport's cost on the card is Teleport's
+actual cost and cannot drift.
+
+**It is a catalogue, not a shop, and that is deliberate.** Chris asked for it
+as "a good visual representation of what's left to be built", and the buy
+*system* is still undecided in the design decisions below: whether there is
+one at all, what the buy window is, how money is earned, whether it carries
+over. There is no currency, no purchase and no loadout change here, because
+building an economy would be deciding those. **Do not add buying to it
+without asking Chris.** What it is instead is the screen a buy menu grows
+out of — pages, list, detail card and the two price rows are the parts that
+would not change — and a roadmap you can read with the game running behind
+it.
+
+- **Every entry is listed whether or not it exists.** A `BuildStatus` of
+  Built / Partial / Planned per entry, as a colour down the rows and in
+  words on the card, plus a `MISSING` line saying what is actually absent.
+  Leaving the unbuilt ones out would make the menu look finished when the
+  game is not, which is the opposite of the point. It mirrors the source
+  greying out what you could not afford but still letting you read it.
+- **Nothing planned has a price.** The manual has no ability costs in it, so
+  a number here would be one no decision stands behind; `not costed` is both
+  true and more useful, because it says where the balance work is. An entry
+  becomes costed by having its `ability` filled in, which is a drag in the
+  inspector, not a code change.
+- **The names are ours, and ten of them are new.** This is game text, so
+  `CLAUDE.md`'s originality rule applies, and `docs/feature-gap.md` is where
+  the source's own names belong. Rekindle, Wellspring, Bindweed, Effigy,
+  Veil, Downdraft, Boresight, Sweep, Kite, Null Field are all drafts —
+  strings in an asset, so renaming any costs nothing. **`Wired Reflexes` is
+  the outstanding one**: it is the source's exact term, it is already in a
+  committed asset and the prefab and the scene, so renaming it is a small
+  refactor rather than an edit. Flagged on its own card.
+- **It lays itself out.** `BuyMenu` builds its whole UI in `Awake` rather
+  than being laid out by `TestArenaBuilder`, which gets one object and five
+  references. The row count is a fact about the catalogue, so a builder
+  laying out rows would have to guess at it; and every scene here is
+  generated and thrown away, so there is nothing to gain from making the
+  layout inspectable.
+- **Opening it disables `PlayerInputReader`**, which is what stops look,
+  fire, movement and the ability keys, and releases the cursor through that
+  component's own `OnDisable` — necessary, because mouse look captures the
+  cursor and a menu you cannot point at is a menu you cannot use. The
+  reader's previous `enabled` value is restored rather than forced true, so
+  closing the menu during a round end does not hand control back to a body
+  meant to be inert.
+- The initial state is settled in `Start`, not `Awake`, because the touch
+  open button only exists if `TouchControls` has already worked out the
+  device and component `Awake` order is undefined.
 
 ## Leaving the world
 
@@ -462,7 +529,9 @@ design decisions below without asking Chris.
   (original): Veilborn, Freeholder, Bulwark, Lodestone.
 - **Buy system undecided.** Chris likes a round-buy idea (Perfect Dark Zero
   style) but is wary of balancing guns plus powers. Don't build one without
-  asking.
+  asking. The **catalogue menu** (Tab) now shows everything that would be on
+  sale and sells none of it, on purpose — see the section above. Money, the
+  buy window, earning and carry-over are all still open.
 - **Feature gap list: `docs/feature-gap.md`.** What Shadowrun (2007) let players
   do that this game cannot yet, per-system, plus proposed mechanics for the four
   types and a suggested build order. Chris chose Human / Dwarf / Elf / Troll as

@@ -20,6 +20,16 @@ names proposed for UnityPB's own features are deliberately different, and the
 mechanics are built around systems this project already has: stances, cover, hit
 zones, the round loop.
 
+**Those original names now exist**, as of 2026-12-06, because the catalogue
+menu needed them and a menu is game text rather than research. The mapping is
+Rekindle, Wellspring, Bindweed, Effigy, Veil and Downdraft for the six magics
+below that were not Teleport; Boresight, Sweep, Kite and Null Field for the
+four techs that were not Wired Reflexes. They are drafts held in
+`Assets/_Project/Settings/GameCatalogue.asset`, so renaming any of them costs
+nothing. `Wired Reflexes` is the one still carrying the source name: it is in a
+committed asset and in the prefab, so it needs a small refactor rather than an
+edit.
+
 A note on the type names: `CLAUDE.md` records a decision to keep races original,
 with draft names Veilborn / Freeholder / Bulwark / Lodestone. Human, Dwarf, Elf
 and Troll are generic folklore names and not protectable, but they are also
@@ -304,7 +314,12 @@ Each step is useful on its own and unblocks the next.
    and netcode on an unfun game is expensive to iterate on. Worth deciding
    deliberately rather than by drift.
 8. **Buy system.** Last, and only after asking. It needs everything above to have
-   anything to sell, and `CLAUDE.md` flags the balance risk.
+   anything to sell, and `CLAUDE.md` flags the balance risk. The **menu** was
+   built on 2026-12-06 without it, at Chris's request, as a readable list of
+   this whole document: four pages, every entry marked Built / Part built /
+   Not built yet, and nothing for sale. So the screen a buy system would live
+   in already exists, and what is still missing is only the decisions —
+   currency, buy window, earning, carry-over.
 
 ## Sources
 
