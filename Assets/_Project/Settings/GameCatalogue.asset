@@ -200,8 +200,8 @@ MonoBehaviour:
     glyph: 8
     status: 1
     summary: "Carried, it makes you faster and raises your jump, and holds a quarter
-      of your pool for the privilege. Surged, it pushes both further and eats six
-      health a second \u2014 long enough and it kills you."
+      of your pool for the privilege. Surging pushes both further for five seconds
+      and costs 15 health up front; at low health it kills you."
     gap: Faster reload needs a magazine model, and the katana deflect needs a katana.
       The HUD tile cannot show a price paid in health.
     ability: {fileID: 11400000, guid: 1f29448e66914c546a9f3855aad08d5c, type: 2}

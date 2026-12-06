@@ -494,7 +494,7 @@ public static class TestArenaBuilder
             // rests on.
             Entry("Wired Reflexes", "Reflex Boost", CatalogueTab.Tech, GlyphShape.Bolt, BuildStatus.Partial,
                 "Carried, it makes you faster and raises your jump, and holds a quarter of your pool for the privilege. "
-                + "Surging pushes both further for five seconds and costs 15 health up front — at low health it kills you.",
+                + "Surging pushes both further for five seconds and costs 15 health up front; at low health it kills you.",
                 "Faster reload needs a magazine model, and the katana deflect needs a katana. "
                 + "The HUD tile cannot show a price paid in health.",
                 wired),
