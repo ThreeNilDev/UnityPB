@@ -1,0 +1,308 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b7d2e04f8a1c3569c42f7b06d9e18a35, type: 3}
+  m_Name: GameCatalogue
+  m_EditorClassIdentifier: Assembly-CSharp::GameCatalogue
+  entries:
+  - displayName: Pistol
+    proposedName: Sidearm
+    tab: 0
+    glyph: 13
+    status: 1
+    summary: Free and always carried. Weak, accurate enough, and the thing you fall
+      back on.
+    gap: The one weapon that exists. Marker fires it, but there is no magazine, no
+      reload, no range falloff, and every hit counts the same until Health is 100
+      HP.
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: SMG
+    proposedName: 
+    tab: 0
+    glyph: 14
+    status: 2
+    summary: High rate of fire, poor accuracy. Close work.
+    gap: 'No weapon loadout model: one Marker, one WeaponData.'
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: Rifle
+    proposedName: 
+    tab: 0
+    glyph: 15
+    status: 2
+    summary: Semi-automatic, one zoom step. The reliable middle distance.
+    gap: Needs zoom, spread and per-weapon damage.
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: Shotgun
+    proposedName: 
+    tab: 0
+    glyph: 16
+    status: 2
+    summary: Lethal inside a few metres and almost useless past them.
+    gap: Needs range falloff, which arrives with 100 HP.
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: Sniper Rifle
+    proposedName: Marksman Rifle
+    tab: 0
+    glyph: 17
+    status: 2
+    summary: "Two zoom steps, and it cannot fire unscoped \u2014 raise it or swing
+      it."
+    gap: 'Needs zoom and a melee fallback. The constraint is the point: equipment
+      that limits you rather than scaling.'
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: Minigun
+    proposedName: Autocannon
+    tab: 0
+    glyph: 18
+    status: 2
+    summary: Enormous rate of fire after a spin-up, and heavy enough to cost you
+      your mobility.
+    gap: Needs weapon weight, without which the Troll's trait does not exist.
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: Rocket Launcher
+    proposedName: Launcher
+    tab: 0
+    glyph: 19
+    status: 2
+    summary: Area damage, slow reload, expensive ammunition.
+    gap: Needs area damage and a reload model.
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: Katana
+    proposedName: Blade
+    tab: 0
+    glyph: 20
+    status: 2
+    summary: 'Moderate from the front, decisive from behind: a hit in the back bleeds
+      out.'
+    gap: Needs a swing arc, a damage-over-time path and the downed state.
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: Grenade
+    proposedName: 
+    tab: 0
+    glyph: 21
+    status: 2
+    summary: A small blast, thrown. Comes in pairs and does not take the weapon slot.
+    gap: Needs a throwable with area damage. PaintballPool is the pooling pattern
+      to copy.
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: Teleport
+    proposedName: 
+    tab: 1
+    glyph: 1
+    status: 0
+    summary: Eight metres the way you are already moving, straight through whatever
+      is in the way. Cast airborne it goes up, crouched it goes down, which makes
+      it traversal rather than a dodge.
+    gap: Refuses when there is nowhere to land rather than charging you for nothing.
+    ability: {fileID: 11400000, guid: d3591085174e2054f839b0d07dcb3acb, type: 2}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: Resurrect
+    proposedName: Revive
+    tab: 1
+    glyph: 2
+    status: 2
+    summary: Brings a downed teammate back. Needs their body, so clearing bodies
+      is how you stop it. Holds essence while it runs.
+    gap: 'No downed state, no bleed-out and no bodies: elimination is immediate and
+      final.'
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: Tree of Life
+    proposedName: Heal Totem
+    tab: 1
+    glyph: 3
+    status: 2
+    summary: A placed source that heals anyone standing near it, enemies included,
+      until it is spent. It is solid, so it is cover, and it can be shot.
+    gap: No healing of any kind exists. With no passive regen decided, abilities
+      and pickups are the only route to it.
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: Strangle
+    proposedName: Snare
+    tab: 1
+    glyph: 4
+    status: 2
+    summary: 'Thrown at the feet: holds anyone caught and drains health and essence.
+      Breaks under fire. Holds essence while it runs.'
+    gap: Nothing can be drained and no ability denies ground yet.
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: Summon
+    proposedName: Sentry
+    tab: 1
+    glyph: 5
+    status: 2
+    summary: "A construct that holds ground and fights until it dies \u2014 and breaks
+      off to attack any other construct, including a friendly one. Holds essence
+      while it runs."
+    gap: No AI anyone owns. BotBrain is the obvious base.
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: Smoke
+    proposedName: Cloak
+    tab: 1
+    glyph: 6
+    status: 2
+    summary: While it holds you take no weapon or fall damage and cannot be scanned.
+      It ends when the essence does, and leaves you a moment with no weapons and
+      no abilities at all.
+    gap: No vision denial and no invulnerability window. BotVision would have to
+      respect it.
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: Gust
+    proposedName: Shove
+    tab: 1
+    glyph: 7
+    status: 2
+    summary: "Shoves a body backwards \u2014 lethal next to a drop. Swats grenades
+      aside, lifts your own glide and collapses theirs."
+    gap: Nothing pushes anything. Needs an impulse the CharacterController respects.
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: Wired Reflexes
+    proposedName: Reflex Boost
+    tab: 2
+    glyph: 8
+    status: 1
+    summary: Carried, it makes you faster and raises your jump. Surged, it pushes
+      both further and hurts you. Holds a quarter of your pool just by being assigned.
+    gap: The self-injury is missing, because Health is still hit-count, so it holds
+      extra essence instead. Faster reload needs a magazine model.
+    ability: {fileID: 11400000, guid: 1f29448e66914c546a9f3855aad08d5c, type: 2}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: Smartlink
+    proposedName: Laser Sight
+    tab: 2
+    glyph: 9
+    status: 2
+    summary: 'A laser sight: tighter grouping, zoom on any weapon, and it will not
+      let you fire on a teammate. The enemy can see the beam.'
+    gap: "Needs spread, zoom and friendly-fire rules \u2014 and there is no friendly
+      fire at all yet."
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: Enhanced Vision
+    proposedName: Scan
+    tab: 2
+    glyph: 10
+    status: 2
+    summary: A pulse that shows every body through walls out to sixty metres, and
+      tells each of them they were swept, and by whom.
+    gap: Needs a through-wall overlay. Smoke has to defeat it, so the two want building
+      together.
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: Glider
+    proposedName: Glide
+    tab: 2
+    glyph: 11
+    status: 2
+    summary: Glide a short way, and land from any height without hurt.
+    gap: Needs fall damage to be worth having. PlayerMovement.LastFallDistance is
+      already there to tune against.
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: AntiMagic Generator
+    proposedName: Magic Jammer
+    tab: 2
+    glyph: 12
+    status: 2
+    summary: A charge that swallows every magic in its reach, breaks constructs and
+      drains essence. Holds none of your own pool, which makes it the cheapest thing
+      to carry.
+    gap: Nothing to suppress yet. It is the hard counter the other abilities need,
+      so it comes after them.
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: Human
+    proposedName: 
+    tab: 3
+    glyph: 23
+    status: 2
+    summary: "The reference, in every number. Takes a larger cut of the round payout,
+      so trading evenly comes out ahead across a match \u2014 the only advantage
+      here that compounds instead of resolving in a firefight."
+    gap: Needs MetatypeData and an economy. The right one to build first as the control
+      case.
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: Dwarf
+    proposedName: 
+    tab: 3
+    glyph: 22
+    status: 2
+    summary: Small, hard to hit low down, slower. Siphons essence from anyone nearby,
+      teammates included, and from enemy constructs. Largest pool, slowest natural
+      regen, so it has to keep feeding.
+    gap: Needs MetatypeData and per-type hitbox scale, which is a real change to
+      MakeBodyPrefab.
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: Elf
+    proposedName: 
+    tab: 3
+    glyph: 24
+    status: 2
+    summary: "Lowest health, fastest in every stance and fastest in and out of cover.
+      Converts essence to health once out of fire \u2014 but a heavy weapon cancels
+      the speed entirely, so it has to give up firepower to be an Elf."
+    gap: 'Needs MetatypeData, 100 HP and weapon weight. Tune last: a fast fragile
+      type in a game with strong cover is either oppressive or useless with very
+      little in between.'
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
+  - displayName: Troll
+    proposedName: 
+    tab: 3
+    glyph: 25
+    status: 2
+    summary: Most health, biggest target, poor mobility. Hardens on command at the
+      cost of essence and more speed, and carries the heavy weapons nobody else can.
+    gap: Needs MetatypeData, weapon weight and melee. Smallest pool, so the armour
+      cannot be held long.
+    ability: {fileID: 0}
+    plannedCost: 0
+    plannedReserve: 0
