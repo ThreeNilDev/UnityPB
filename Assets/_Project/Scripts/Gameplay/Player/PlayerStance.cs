@@ -177,8 +177,17 @@ public class PlayerStance : MonoBehaviour
             set.SetActive(set == wanted);
     }
 
+    /// An animated body carries its hitboxes on its bones, so the pose
+    /// itself moves them and there are no per-stance sets to swap. All three
+    /// left empty means that, and is not a mistake worth a warning.
+    private bool AnimatedBody =>
+        standingHitboxes == null && crouchedHitboxes == null && proneHitboxes == null;
+
     private void WarnMissingHitboxes()
     {
+        if (AnimatedBody)
+            return;
+
         if (standingHitboxes == null)
             Debug.LogError($"{name}: no standing hitbox set assigned, so this body cannot be seen or hit.", this);
         if (crouchedHitboxes == null)
