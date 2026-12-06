@@ -355,10 +355,17 @@ public static class TestArenaBuilder
     }
 
     /// The second ability, and the one that proves the lock path: it costs
-    /// nothing to use and 25 of the pool to merely carry, so a body holding
-    /// it has 75 to work with and Teleport goes from five casts to three.
-    /// That is the trade the whole model is built around, and until this
-    /// existed no asset exercised it.
+    /// nothing in essence to use and 25 of the pool to merely carry, so a
+    /// body holding it has 75 to work with and Teleport goes from five casts
+    /// to three. That is the trade the whole model is built around, and until
+    /// this existed no asset exercised it.
+    ///
+    /// The surge is paid for in health, not essence: 6 a second, per the
+    /// manual's muscle necrosis. Three seconds costs about what one torso hit
+    /// from the marker does, which makes a burst to cross open ground a real
+    /// price and leaving it switched on fatal. essenceInvested is 0 because
+    /// the 20 that used to be there was a placeholder for exactly this, put
+    /// in while Health was still a hit counter.
     private static WiredReflexesAbility MakeWiredReflexes()
     {
         WiredReflexesAbility asset = MakeAsset<WiredReflexesAbility>("Settings/Abilities/WiredReflexes.asset");
@@ -366,7 +373,7 @@ public static class TestArenaBuilder
         so.FindProperty("displayName").stringValue = "Wired Reflexes";
         so.FindProperty("kind").enumValueIndex = (int)AbilityKind.Tech;
         so.FindProperty("essenceCost").floatValue = 0f;
-        so.FindProperty("essenceInvested").floatValue = 20f;
+        so.FindProperty("essenceInvested").floatValue = 0f;
         so.FindProperty("essenceLocked").floatValue = 25f;
         so.FindProperty("assignedRegenScale").floatValue = 1f;
         so.FindProperty("sustained").boolValue = true;
@@ -374,6 +381,7 @@ public static class TestArenaBuilder
         so.FindProperty("passiveJumpScale").floatValue = 1.08f;
         so.FindProperty("surgeSpeedScale").floatValue = 1.25f;
         so.FindProperty("surgeJumpScale").floatValue = 1.12f;
+        so.FindProperty("surgeHealthPerSecond").floatValue = 6f;
         so.ApplyModifiedPropertiesWithoutUndo();
         return asset;
     }
@@ -481,10 +489,10 @@ public static class TestArenaBuilder
             // as it is merely carried, which is the trade the whole model
             // rests on.
             Entry("Wired Reflexes", "Reflex Boost", CatalogueTab.Tech, GlyphShape.Bolt, BuildStatus.Partial,
-                "Carried, it makes you faster and raises your jump. Surged, it pushes both further and hurts you. "
-                + "Holds a quarter of your pool just by being assigned.",
-                "The self-injury is still missing: Health can take damage now, but how much a surge costs you — "
-                + "and whether it replaces the essence it invests — is undecided. Faster reload needs a magazine model.",
+                "Carried, it makes you faster and raises your jump, and holds a quarter of your pool for the privilege. "
+                + "Surged, it pushes both further and eats six health a second — long enough and it kills you.",
+                "Faster reload needs a magazine model, and the katana deflect needs a katana. "
+                + "The HUD tile cannot show a price paid in health.",
                 wired),
             Entry("Smartlink", "Laser Sight", CatalogueTab.Tech, GlyphShape.Reticle, BuildStatus.Planned,
                 "A laser sight: tighter grouping, zoom on any weapon, and it will not let you fire on a teammate. "

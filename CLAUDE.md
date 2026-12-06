@@ -69,9 +69,11 @@ carries the ability wiring, the 100-point health and the new
 body without one, because the prefabs on disk still carry the old `maxHits`.
 Then, with bots on, shoot one and watch the bar bottom-centre: five torso
 hits or three headshots, and the debug Players panel shows every body's hp.
-Press **1** for Teleport and watch the `essence` line. Neither the ability
-code nor the damage code has been run in the editor yet; both assemblies
-compile clean against the 6000.3.9f1 DLLs.
+Press **1** for Teleport and watch the `essence` line; press **2** to surge —
+it toggles, so press it again to stop — and watch your own health fall about
+six a second. Leave it on and it kills you, which is the design. Neither the
+ability code nor the damage code has been run in the editor yet; both
+assemblies compile clean against the 6000.3.9f1 DLLs.
 
 ### Not yet done
 
@@ -530,13 +532,35 @@ channel: sprint belongs to `RunningToCoverState` and stance to
 whichever wrote last won.
 
 **Two abilities exist.** `TeleportAbility` is magic: 20 a cast, reserves
-nothing. `WiredReflexesAbility` is tech: free to use, **locks 25 while
-merely assigned** and invests 20 more while surged. Carrying it therefore
-drops the usable pool from 100 to 75 and Teleport from five casts to three,
-which is the trade the whole model exists for. Its self-injury is still
-missing, and is no longer *blocked*: `Health.ApplyDamage` exists now. What
-it waits on is two decisions — how much a surge costs and when, and whether
-that replaces the 20 essence it invests. The file argues both sides.
+nothing. `WiredReflexesAbility` is tech: free in essence to use, and **locks
+25 while merely assigned**. Carrying it therefore drops the usable pool from
+100 to 75 and Teleport from five casts to three, which is the trade the whole
+model exists for.
+
+**The surge is paid for in health**, 6 a second, decided 2026-12-06 from the
+manual: "this surge of electrical activity overloads reflex pathways and
+causes muscle necrosis, injuring and potentially even killing the user."
+Three things follow from that sentence and all three are built. It is charged
+**per second, not per cast**, because the manual describes a state you hold
+rather than a moment, and because that makes the decision *how long* rather
+than *whether*. It **can kill you** — no floor, no refusal — and the loadout
+needs no new code for that, because `CanAct()` goes false the moment a body
+is out, which stops everything and releases the lock. And it hurts **only
+while activated**, because the implant itself is "a relatively painless
+procedure ... as long as the tech is assigned".
+
+It used to invest 20 essence while surged. That was a placeholder standing in
+for the health cost while `Health` was a hit counter, and it is gone. Nothing
+now exercises `EssenceInvested`, which is fine: the loadout's "an investment
+has to be affordable" check still stands and the magic that reserves while
+active — Tree of Life, Strangle, Summon — is what it was written for. Keeping
+a placeholder alive to exercise a code path would be the tail wagging the dog.
+
+Still missing from it: faster reload, which needs a magazine model, and the
+katana deflect, which needs a katana. Neither is on the HUD either —
+`AbilitySlotTile` draws prices in essence pips and has no way to say "and six
+health a second", so the tile reads as free to use, which is true and
+incomplete.
 
 **An investment has to be affordable.** Reserving essence means holding it,
 so a sustained ability needs its cost *and* its investment in hand before
