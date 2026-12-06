@@ -128,7 +128,8 @@ public static class TestArenaBuilder
         Material paint = MakeMaterial("Paint", new Color(1f, 0.85f, 0.1f));
         Material gun = MakeMaterial("Gun", new Color(0.15f, 0.15f, 0.15f));
 
-        WeaponData weapon = MakeAsset<WeaponData>("Settings/Marker.asset");
+        WeaponData weapon = MakeWeapon();
+        DamageSettings damage = MakeDamageSettings();
         CoverSettings coverSettings = MakeAsset<CoverSettings>("Settings/CoverSettings.asset");
         MatchRules rules = MakeAsset<MatchRules>("Settings/MatchRules.asset");
         StanceSettings stances = MakeStanceSettings();
@@ -140,8 +141,8 @@ public static class TestArenaBuilder
         GameObject splatPrefab = MakeSplatPrefab(paint);
         Button markerPrefab = MakeCoverMarkerPrefab();
 
-        GameObject playerPrefab = MakeBodyPrefab("Player", true, stances, coverSettings, weapon, gun, move, look, attack, crouch, coverSelect, jump, abilityActions, new AbilityData[] { teleport, wired, null, null });
-        GameObject botPrefab = MakeBodyPrefab("Bot", false, stances, coverSettings, weapon, gun, null, null, null, null, null, null, null, new AbilityData[4]);
+        GameObject playerPrefab = MakeBodyPrefab("Player", true, stances, coverSettings, weapon, damage, gun, move, look, attack, crouch, coverSelect, jump, abilityActions, new AbilityData[] { teleport, wired, null, null });
+        GameObject botPrefab = MakeBodyPrefab("Bot", false, stances, coverSettings, weapon, damage, gun, null, null, null, null, null, null, null, new AbilityData[4]);
 
         // Reload every generated prefab from disk before wiring it into the
         // scene. Two separate hazards here:
@@ -252,6 +253,54 @@ public static class TestArenaBuilder
             return existing;
         T asset = ScriptableObject.CreateInstance<T>();
         AssetDatabase.CreateAsset(asset, path);
+        return asset;
+    }
+
+    /// The per-zone multipliers, shared by every body.
+    ///
+    /// A headshot at 2x against 100 health is the number that matters: it
+    /// turns the sidearm's five torso shots into three, which is the gap
+    /// that makes aiming worth doing without making a head a one-shot. Arms
+    /// and legs sit below torso so that centre mass stays the thing to aim
+    /// at; legs above arms because a standing body is more leg than arm and
+    /// a crouched one is mostly legs.
+    ///
+    /// All first guesses, and all on the asset so they can be retuned in the
+    /// inspector without a rebuild.
+    private static DamageSettings MakeDamageSettings()
+    {
+        DamageSettings asset = MakeAsset<DamageSettings>("Settings/DamageSettings.asset");
+        SerializedObject so = new SerializedObject(asset);
+        so.FindProperty("head").floatValue = 2f;
+        so.FindProperty("torso").floatValue = 1f;
+        so.FindProperty("arm").floatValue = 0.75f;
+        so.FindProperty("legs").floatValue = 0.85f;
+        so.FindProperty("minimumDamage").floatValue = 1f;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        return asset;
+    }
+
+    /// The marker's numbers, now including what it does when it lands.
+    ///
+    /// 20 damage is five torso hits or three headshots against 100 health,
+    /// which is a deliberately slow kill for a test weapon: it makes zones,
+    /// falloff and healing all visible in a single engagement, where a
+    /// two-shot kill would hide every one of them. It is not a balance
+    /// proposal — the real weapons are nine entries in the catalogue and
+    /// none of them is costed yet.
+    ///
+    /// Full damage to 25 m and half past 60 m, with the arena about 60 m
+    /// across, so crossing it is the difference between five shots and ten
+    /// and falloff can actually be felt in the room it was tuned in.
+    private static WeaponData MakeWeapon()
+    {
+        WeaponData asset = MakeAsset<WeaponData>("Settings/Marker.asset");
+        SerializedObject so = new SerializedObject(asset);
+        so.FindProperty("damage").floatValue = 20f;
+        so.FindProperty("fullDamageRange").floatValue = 25f;
+        so.FindProperty("falloffRange").floatValue = 60f;
+        so.FindProperty("minimumFraction").floatValue = 0.5f;
+        so.ApplyModifiedPropertiesWithoutUndo();
         return asset;
     }
 
@@ -368,8 +417,8 @@ public static class TestArenaBuilder
             // exist if heavy weapons do.
             Entry("Pistol", "Sidearm", CatalogueTab.Weapons, GlyphShape.Pistol, BuildStatus.Partial,
                 "Free and always carried. Weak, accurate enough, and the thing you fall back on.",
-                "The one weapon that exists. Marker fires it, but there is no magazine, no reload, "
-                + "no range falloff, and every hit counts the same until Health is 100 HP."),
+                "The one weapon that exists, and the only one costed: 20 damage, full to 25 m, half past 60 m. "
+                + "Missing a magazine and a reload, and it is one gun standing in for nine."),
             Entry("SMG", "", CatalogueTab.Weapons, GlyphShape.Smg, BuildStatus.Planned,
                 "High rate of fire, poor accuracy. Close work.",
                 "No weapon loadout model: one Marker, one WeaponData."),
@@ -434,8 +483,8 @@ public static class TestArenaBuilder
             Entry("Wired Reflexes", "Reflex Boost", CatalogueTab.Tech, GlyphShape.Bolt, BuildStatus.Partial,
                 "Carried, it makes you faster and raises your jump. Surged, it pushes both further and hurts you. "
                 + "Holds a quarter of your pool just by being assigned.",
-                "The self-injury is missing, because Health is still hit-count, so it holds extra essence instead. "
-                + "Faster reload needs a magazine model.",
+                "The self-injury is still missing: Health can take damage now, but how much a surge costs you — "
+                + "and whether it replaces the essence it invests — is undecided. Faster reload needs a magazine model.",
                 wired),
             Entry("Smartlink", "Laser Sight", CatalogueTab.Tech, GlyphShape.Reticle, BuildStatus.Planned,
                 "A laser sight: tighter grouping, zoom on any weapon, and it will not let you fire on a teammate. "
@@ -663,7 +712,7 @@ public static class TestArenaBuilder
     /// One body, used for the human and the bots. The pivot is the centre of
     /// the standing capsule, which PlayerStance and PlayerMovement assume.
     private static GameObject MakeBodyPrefab(
-        string name, bool human, StanceSettings stances, CoverSettings coverSettings, WeaponData weapon, Material gunMat,
+        string name, bool human, StanceSettings stances, CoverSettings coverSettings, WeaponData weapon, DamageSettings damage, Material gunMat,
         InputActionReference move, InputActionReference look, InputActionReference attack, InputActionReference crouch,
         InputActionReference coverSelect, InputActionReference jump,
         InputActionReference[] abilityActions, AbilityData[] abilities)
@@ -720,6 +769,14 @@ public static class TestArenaBuilder
         Combatant combatant = root.AddComponent<Combatant>(); // adds Health and Team
         Set(combatant, "hitboxRoot", hitboxRoot.gameObject);
         Set(combatant, "visual", visual);
+
+        // Health is 100 points now rather than a hit counter, so both of
+        // these have to be written: maxHealth because the prefabs on disk
+        // still carry the old maxHits, and the settings asset because a
+        // reference cannot be set by a field initialiser.
+        Health health = root.GetComponent<Health>();
+        Set(health, "maxHealth", 100f);
+        Set(health, "damage", damage);
 
         Marker marker = root.AddComponent<Marker>();
         Set(marker, "data", weapon);
@@ -1301,6 +1358,74 @@ public static class TestArenaBuilder
         RoundTimer roundTimer = clockRect.gameObject.AddComponent<RoundTimer>();
         Set(roundTimer, "round", rounds);
         Set(roundTimer, "label", clockText);
+
+        // The health bar, bottom-centre. Health is 100 points now, and until
+        // this existed there was nothing on screen that said so: the only
+        // feedback for damage was dying.
+        //
+        // Not bottom-right beside the weapon, where the source puts it and
+        // where hud-reference.md element 9 says it belongs, because on touch
+        // bottom-right is fire and jump — the same clash that moved essence
+        // and the round clock. Bottom-centre is empty on both devices, so one
+        // layout serves both.
+        RectTransform healthRect = new GameObject("Health Bar", typeof(RectTransform)).GetComponent<RectTransform>();
+        healthRect.SetParent(canvasGo.transform, false);
+        healthRect.anchorMin = new Vector2(0.5f, 0f);
+        healthRect.anchorMax = new Vector2(0.5f, 0f);
+        healthRect.pivot = new Vector2(0.5f, 0f);
+        healthRect.sizeDelta = new Vector2(360f, 18f);
+        healthRect.anchoredPosition = new Vector2(0f, 44f);
+
+        // The track: what is left of you is drawn over this, so the track
+        // showing through *is* the damage taken. One image rather than a
+        // second driven fill.
+        Image healthTrack = healthRect.gameObject.AddComponent<Image>();
+        healthTrack.color = new Color(0.5f, 0.12f, 0.12f, 0.45f);
+        healthTrack.raycastTarget = false;
+
+        RectTransform healthFill = new GameObject("Fill", typeof(RectTransform)).GetComponent<RectTransform>();
+        healthFill.SetParent(healthRect, false);
+        healthFill.anchorMin = Vector2.zero;
+        healthFill.anchorMax = Vector2.one;
+        healthFill.offsetMin = Vector2.zero;
+        healthFill.offsetMax = Vector2.zero;
+        Image healthFillImage = healthFill.gameObject.AddComponent<Image>();
+        healthFillImage.raycastTarget = false;
+
+        // Quarter marks, over the fill so they stay readable at any health.
+        // Three of them, at 25 / 50 / 75: they turn "about half" into "two
+        // more of those", which is what a bar cannot say on its own. Parented
+        // after the fill because uGUI draws later siblings on top.
+        for (int i = 1; i < 4; i++)
+        {
+            RectTransform tick = new GameObject($"Tick {i}", typeof(RectTransform)).GetComponent<RectTransform>();
+            tick.SetParent(healthRect, false);
+            tick.anchorMin = new Vector2(i / 4f, 0f);
+            tick.anchorMax = new Vector2(i / 4f, 1f);
+            tick.pivot = new Vector2(0.5f, 0.5f);
+            tick.sizeDelta = new Vector2(2f, -6f);
+            tick.anchoredPosition = Vector2.zero;
+            Image tickImage = tick.gameObject.AddComponent<Image>();
+            tickImage.color = new Color(0f, 0f, 0f, 0.35f);
+            tickImage.raycastTarget = false;
+        }
+
+        // The number, to the right of the bar rather than on it: a label over
+        // a bar that changes colour under it is the one place this HUD would
+        // have had to fight itself for contrast.
+        TextMeshProUGUI healthText = Label(healthRect, "Points", font, 22f, TextAlignmentOptions.MidlineLeft);
+        RectTransform healthTextRect = healthText.rectTransform;
+        healthTextRect.anchorMin = new Vector2(1f, 0.5f);
+        healthTextRect.anchorMax = new Vector2(1f, 0.5f);
+        healthTextRect.pivot = new Vector2(0f, 0.5f);
+        healthTextRect.sizeDelta = new Vector2(70f, 28f);
+        healthTextRect.anchoredPosition = new Vector2(12f, 0f);
+
+        HealthBar healthBar = healthRect.gameObject.AddComponent<HealthBar>();
+        Set(healthBar, "health", player.GetComponent<Health>());
+        Set(healthBar, "fill", healthFill);
+        Set(healthBar, "fillImage", healthFillImage);
+        Set(healthBar, "label", healthText);
 
         // A centre dot. Nothing ever drew one, which was survivable while the
         // only thing aim did was shoot, but picking cover by aim needs the
