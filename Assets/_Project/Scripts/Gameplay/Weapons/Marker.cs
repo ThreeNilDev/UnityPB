@@ -75,6 +75,7 @@ public class Marker : MonoBehaviour
             data.Gravity,
             data.MaxLifetime,
             owner,
+            data,
             returnToPool
         );
 

@@ -1,17 +1,67 @@
 using UnityEngine;
 
+/*
+ * One weapon's numbers. How the shot flies, and what it is worth when it
+ * lands.
+ *
+ * Damage is per weapon and falloff is per weapon, because that is the whole
+ * difference between a sidearm and a marksman rifle. Where you hit is not:
+ * the hit zone multipliers are one shared DamageSettings asset, for the
+ * reasons in that file.
+ */
 [CreateAssetMenu(menuName = "Paintball/Weapon Data")]
 public class WeaponData : ScriptableObject
 {
+    [Header("Ballistics")]
     [SerializeField] private float muzzleVelocity = 60f;
     [SerializeField] private float shotsPerSecond = 8f;
     [SerializeField] private float gravity = -9.81f;
     [SerializeField] private float maxLifetime = 3f;
     [SerializeField, Range(0f, 5f)] private float spreadDegrees = 1f;
 
+    [Header("Damage")]
+    [Tooltip("Damage for a torso hit at close range, before the hit zone multiplier and before falloff. Against 100 health this is the number that says how many shots a body takes.")]
+    [SerializeField] private float damage = 20f;
+
+    [Tooltip("Metres within which the shot does its full damage. Inside this there is no falloff at all.")]
+    [SerializeField] private float fullDamageRange = 25f;
+
+    [Tooltip("Metres at which damage has fallen the whole way to minimumFraction, and past which it falls no further. At or below fullDamageRange, falloff is off.")]
+    [SerializeField] private float falloffRange = 60f;
+
+    [Tooltip("The least a shot does at any distance, as a fraction of damage. Never 0: a weapon that does nothing at range is a weapon with a hard edge the player cannot see.")]
+    [SerializeField, Range(0f, 1f)] private float minimumFraction = 0.5f;
+
     public float MuzzleVelocity => muzzleVelocity;
     public float ShotsPerSecond => shotsPerSecond;
     public float Gravity => gravity;
     public float MaxLifetime => maxLifetime;
     public float SpreadDegrees => spreadDegrees;
+
+    public float Damage => damage;
+    public float FullDamageRange => fullDamageRange;
+    public float FalloffRange => falloffRange;
+    public float MinimumFraction => minimumFraction;
+
+    /// Damage at a distance, before the hit zone multiplier.
+    ///
+    /// Linear between the two ranges and flat outside them, which is enough
+    /// shape to tell a shotgun from a rifle and has no curve asset to keep in
+    /// step. A curve can replace the middle of this later without any caller
+    /// knowing.
+    ///
+    /// Pure arithmetic on serialised numbers, so two machines handed the same
+    /// distance get the same damage. That is a netcode requirement, not a
+    /// nicety: damage worked out from anything local — a measured velocity, a
+    /// random roll — desyncs.
+    public float DamageAt(float distance)
+    {
+        // The second test is a misconfiguration guard as much as a shortcut:
+        // ranges the wrong way round would otherwise divide by a negative.
+        if (distance <= fullDamageRange || falloffRange <= fullDamageRange)
+            return damage;
+
+        float t = Mathf.Clamp01((distance - fullDamageRange) / (falloffRange - fullDamageRange));
+        return damage * Mathf.Lerp(1f, minimumFraction, t);
+    }
 }
