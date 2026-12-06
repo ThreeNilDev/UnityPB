@@ -20,6 +20,8 @@ public class PlayerMovement : MonoBehaviour
     private Vector2 moveInput;
     private float verticalVelocity;
     private float actionMultiplier = 1f;
+    private float abilitySpeedScale = 1f;
+    private float abilityJumpScale = 1f;
     private float stanceMultiplier = 1f;
     private Vector3 leanOffset;
     public Vector3 ColliderOffset => leanOffset;
@@ -67,6 +69,26 @@ public class PlayerMovement : MonoBehaviour
     public void SetMoveInput(Vector2 input) => moveInput = Vector2.ClampMagnitude(input, 1f);
     public void SetSpeedMultiplier(float multiplier) => actionMultiplier = multiplier;
     public void SetStanceMultiplier(float multiplier) => stanceMultiplier = multiplier;
+
+    /// A third multiplier channel, separate from the sprint one that
+    /// RunningToCoverState owns and the stance one that PlayerStance owns,
+    /// because all three can apply at once and a single field would mean
+    /// whichever wrote last won.
+    ///
+    /// Abilities do not hold their effect: every tick starts from neutral
+    /// here and each assigned ability scales it back in, so the total is
+    /// derived rather than accumulated. Nothing can get stuck on, two
+    /// abilities stack by multiplying, and there is no enter/exit
+    /// bookkeeping to go wrong when one is unassigned mid-round.
+    public void ResetAbilityScales()
+    {
+        abilitySpeedScale = 1f;
+        abilityJumpScale = 1f;
+    }
+
+    public void ScaleAbilitySpeed(float scale) => abilitySpeedScale *= scale;
+
+    public void ScaleAbilityJump(float scale) => abilityJumpScale *= scale;
 
     public void SetHeight(float height)
     {
@@ -120,14 +142,14 @@ public class PlayerMovement : MonoBehaviour
         // eaten, and it reads as the button not working.
         if (Time.time <= jumpQueuedUntil && Time.time <= groundedUntil)
         {
-            verticalVelocity = jumpSpeed;
+            verticalVelocity = jumpSpeed * abilityJumpScale;
             jumpQueuedUntil = 0f;
             groundedUntil = 0f;
         }
 
         verticalVelocity += gravity * Time.deltaTime;
 
-        Vector3 velocity = move * moveSpeed * actionMultiplier * stanceMultiplier;
+        Vector3 velocity = move * moveSpeed * actionMultiplier * stanceMultiplier * abilitySpeedScale;
         velocity.y = verticalVelocity;
         controller.Move(velocity * Time.deltaTime);
     }

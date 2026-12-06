@@ -119,6 +119,12 @@ public class AbilityLoadout : MonoBehaviour
 
         AbilityContext context = BuildContext(move, deltaTime);
 
+        // Back to neutral before the passives re-apply. Everything an
+        // ability can scale is derived from what is assigned *this* tick,
+        // so unassigning one simply stops it and nothing has to be undone.
+        if (movement != null)
+            movement.ResetAbilityScales();
+
         // A body that is out stops everything it was running and takes no new
         // orders, but its pool keeps filling, so it comes back ready.
         if (!CanAct())
@@ -126,6 +132,12 @@ public class AbilityLoadout : MonoBehaviour
             StopEverything();
             PushReserves();
             return;
+        }
+
+        for (int i = 0; i < SlotCount; i++)
+        {
+            if (slots[i] != null)
+                slots[i].WhileAssigned(ref context);
         }
 
         for (int i = 0; i < SlotCount; i++)
@@ -160,11 +172,18 @@ public class AbilityLoadout : MonoBehaviour
             return;
         }
 
-        if (!essence.Spend(ability.EssenceCost))
+        // Reserving essence means holding it, so it has to be in hand
+        // first: you cannot invest what you have already spent. Without
+        // this a sustained ability starts on an empty pool and the reserve
+        // eats the ceiling out from under whatever is left.
+        float needed = ability.EssenceCost + ability.EssenceInvested;
+        if (!essence.CanAfford(needed))
         {
-            lastRefusal = $"{ability.DisplayName}: needs {ability.EssenceCost:F0}";
+            lastRefusal = $"{ability.DisplayName}: needs {needed:F0}";
             return;
         }
+
+        essence.Spend(ability.EssenceCost);
 
         // Refused, so it never happened and the cost goes straight back.
         // Charging for a cast that visibly did nothing is the worst way to
@@ -256,6 +275,10 @@ public class AbilityLoadout : MonoBehaviour
 
     private void StopEverything()
     {
+        // A disabled or eliminated body must not keep a passive running.
+        if (movement != null)
+            movement.ResetAbilityScales();
+
         if (active == null)
             return;
 

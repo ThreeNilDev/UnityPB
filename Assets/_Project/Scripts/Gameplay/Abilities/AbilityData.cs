@@ -75,6 +75,17 @@ public abstract class AbilityData : ScriptableObject
     /// the frame. Everything it needs is in the context.
     public abstract bool Activate(ref AbilityContext context);
 
+    /// Called every tick for as long as this is assigned, whether or not it
+    /// has ever been used. This is where a tech's passive lives: the manual
+    /// is explicit that "some abilities provide additional passive benefits
+    /// simply by being assigned".
+    ///
+    /// Apply effects here rather than remembering them. The tick resets the
+    /// things abilities can scale back to neutral before calling this, so a
+    /// passive is re-applied every tick and simply stops when the ability is
+    /// unassigned. Nothing to undo, nothing to get stuck on.
+    public virtual void WhileAssigned(ref AbilityContext context) { }
+
     /// Called every tick while a sustained ability is running, after the cost
     /// of starting it has been paid. Ignored by one-shot abilities.
     public virtual void Sustain(ref AbilityContext context) { }
