@@ -1081,6 +1081,26 @@ public static class TestArenaBuilder
         for (int i = 0; i < abilityTiles.Length; i++)
             Set(abilityTiles[i], "touchControls", touchControls);
 
+        // The round clock, top-centre. The source puts it bottom-right beside
+        // the health bar, which on touch is exactly where fire and jump are —
+        // the mobile clash hud-reference.md warns about. Top-centre is clear
+        // on both devices, and it is where the genre usually puts a round
+        // timer anyway, so nothing is lost by moving it.
+        //
+        // RoundTimer hides it in free roam, so testing alone shows no clock.
+        TextMeshProUGUI clockText = Label(
+            (RectTransform)canvasGo.transform, "Round Timer", font, 34f, TextAlignmentOptions.Top);
+        RectTransform clockRect = clockText.rectTransform;
+        clockRect.anchorMin = new Vector2(0.5f, 1f);
+        clockRect.anchorMax = new Vector2(0.5f, 1f);
+        clockRect.pivot = new Vector2(0.5f, 1f);
+        clockRect.sizeDelta = new Vector2(180f, 46f);
+        clockRect.anchoredPosition = new Vector2(0f, -24f);
+
+        RoundTimer roundTimer = clockRect.gameObject.AddComponent<RoundTimer>();
+        Set(roundTimer, "round", rounds);
+        Set(roundTimer, "label", clockText);
+
         // A centre dot. Nothing ever drew one, which was survivable while the
         // only thing aim did was shoot, but picking cover by aim needs the
         // player to see where the centre of the screen is. Added last so it

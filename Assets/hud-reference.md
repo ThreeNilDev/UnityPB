@@ -143,8 +143,24 @@ read damage values. Today `Health` is hit-count; this needs the HP rewrite first
 ### 10. Round timer, left of the health bar [seen]
 `3:12`, small, bottom-right. Round time remaining **[likely]**.
 
-*UnityPB mapping:* `RoundManager` time left. Hide it in free roam. Under Fusion it
-must come from networked tick state, not a coroutine.
+*UnityPB mapping:* **built**, 2026-12-06, as `RoundTimer`. Needed a round length
+first: rounds ended only by elimination, so "time remaining" was not a number the
+game had. `RoundManager.roundLength` is 180 s and running out is a **draw**, not a
+win for whoever has most bodies left — that is a design decision and not one to
+smuggle in behind a clock.
+
+**Moved to top-centre.** Bottom-right is fire and jump on touch, the same clash
+that moved essence to the top-left. Top-centre is clear on both devices and is
+where the genre usually puts a round timer.
+
+Hidden rather than frozen when there is no clock: free roam has none by design,
+and nor does a round length of 0. This document's own note — "hide it in free
+roam" — turned out to cover between-rounds too.
+
+This entry used to add "under Fusion it must come from networked tick state, not
+a coroutine", which was right and is honoured: the time left is derived from the
+tick the round started on, not counted down, so the only thing that has to become
+networked state is that one number.
 
 ### 11. Plus icon, under the health bar [seen; meaning guess]
 A small yellow plus. Likely signals that **healing is available or in progress**

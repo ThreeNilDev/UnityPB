@@ -24,6 +24,10 @@ public class RoundManager : MonoBehaviour
     [SerializeField]
     private float endDelay = 3f;
 
+    [Tooltip("Seconds a round runs before it is called a draw. 0 is no limit, which is how rounds worked until the clock existed: they ended only by elimination.")]
+    [SerializeField]
+    private float roundLength = 180f;
+
     [Tooltip("With fewer than two teams in the round, run as free roam: no winner, no round end, and respawn instead of waiting. For testing on your own.")]
     [SerializeField]
     private bool freeRoamWhenAlone = true;
@@ -54,6 +58,18 @@ public class RoundManager : MonoBehaviour
         set => autoRestartDelay = Mathf.Max(0f, value);
     }
 
+    /// Whether there is a clock to show at all. Free roam has none by
+    /// design — nothing ends a round there — and a length of 0 means the old
+    /// behaviour, where only an elimination ends one.
+    public bool RoundTimed => roundActive && !freeRoam && roundLength > 0f;
+
+    /// Seconds left in the round, or 0 when there is no clock. Worked out
+    /// from the start time rather than counted down in Update: nothing has to
+    /// tick it, it cannot drift, and under Fusion the only state that has to
+    /// be [Networked] is the tick the round started on.
+    public float RoundTimeRemaining =>
+        RoundTimed ? Mathf.Max(0f, roundLength - (Time.time - roundStartTime)) : 0f;
+
     private void OnEnable()
     {
         EventBus<PlayerEliminated>.Subscribe(HandleEliminated);
@@ -75,7 +91,10 @@ public class RoundManager : MonoBehaviour
     private void Update()
     {
         if (roundActive)
+        {
             CheckForWinner(backstop: true);
+            CheckForTimeout();
+        }
 
         DebugHud.Set("round", RoundLine());
     }
@@ -196,6 +215,24 @@ public class RoundManager : MonoBehaviour
                 $"an elimination was missed. {Status()}");
 
         EndRound(red > 0 ? TeamId.Red : TeamId.Blue);
+    }
+
+    /// Time runs out and nobody has won, so the round is a draw.
+    ///
+    /// Deliberately not "whoever has most bodies left wins". That is a real
+    /// decision about how rounds are played — it rewards sitting on a lead —
+    /// and not one to smuggle in behind a clock. MatchManager already scores
+    /// anything that is not Red or Blue as nothing, so a draw needed no code
+    /// of its own over there.
+    private void CheckForTimeout()
+    {
+        // RoundTimed is false the moment a round ends, so a round the winner
+        // check has just finished cannot also time out in the same frame.
+        if (!RoundTimed || RoundTimeRemaining > 0f)
+            return;
+
+        Debug.Log($"Round {roundNumber} ran out of time — a draw. {Status()}");
+        EndRound(TeamId.None);
     }
 
     private void EndRound(TeamId winner)
@@ -334,8 +371,14 @@ public class RoundManager : MonoBehaviour
         if (freeRoam)
             return $"FREE ROAM · {Time.time - roundStartTime:F0}s · no bots, nothing to win";
 
+        // Counting down when there is something to count down to, and up when
+        // there is not, so the number always means what it looks like.
+        string clock = RoundTimed
+            ? $"{RoundTimeRemaining:F0}s left"
+            : $"{Time.time - roundStartTime:F0}s";
+
         return roundActive
-            ? $"M{matchNumber} R{roundNumber} · {Time.time - roundStartTime:F0}s · red {AliveOn(TeamId.Red)} blue {AliveOn(TeamId.Blue)}{score}"
+            ? $"M{matchNumber} R{roundNumber} · {clock} · red {AliveOn(TeamId.Red)} blue {AliveOn(TeamId.Blue)}{score}"
             : $"M{matchNumber} R{roundNumber} · between rounds{score}";
     }
 }

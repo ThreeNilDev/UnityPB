@@ -165,6 +165,42 @@ treats that event as "health back, components back on, everyone on their
 marks". The round number deliberately does not advance.
 
 
+## The round clock
+
+Rounds used to end only by elimination. `RoundManager.roundLength` (180 s)
+now also ends one, as a **draw**, and `RoundTimer` on the HUD shows what is
+left as m:ss, top-centre.
+
+- **A draw, not "most bodies left wins."** That second rule is a real
+  decision about how rounds are played — it rewards sitting on a lead — and
+  it is not one to smuggle in behind a clock. Ask Chris before changing it.
+  `MatchManager` already scored anything that is not Red or Blue as nothing,
+  so a draw needed no code over there; `MatchLogger` now says "drawn"
+  instead of "won by None".
+- **Set `roundLength` to 0 for no limit**, which is exactly how rounds
+  behaved before. That is the escape hatch if a timed round gets in the way
+  of testing something.
+- **Derived, never counted down.** `RoundTimeRemaining` is
+  `roundLength - (Time.time - roundStartTime)`, so nothing ticks it, it
+  cannot drift, and under Fusion the only state that has to be `[Networked]`
+  is the tick the round started on. Do not replace it with a coroutine or an
+  `Update` subtraction: coroutine round timers are on the migration list in
+  the design decisions for exactly this reason.
+- **Free roam has no clock**, by design — nothing ends a round there — so
+  testing alone shows none. `RoundTimer` hides the label rather than
+  freezing it, in free roam, between rounds and when the length is 0: a
+  stopped clock on screen reads as a bug, and a `3:00` that never moves
+  reads as a worse one.
+- The time is **rounded up**, so the last second shows `0:01` for all of
+  itself and `0:00` only when there is genuinely nothing left. The text is
+  rewritten once a second, not once a frame, because setting text rebuilds
+  the mesh; the colour is set every frame, because the low-time threshold
+  can be crossed without the second changing.
+
+Top-centre rather than the source's bottom-right, which on touch is where
+fire and jump already are — the same mobile clash that moved essence to the
+top-left.
+
 ## Leaving the world
 
 `OutOfBounds` on the `Game` object watches `Combatant.All` and recovers anyone
