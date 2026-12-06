@@ -15,7 +15,7 @@ MonoBehaviour:
   displayName: Wired Reflexes
   kind: 1
   essenceCost: 0
-  essenceInvested: 20
+  essenceInvested: 0
   essenceLocked: 25
   assignedRegenScale: 1
   sustained: 1
@@ -23,3 +23,4 @@ MonoBehaviour:
   passiveJumpScale: 1.08
   surgeSpeedScale: 1.25
   surgeJumpScale: 1.12
+  surgeHealthPerSecond: 6

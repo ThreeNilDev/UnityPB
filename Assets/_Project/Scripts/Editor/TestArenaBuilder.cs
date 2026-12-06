@@ -345,6 +345,7 @@ public static class TestArenaBuilder
         so.FindProperty("essenceLocked").floatValue = 0f;
         so.FindProperty("assignedRegenScale").floatValue = 1f;
         so.FindProperty("sustained").boolValue = false;
+        so.FindProperty("duration").floatValue = 0f;
         so.FindProperty("distance").floatValue = 8f;
         so.FindProperty("minimumDistance").floatValue = 2f;
         so.FindProperty("stepBack").floatValue = 0.5f;
@@ -360,12 +361,14 @@ public static class TestArenaBuilder
     /// to three. That is the trade the whole model is built around, and until
     /// this existed no asset exercised it.
     ///
-    /// The surge is paid for in health, not essence: 6 a second, per the
-    /// manual's muscle necrosis. Three seconds costs about what one torso hit
-    /// from the marker does, which makes a burst to cross open ground a real
-    /// price and leaving it switched on fatal. essenceInvested is 0 because
-    /// the 20 that used to be there was a placeholder for exactly this, put
-    /// in while Health was still a hit counter.
+    /// The surge is paid for in health, not essence: 15 the moment it
+    /// starts, which is the wiki's "somewhat less than a single pistol
+    /// shot" against a marker that does 20. It runs 5 seconds and ends
+    /// itself — a one-off payment needs a duration, or it buys a permanent
+    /// boost for 15 health. The 5 is the only number here nobody sourced.
+    /// essenceInvested is 0 because the 20 that used to be there was a
+    /// placeholder for exactly this cost, put in while Health was still a
+    /// hit counter.
     private static WiredReflexesAbility MakeWiredReflexes()
     {
         WiredReflexesAbility asset = MakeAsset<WiredReflexesAbility>("Settings/Abilities/WiredReflexes.asset");
@@ -381,7 +384,8 @@ public static class TestArenaBuilder
         so.FindProperty("passiveJumpScale").floatValue = 1.08f;
         so.FindProperty("surgeSpeedScale").floatValue = 1.25f;
         so.FindProperty("surgeJumpScale").floatValue = 1.12f;
-        so.FindProperty("surgeHealthPerSecond").floatValue = 6f;
+        so.FindProperty("surgeHealthCost").floatValue = 15f;
+        so.FindProperty("duration").floatValue = 5f;
         so.ApplyModifiedPropertiesWithoutUndo();
         return asset;
     }
@@ -490,7 +494,7 @@ public static class TestArenaBuilder
             // rests on.
             Entry("Wired Reflexes", "Reflex Boost", CatalogueTab.Tech, GlyphShape.Bolt, BuildStatus.Partial,
                 "Carried, it makes you faster and raises your jump, and holds a quarter of your pool for the privilege. "
-                + "Surged, it pushes both further and eats six health a second — long enough and it kills you.",
+                + "Surging pushes both further for five seconds and costs 15 health up front — at low health it kills you.",
                 "Faster reload needs a magazine model, and the katana deflect needs a katana. "
                 + "The HUD tile cannot show a price paid in health.",
                 wired),

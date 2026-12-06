@@ -69,11 +69,11 @@ carries the ability wiring, the 100-point health and the new
 body without one, because the prefabs on disk still carry the old `maxHits`.
 Then, with bots on, shoot one and watch the bar bottom-centre: five torso
 hits or three headshots, and the debug Players panel shows every body's hp.
-Press **1** for Teleport and watch the `essence` line; press **2** to surge —
-it toggles, so press it again to stop — and watch your own health fall about
-six a second. Leave it on and it kills you, which is the design. Neither the
-ability code nor the damage code has been run in the editor yet; both
-assemblies compile clean against the 6000.3.9f1 DLLs.
+Press **1** for Teleport and watch the `essence` line; press **2** to surge
+and watch 15 come straight off your health for five seconds of speed, after
+which it switches itself off. At low health it kills you, which is the
+design. Neither the ability code nor the damage code has been run in the
+editor yet; both assemblies compile clean against the 6000.3.9f1 DLLs.
 
 ### Not yet done
 
@@ -537,29 +537,60 @@ nothing. `WiredReflexesAbility` is tech: free in essence to use, and **locks
 100 to 75 and Teleport from five casts to three, which is the trade the whole
 model exists for.
 
-**The surge is paid for in health**, 6 a second, decided 2026-12-06 from the
-manual: "this surge of electrical activity overloads reflex pathways and
-causes muscle necrosis, injuring and potentially even killing the user."
-Three things follow from that sentence and all three are built. It is charged
-**per second, not per cast**, because the manual describes a state you hold
-rather than a moment, and because that makes the decision *how long* rather
-than *whether*. It **can kill you** — no floor, no refusal — and the loadout
-needs no new code for that, because `CanAct()` goes false the moment a body
-is out, which stops everything and releases the lock. And it hurts **only
-while activated**, because the implant itself is "a relatively painless
-procedure ... as long as the tech is assigned".
+**The surge is paid for in health**, 15 the moment it starts, and it runs 5
+seconds and ends itself. Three sources, and they only agree once you read
+all three:
 
-It used to invest 20 essence while surged. That was a placeholder standing in
-for the health cost while `Health` was a hit counter, and it is gone. Nothing
-now exercises `EssenceInvested`, which is fine: the loadout's "an investment
-has to be affordable" check still stands and the magic that reserves while
-active — Tree of Life, Strangle, Summon — is what it was written for. Keeping
-a placeholder alive to exercise a code path would be the tail wagging the dog.
+- the manual: "this surge of electrical activity overloads reflex pathways
+  and causes muscle necrosis, **injuring and potentially even killing** the
+  user."
+- the wiki: "Activating Wired Reflexes enhances all these effects, but
+  **deals damage somewhat less than a single pistol shot** would inflict."
+- IGN: "allows you to **sacrifice some health for a short burst** of speed."
+
+**One payment, on activation, for one burst** — not a drain per second. I
+built the drain first from the manual alone, reading "this surge ...
+overloads" as an ongoing state; the other two are explicit that it is a
+single cost, and "somewhat less than a single pistol shot" is a *number*.
+The marker does 20, so this is 15. **It can kill you**, with no floor and no
+refusal, and a flat cost gets that for free — it needs no drain, only the
+absence of a safety check.
+
+**That is where `AbilityData.Duration` came from.** A one-off payment for an
+effect lasting until you switch it off is a permanent boost for 15 health,
+which is not a trade. The general rule, and the reason it is on the base
+class rather than on this ability: anything charged once up front needs a
+duration, anything charged per second limits itself and does not. The
+loadout counts it down from the tick's delta into a per-body array, so a
+toggle and a burst share one mechanism and 0 means "no duration" rather than
+"expired". **The 5 seconds is the one number here nobody has sourced** — the
+cost is the wiki's, the lethality is the manual's, the duration is a guess
+on the asset to be tuned.
+
+It hurts **only while activated**, because the implant itself is "a
+relatively painless procedure ... as long as the tech is assigned". It used
+to invest 20 essence while surged; that was a placeholder standing in for
+the health cost while `Health` was a hit counter, no source mentions a surge
+costing essence, and it is gone. Nothing now exercises `EssenceInvested`,
+which is fine: the loadout's "an investment has to be affordable" check
+still stands and the magic that reserves while active — Tree of Life,
+Strangle, Summon — is what it was written for.
+
+**What a tech locks should vary by type, and does not yet.** A tech-stats
+table Chris found on 2026-12-06 puts Wired Reflexes at 2 essence blocked for
+a Troll, 3 for a Dwarf and 4 for an Elf — the more magical the body, the
+more cyberware costs it, which is the tabletop rule and exactly the kind of
+trade-off the four types are for. Our pool is ten pips of ten, so that is
+20/30/40 and the flat 25 sits between the first two. This belongs on
+`MetatypeData`. **Treat those numbers as reported, not verified**: that
+table is an AI summary and its own footnote admits a price discrepancy with
+the in-game buy menu. The manual, wiki and IGN quotes above are direct and
+are what the build rests on.
 
 Still missing from it: faster reload, which needs a magazine model, and the
 katana deflect, which needs a katana. Neither is on the HUD either —
-`AbilitySlotTile` draws prices in essence pips and has no way to say "and six
-health a second", so the tile reads as free to use, which is true and
+`AbilitySlotTile` draws prices in essence pips and has no way to say "and
+fifteen health", so the tile reads as free to use, which is true and
 incomplete.
 
 **An investment has to be affordable.** Reserving essence means holding it,

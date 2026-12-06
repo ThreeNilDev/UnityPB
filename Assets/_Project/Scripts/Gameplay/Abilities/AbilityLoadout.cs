@@ -50,6 +50,11 @@ public class AbilityLoadout : MonoBehaviour
 
     private CharacterController controller;
     private bool[] active;
+
+    /// Seconds left on each running timed ability, or 0 for one that runs
+    /// until it is switched off. Per body, so it lives here rather than on
+    /// the asset, which every body on both teams shares.
+    private float[] remaining;
     private int pressed;
     private Vector2 moveInput;
 
@@ -140,6 +145,13 @@ public class AbilityLoadout : MonoBehaviour
                 slots[i].WhileAssigned(ref context);
         }
 
+        // Timed abilities run out on their own, before Sustain so an expired
+        // one does not get one last tick of effect. Counted down from the
+        // tick's delta rather than measured against a clock: same number of
+        // ticks on every machine, and nothing to be [Networked] but this
+        // array.
+        ExpireTimed(ref context);
+
         for (int i = 0; i < SlotCount; i++)
         {
             if (IsActive(i) && slots[i] != null)
@@ -153,6 +165,31 @@ public class AbilityLoadout : MonoBehaviour
         }
 
         PushReserves();
+    }
+
+    /// Tick down anything running on a clock, and switch off whatever has
+    /// run out.
+    ///
+    /// A remaining of 0 means "no duration", not "expired", which is why
+    /// only entries above 0 are touched: a toggle and a burst share this
+    /// array and a toggle must never be ended by it.
+    private void ExpireTimed(ref AbilityContext context)
+    {
+        if (active == null || remaining == null)
+            return;
+
+        for (int i = 0; i < active.Length; i++)
+        {
+            if (!active[i] || remaining[i] <= 0f)
+                continue;
+
+            remaining[i] -= context.DeltaTime;
+            if (remaining[i] > 0f)
+                continue;
+
+            remaining[i] = 0f;
+            Deactivate(i, ref context);
+        }
     }
 
     private void TryActivate(int index, ref AbilityContext context)
@@ -197,8 +234,11 @@ public class AbilityLoadout : MonoBehaviour
 
         lastRefusal = null;
 
-        if (ability.Sustained)
-            active[index] = true;
+        if (!ability.Sustained)
+            return;
+
+        active[index] = true;
+        remaining[index] = ability.Duration;
     }
 
     private void Deactivate(int index, ref AbilityContext context)
@@ -207,6 +247,7 @@ public class AbilityLoadout : MonoBehaviour
             return;
 
         active[index] = false;
+        remaining[index] = 0f;
         if (slots[index] != null)
             slots[index].Deactivate(ref context);
     }
@@ -243,6 +284,9 @@ public class AbilityLoadout : MonoBehaviour
     {
         if (active == null || active.Length != SlotCount)
             active = new bool[SlotCount];
+
+        if (remaining == null || remaining.Length != SlotCount)
+            remaining = new float[SlotCount];
     }
 
     private AbilityContext BuildContext(Vector2 move, float deltaTime) =>

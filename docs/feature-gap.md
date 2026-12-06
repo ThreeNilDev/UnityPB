@@ -116,7 +116,7 @@ Techs cost no essence to use, but **lock** some of your pool while assigned.
 | --- | --- | --- |
 | **Smartlink** | Laser sight: better accuracy, zoom on any weapon, and IFF that marks friendlies and **blocks you firing on them**. The laser is visible to enemies. | Nothing. Note the self-balancing cost: the thing that helps you aim also gives your position away. |
 | **Enhanced Vision** | A pulse revealing all combatants through walls within **60 m**, colour-coded, ranged. You are told when you have been scanned, and by whom. Smoke hides you from it. | Nothing. Needs a render pass or overlay. |
-| **Wired Reflexes** | Passively: faster movement, higher jump, faster reload. Holding a katana without swinging **deflects most incoming fire from the front**. Activating it boosts further but **injures and can kill you**. | **Partly built**, 2026-12-06. Speed and jump, carried and surged, and it is what proves the assigned-lock path: 25 essence held just for carrying it. The self-injury is in as of the 100 HP rewrite — 6 health a second while surged, per second rather than per cast because the manual describes a state you hold, and with no floor, so holding it too long kills you. Missing: faster reload (no magazine model) and the katana deflect (no katana, no directional damage reduction). |
+| **Wired Reflexes** | Passively: faster movement, higher jump, faster reload. Holding a katana without swinging **deflects most incoming fire from the front**. Activating it boosts further but **injures and can kill you**. | **Partly built**, 2026-12-06. Speed and jump, carried and surged, and it is what proves the assigned-lock path: 25 essence held just for carrying it. The self-injury is in as of the 100 HP rewrite — 15 health on activation, not a drain, per the wiki's "damage somewhat less than a single pistol shot" and IGN's "sacrifice some health for a short burst"; no floor, so at low health it kills you, which is the manual's "potentially even killing the user". The burst runs 5 s and ends itself, which is what `AbilityData.Duration` was added for; that 5 is the one number nobody sourced. Missing: faster reload (no magazine model) and the katana deflect (no katana, no directional damage reduction). |
 | **Glider** | Soar short distances; no fall damage. | Nothing. |
 | **AntiMagic Generator** | A sticky grenade that absorbs all magic in an area, destroys Trees, minions and Strangle crystals, and drains essence. Four per purchase. **Locks no essence.** | Nothing to suppress. |
 
@@ -291,6 +291,24 @@ weapon weights to exist before it plays as intended.
   `MakeBodyPrefab`, not a data tweak.
 - **Energy is shared with abilities**, so the two have to be designed together or
   the types will have nothing to differ about.
+- **What a tech locks should depend on the type.** A tech-stats table Chris
+  found on 2026-12-06 gives essence blocked per race: Wired Reflexes 2 (Troll)
+  / 3 (Dwarf) / 4 (Elf); Enhanced Vision 3; Glider 2; Smartlink 2; AntiMagic
+  Generator 0, being a consumable. The more magical the body, the more
+  cyberware costs it — the tabletop rule, and exactly the sort of trade-off
+  the four types exist for. Our pool is ten pips of ten, so those read as
+  20/30/40, and `WiredReflexes.asset` locks a flat 25 today. So
+  `AbilityData.EssenceLocked` wants to become a *base* that `MetatypeData`
+  scales, rather than the final number.
+  Treat the figures as reported rather than verified: that table is an AI
+  summary, and its own footnote admits a price discrepancy with the in-game
+  buy menu. It is a shape to build toward, not numbers to ship.
+- **Tech prices, for whenever the buy system is decided**, from the same
+  table: AntiMagic Generator $1,500, and Enhanced Vision, Glider, Smartlink
+  and Wired Reflexes $2,000 each. Recorded here and deliberately *not* in the
+  catalogue menu, which shows essence costs and says "not costed" for
+  everything unbuilt — putting money on those cards would be deciding the
+  buy system, which is still open.
 
 ---
 
@@ -351,6 +369,30 @@ Using Gear (p. 14), Weapons (pp. 16–18), Tech Abilities (p. 20), Magic Abiliti
 per-kill payouts, damage values, team sizes and health numbers. Secondary sources
 give figures for some of these and disagree with each other; if those numbers
 matter later they need a better source than a forum.
+
+**Secondary, supplied 2026-12-06 and used for the Wired Reflexes surge.** Two
+direct quotations, which agree with each other and settle what the manual
+left ambiguous:
+
+- A wiki: "When mapped, jump height, running speed, and reload speed are all
+  enhanced. When facing an opponent with a Katana and not attacking, bullets
+  can be blocked periodically. Activating Wired Reflexes enhances all these
+  effects, but **deals damage somewhat less than a single pistol shot would
+  inflict**."
+- IGN: "Wired Reflexes give you a performance boost that can prove very
+  helpful with all races. It also allows you to **sacrifice some health for a
+  short burst of speed**. If you're a katana user, Wired Reflexes also allow
+  you to block some (but not all) frontal gunfire."
+
+Between them: the surge costs health **once, on activation**, and the burst is
+**short**. The manual alone reads as an ongoing drain, and the first
+implementation took it that way; these two corrected it.
+
+Also supplied, and **weaker evidence**: an AI-generated tech-stats table of
+prices and essence blocked per race. Its figures are recorded under "What has
+to be true for this to work" above, flagged as reported rather than verified —
+it is a summary rather than a source, and its own footnote admits a price
+discrepancy with the in-game buy menu. Nothing in the build rests on it.
 
 **Corrections to the first draft of this document**, now that the manual has been
 read:

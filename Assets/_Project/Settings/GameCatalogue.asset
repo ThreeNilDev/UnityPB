@@ -20,9 +20,9 @@ MonoBehaviour:
     status: 1
     summary: Free and always carried. Weak, accurate enough, and the thing you fall
       back on.
-    gap: The one weapon that exists. Marker fires it, but there is no magazine, no
-      reload, no range falloff, and every hit counts the same until Health is 100
-      HP.
+    gap: 'The one weapon that exists, and the only one costed: 20 damage, full to
+      25 m, half past 60 m. Missing a magazine and a reload, and it is one gun standing
+      in for nine.'
     ability: {fileID: 0}
     plannedCost: 0
     plannedReserve: 0
@@ -199,10 +199,11 @@ MonoBehaviour:
     tab: 2
     glyph: 8
     status: 1
-    summary: Carried, it makes you faster and raises your jump. Surged, it pushes
-      both further and hurts you. Holds a quarter of your pool just by being assigned.
-    gap: The self-injury is missing, because Health is still hit-count, so it holds
-      extra essence instead. Faster reload needs a magazine model.
+    summary: "Carried, it makes you faster and raises your jump, and holds a quarter
+      of your pool for the privilege. Surged, it pushes both further and eats six
+      health a second \u2014 long enough and it kills you."
+    gap: Faster reload needs a magazine model, and the katana deflect needs a katana.
+      The HUD tile cannot show a price paid in health.
     ability: {fileID: 11400000, guid: 1f29448e66914c546a9f3855aad08d5c, type: 2}
     plannedCost: 0
     plannedReserve: 0

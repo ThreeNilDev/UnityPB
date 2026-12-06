@@ -57,6 +57,10 @@ public abstract class AbilityData : ScriptableObject
     [SerializeField]
     private bool sustained;
 
+    [Tooltip("Sustained only. Seconds before it switches itself off. 0 runs until the player presses the key again.")]
+    [SerializeField]
+    private float duration;
+
     public string DisplayName => string.IsNullOrEmpty(displayName) ? name : displayName;
     public AbilityKind Kind => kind;
     public float EssenceCost => essenceCost;
@@ -64,6 +68,17 @@ public abstract class AbilityData : ScriptableObject
     public float EssenceLocked => essenceLocked;
     public float AssignedRegenScale => assignedRegenScale;
     public bool Sustained => sustained;
+
+    /// How long a sustained ability runs before ending itself, or 0 for "as
+    /// long as you like".
+    ///
+    /// A timed burst and a toggle are genuinely different abilities, not one
+    /// with a convenience on top: a toggle is a stance you take, and a burst
+    /// is a thing you spend. Which one something is follows from how it is
+    /// paid for. Anything charged once, up front, needs a duration or it is
+    /// a one-off payment for a permanent effect; anything that costs per
+    /// second limits itself and does not.
+    public float Duration => duration;
 
     /// Do the thing. The cost has already been taken when this is called.
     ///
