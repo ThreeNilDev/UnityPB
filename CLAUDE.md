@@ -81,12 +81,10 @@ What is in place now:
 **Chris called the health work done on 2026-12-06.** Two gaps are left in it
 on purpose, and both are cheap to know about:
 
-- **`HitZone.Arm` cannot be tested, because nothing can produce an arm hit.**
-  Each body is three boxes per stance — `Legs`, `Torso`, `Head` under
-  `Standing`, `Crouched` and `Prone` — and `GunArm` is a bare Transform
-  carrying the viewmodel, with no collider. The 0.75 is config waiting for a
-  body that has arms. Legs (0.85) is reachable but was not isolated: 0.85
-  against 1.0 is a weak signal on a box body, and not worth chasing.
+- **`HitZone.Arm` was untestable on the capsule body**, which had no arms.
+  The humanoid body (see "Characters and animation") has arm hitboxes, so
+  an arm hit of 15 is now the number that proves them, as 40 proves the
+  head. **Not yet run in the editor** as of the PR that added it.
 - **Distance in this arena comes from the diagonal, not from any one axis.**
   Worth writing down because it is easy to measure wrong — the spawns are
   42 m apart, but the ground runs x -15..15 and z -25..25, so corner to
@@ -145,6 +143,9 @@ pull, and nothing to land while a bot runs about.
 - `Gameplay/Weapons`: `Marker`, `Paintball`, `WeaponData`.
 - `Gameplay/Combact` (sic): `Health` (100 points), `DamageSettings` (per-zone
   multipliers), hitboxes, elimination.
+- `Gameplay/Character`: `CharacterAnimator` (feeds the Animator from
+  movement, stance, look and casts; presentation only) and `PlaceholderPose`
+  (hand-poses the mannequin while no clips are assigned).
 - `Gameplay/Abilities`: `Essence` pool, `AbilityData` (ScriptableObject),
   `AbilityLoadout` (slots + the tick loop), `TeleportAbility`.
 - `Gameplay/Match`: Red/Blue teams, `RoundManager`, `MatchManager`, spawns.
@@ -165,6 +166,44 @@ session if `Assets/_Project/Scenes/TestArena.unity` is missing, and is skipped
 in batch mode. `Build()` wraps `BuildCore()` in try/catch so a part-way
 failure still reports one readable line.
 
+
+## Characters and animation
+
+Full guide: `docs/characters-and-animation.md`; recording your own clips:
+`docs/kinect-mocap.md`. Added 2026-12-06, compile-checked against Unity
+reference assemblies but **not yet run in the editor**.
+
+- **Every body is a generated jointed mannequin** with a real humanoid
+  Avatar (`CharacterBuilder`), so any humanoid clip — Mixamo, Kinect,
+  store — retargets onto it. `Tools > UnityPB > Humanoid Bodies` (on by
+  default) switches back to the capsule; that is the escape hatch.
+- **Hitboxes ride on the bones**: 15 per body, fitted by
+  `BoneHitboxFitter`, which finds bones by `HumanBodyBones` role and orients
+  each box from the rest-pose bone positions, so it fits any humanoid rig
+  (`Tools > UnityPB > Fit Hitboxes To Selected Character`). Neck counts as
+  torso. Each hitbox is its bone's *first* child on purpose: Combatant
+  gathers depth-first and BotVision aims at the first visible part, so this
+  keeps bots aiming at the torso rather than quietly going for heads.
+- **The model is the hitbox root and the visual**, so elimination and
+  spectating hide both with no change to `Combatant`. `PlayerStance` has no
+  sets on this body and says nothing about it.
+- **Clips go in `Animation/CharacterClips.overrideController`**, which the
+  builder creates once and never overwrites. Its slots are keyed by the
+  empty clips in `Animation/Slots/`, so those must never be regenerated —
+  new GUIDs would silently empty every slot. The controller itself is
+  rebuilt each time; the override's assignments are read before it is
+  replaced and reapplied after.
+- **Placeholder vs clips is all or nothing**, decided in
+  `CharacterAnimator.Start`: any non-empty clip turns the Animator on and
+  `PlaceholderPose` off. `PlaceholderPose` only understands the mannequin's
+  identity-rotation bones; never use it on another rig.
+- **The Animator must be `AlwaysAnimate`.** Hitboxes on an Animator that
+  culls off-screen freeze, and bots shoot each other off-screen.
+- Cast gestures come from `AbilityLoadout.Activations`, a counter watched for
+  change rather than an event, which is the shape a `[Networked]` counter has.
+- Under Fusion, animation moves to `Render()` untouched, but hitboxes need
+  lag compensation (Fusion's own hitbox components) — verify that API
+  against the SDK, as known risk 7 says.
 
 ## Controls, and why they differ by device
 
@@ -393,13 +432,10 @@ dies to exactly one of everything.
   shared `DamageSettings` asset: head 2x, torso 1x, legs 0.85, arms 0.75, and
   a floor of 1 so a shot that connects always costs something.
 
-**`HitZone.Arm` is unreachable today**, and worth knowing before anybody
-tunes the 0.75. Each body is three boxes per stance — `Legs`, `Torso`,
-`Head` under `Standing`, `Crouched` and `Prone` — and `GunArm` is a bare
-Transform carrying the viewmodel, with no collider and no `Hitbox`. So no
-shot in the project can produce an arm hit. The multiplier is not dead code,
-it is config waiting for a body that has arms; leave it alone rather than
-deleting it.
+**`HitZone.Arm` is reachable only on the humanoid body.** The capsule body
+(still there behind `Tools > UnityPB > Humanoid Bodies`) is three boxes per
+stance and has no arms; the mannequin has an arm hitbox on each upper arm,
+forearm and hand.
 
 Keeping them apart is what lets a hit read as "18 at 34 m, head" rather than
 one number with no account of where it came from. `PaintballHit` carries
