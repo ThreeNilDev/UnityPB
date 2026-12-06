@@ -21,13 +21,31 @@ using UnityEngine;
  * resets the scales to neutral and each assigned ability scales them back in,
  * so unassigning this simply stops it and two abilities stack by multiplying.
  *
- * MISSING, and deliberately so: the surge is supposed to hurt you — "this
- * surge of electrical activity overloads reflex pathways and causes muscle
- * necrosis, injuring and potentially even killing the user". That is the
- * whole reason it is interesting, and it cannot be built yet: Health is still
- * hit-count, so there is no way to take 15 off someone. Until the 100 HP
- * rewrite lands, the surge holds essence instead, which is a placeholder and
- * not the design. When HP arrives, move the price from Invested to health.
+ * MISSING, and now only for want of a decision: the surge is supposed to hurt
+ * you — "this surge of electrical activity overloads reflex pathways and
+ * causes muscle necrosis, injuring and potentially even killing the user".
+ * That is the whole reason it is interesting.
+ *
+ * The blocker is gone. Health is 100 points as of the HP rewrite, it has
+ * ApplyDamage(amount, cause) for damage with no shot behind it, and this
+ * ability can already reach it: `context.Combatant.Health`, with no change to
+ * AbilityContext. What is left is two choices that are Chris's, not mine:
+ *
+ *   how much, and when   a one-off charge on Activate is simple and bounded;
+ *                        a drain per second while surged makes *how long you
+ *                        hold it* the decision, and is the version that could
+ *                        actually kill you. Either is deterministic from the
+ *                        tick's DeltaTime, so the netcode does not care.
+ *   does it replace the  the file used to say "move the price from Invested
+ *   essence investment   to health". That is not obviously right: the 20 it
+ *                        invests while surged is the only thing in the
+ *                        project exercising the loadout's "an investment has
+ *                        to be affordable" check, so zeroing it would leave
+ *                        that path untested, and CLAUDE.md documents the
+ *                        20 as part of the trade.
+ *
+ * Until that is settled the surge holds essence and costs no health, which is
+ * a placeholder and not the design.
  *
  * Reload speed is the third thing the manual lists. Marker has no magazine or
  * reload to speed up, so there is nothing to scale; it joins the list when

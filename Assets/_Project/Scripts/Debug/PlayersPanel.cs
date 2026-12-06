@@ -1,3 +1,4 @@
+using UnityEngine;
 using System.Collections.Generic;
 
 /*
@@ -30,5 +31,21 @@ public class PlayersPanel : DebugPanel
                     c.SetSpectating(v);
             });
         }
+    }
+
+    /// Out, or in play with what is left of 100. Health stopped being a hit
+    /// counter, so "in play" alone now hides most of what is happening to a
+    /// body: this is how you watch a bot wear down without shooting it all
+    /// the way down.
+    private static string Condition(Combatant c)
+    {
+        if (c.IsEliminated)
+            return "out";
+
+        Health health = c.Health;
+        if (health == null)
+            return "in play";
+
+        return $"in play  ·  {Mathf.CeilToInt(health.Current)}/{Mathf.CeilToInt(health.Max)} hp";
     }
 }
