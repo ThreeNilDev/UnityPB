@@ -370,7 +370,42 @@ that line: no `Time.deltaTime`, no `UnityEngine.Random`, no coroutines.
 Presses are latched rather than read because input lands in `Update`, which
 does not line up with the fixed step; a tap between two steps would
 otherwise be dropped. Fusion delivers the same bits in its tick input, so
-the latch goes with the adapter.
+the latch goes with the adapter. PR 2's `NetInputCollector` already does the
+same thing by hand — "a button counts as held if it was held in any of
+[the frames]" — which is the same latch on the other side of the seam.
+
+**What PR 2 means for anything that moves the body** (Chris, 2026-12-06:
+read [PR 2](https://github.com/ThreeNilDev/UnityPB/pull/2) before touching
+movement). Its `NetPlayer` does not use `CharacterController` at all: it
+uses Fusion's **Simple KCC**, and movement is one `kcc.Move(velocity, jump)`
+per tick with `jump` as an impulse. So `PlayerMovement` is not ported, it is
+*replaced*, and every piece of ability code that reaches into it has a
+different landing place:
+
+- `ResetAbilityScales` / `ScaleAbilitySpeed` / `ScaleAbilityJump` are the
+  passive channel, and they belong on whatever owns the networked move. The
+  derived-not-accumulated rule is unaffected and is the reason this is
+  cheap: reset, then let each assigned ability scale in, every tick.
+- **Teleport already has its answer there.** `NetPlayer.Teleport` is
+  `kcc.SetPosition` plus `kcc.SetLookRotation`, which is the KCC way of
+  moving a body without it sliding. That replaces the current
+  disable-the-controller-and-probe dance, and `CancelFall` goes away with
+  it, because the KCC's own velocity is what has to be cleared.
+- **Jump's coyote and buffer windows are measured in `Time.time` today and
+  cannot stay that way.** They have to be counted in ticks from
+  `[Networked]` state. PR 2's jump is a bare `IsGrounded` test with neither
+  window, so this is a thing the merge *loses* and has to put back — the
+  windows are there because `isGrounded` flickers on ramps, and that does
+  not stop being true over a network.
+- Stances, cover and the whole `PlayerStateMachine` are absent from PR 2
+  entirely. It is a movement spike, not a port.
+
+**One trap worth not learning twice.** PR 2's `NetButton` enum has a single
+`Ability` at bit 3, and its own comment says values are bit positions so new
+ones must be *appended* — renumbering breaks clients on an older build. The
+loadout needs four, so they go in as new values after the existing ones, and
+`Ability` is never renumbered to make the set look tidy.
+
 
 **Teleport** is 8 m in the direction you are *moving* (the tick's input, not
 the camera, and not a measured velocity — two machines must agree), through
@@ -521,11 +556,16 @@ Hit registration is not a worry: Chris has tested it and it behaves.
 7. **Fusion, once PR 2 lands.** Verify every API against the imported SDK, not
    from memory: `INetworkRunnerCallbacks` members, `StartGameArgs` fields,
    `SceneRef.FromIndex`, `NetworkButtons.WasPressed`, and Simple KCC's
-   `SetGravity` / `AddLookRotation` / `Move` / `GetLookRotation`. Also check
-   the `NetPlayer` prefab is in the Fusion prefab table. Escape hatch if the
-   Fusion code will not compile: remove the `UNITYPB_FUSION` define in Player
-   settings, or move `Assets/Photon` aside, get back to a clean compile, then
-   fix the networking errors one at a time.
+   `SetGravity` / `AddLookRotation` / `Move(velocity, jump)` /
+   `GetLookRotation(bool, bool)` / `SetPosition` / `SetLookRotation` /
+   `TransformRotation` / `IsGrounded` — `NetPlayer` uses all of those and
+   **none of it has ever been compiled**, because it was written against the
+   docs while the download server was blocked. Also check the `NetPlayer`
+   prefab is in the Fusion prefab table. Escape hatch if the Fusion code will
+   not compile: remove the `UNITYPB_FUSION` define in Player settings, or move
+   `Assets/Photon` aside, get back to a clean compile, then fix the networking
+   errors one at a time. `Editor/FusionDefineToggle.cs` in that PR is what adds
+   and removes the define.
 
 ## House rules
 
