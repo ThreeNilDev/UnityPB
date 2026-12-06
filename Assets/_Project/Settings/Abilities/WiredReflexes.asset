@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3f17a6c95e820b4d61ac73f0e9d2584b, type: 3}
+  m_Name: WiredReflexes
+  m_EditorClassIdentifier: Assembly-CSharp::WiredReflexesAbility
+  displayName: Wired Reflexes
+  kind: 1
+  essenceCost: 0
+  essenceInvested: 20
+  essenceLocked: 25
+  assignedRegenScale: 1
+  sustained: 1
+  passiveSpeedScale: 1.15
+  passiveJumpScale: 1.08
+  surgeSpeedScale: 1.25
+  surgeJumpScale: 1.12
