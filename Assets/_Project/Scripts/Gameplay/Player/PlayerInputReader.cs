@@ -35,6 +35,14 @@ public class PlayerInputReader : MonoBehaviour
     [SerializeField]
     private InputActionReference jumpAction;
 
+    [Tooltip("Ability slots, in order. One action per slot; the loadout decides what each one is.")]
+    [SerializeField]
+    private InputActionReference[] abilityActions = new InputActionReference[4];
+
+    [Tooltip("Optional. The body's abilities. Without one the ability keys do nothing.")]
+    [SerializeField]
+    private AbilityLoadout abilities;
+
     [Tooltip("Optional. The on-screen control overlay, which decides whether this reads touch at all.")]
     [SerializeField]
     private TouchControls touchControls;
@@ -98,6 +106,7 @@ public class PlayerInputReader : MonoBehaviour
             coverSelectAction.action.Enable();
         if (jumpAction != null)
             jumpAction.action.Enable();
+        EnableAbilityActions(true);
 
         touchDevice = touchControls != null && touchControls.IsTouchDevice;
 
@@ -142,6 +151,7 @@ public class PlayerInputReader : MonoBehaviour
             coverSelectAction.action.Disable();
         if (jumpAction != null)
             jumpAction.action.Disable();
+        EnableAbilityActions(false);
 
         Cursor.lockState = CursorLockMode.None;
         coverCommitted = false;
@@ -203,6 +213,41 @@ public class PlayerInputReader : MonoBehaviour
         if (TouchLive && touchJump != null)
             jump |= touchJump.PressedThisFrame;
         stateMachine.SetJumpButton(jump);
+
+        // Abilities are latched into the loadout rather than acted on here,
+        // because they are simulated on the fixed step and a press landing
+        // between two steps would otherwise be lost. The movement input goes
+        // with them: "the direction you are moving" is the direction being
+        // asked for this frame, not one measured afterwards.
+        if (abilities != null && abilityActions != null)
+        {
+            abilities.SetMoveInput(move);
+
+            for (int i = 0; i < abilityActions.Length; i++)
+            {
+                InputActionReference slot = abilityActions[i];
+                if (slot != null && slot.action.WasPressedThisFrame())
+                    abilities.RequestActivate(i);
+            }
+        }
+    }
+
+    private void EnableAbilityActions(bool enable)
+    {
+        if (abilityActions == null)
+            return;
+
+        for (int i = 0; i < abilityActions.Length; i++)
+        {
+            InputActionReference slot = abilityActions[i];
+            if (slot == null || slot.action == null)
+                continue;
+
+            if (enable)
+                slot.action.Enable();
+            else
+                slot.action.Disable();
+        }
     }
 
     /// Hold the cover key to bring the markers up and aim at one; click or let

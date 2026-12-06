@@ -58,6 +58,42 @@
 					"processors": "",
 					"interactions": "",
 					"initialStateCheck": false
+				},
+				{
+					"name": "Ability1",
+					"type": "Button",
+					"id": "1c9f4e27-6b35-4d81-9f0a-3e72c5b84d16",
+					"expectedControlType": "Button",
+					"processors": "",
+					"interactions": "",
+					"initialStateCheck": false
+				},
+				{
+					"name": "Ability2",
+					"type": "Button",
+					"id": "2d8a5f31-7c46-4e92-80b1-4f83d6c95e27",
+					"expectedControlType": "Button",
+					"processors": "",
+					"interactions": "",
+					"initialStateCheck": false
+				},
+				{
+					"name": "Ability3",
+					"type": "Button",
+					"id": "3e9b6042-8d57-4fa3-91c2-5094e7da6f38",
+					"expectedControlType": "Button",
+					"processors": "",
+					"interactions": "",
+					"initialStateCheck": false
+				},
+				{
+					"name": "Ability4",
+					"type": "Button",
+					"id": "4fac7153-9e68-40b4-a2d3-61a5f8eb7049",
+					"expectedControlType": "Button",
+					"processors": "",
+					"interactions": "",
+					"initialStateCheck": false
 				}
 			],
 			"bindings": [
@@ -278,6 +314,94 @@
 					"processors": "",
 					"groups": "Gamepad",
 					"action": "Jump",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "5a1d8264-af79-41c5-b3e4-72b609fc8150",
+					"path": "<Keyboard>/1",
+					"interactions": "",
+					"processors": "",
+					"groups": "Keyboard&Mouse",
+					"action": "Ability1",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "6b2e9375-b08a-42d6-c4f5-83c71a0d9261",
+					"path": "<Gamepad>/rightShoulder",
+					"interactions": "",
+					"processors": "",
+					"groups": "Gamepad",
+					"action": "Ability1",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "7c3fa486-c19b-43e7-d507-94d82b1ea372",
+					"path": "<Keyboard>/2",
+					"interactions": "",
+					"processors": "",
+					"groups": "Keyboard&Mouse",
+					"action": "Ability2",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "8d40b597-d2ac-44f8-e617-a5e93c2fb483",
+					"path": "<Gamepad>/buttonWest",
+					"interactions": "",
+					"processors": "",
+					"groups": "Gamepad",
+					"action": "Ability2",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "9e51c6a8-e3bd-4509-f728-b6fa4d30c594",
+					"path": "<Keyboard>/3",
+					"interactions": "",
+					"processors": "",
+					"groups": "Keyboard&Mouse",
+					"action": "Ability3",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "af62d7b9-f4ce-461a-0839-c70b5e41d6a5",
+					"path": "<Gamepad>/buttonNorth",
+					"interactions": "",
+					"processors": "",
+					"groups": "Gamepad",
+					"action": "Ability3",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "b073e8ca-05df-472b-194a-d81c6f52e7b6",
+					"path": "<Keyboard>/4",
+					"interactions": "",
+					"processors": "",
+					"groups": "Keyboard&Mouse",
+					"action": "Ability4",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "c184f9db-16e0-483c-2a5b-e92d70631fc7",
+					"path": "<Gamepad>/dpad/up",
+					"interactions": "",
+					"processors": "",
+					"groups": "Gamepad",
+					"action": "Ability4",
 					"isComposite": false,
 					"isPartOfComposite": false
 				}

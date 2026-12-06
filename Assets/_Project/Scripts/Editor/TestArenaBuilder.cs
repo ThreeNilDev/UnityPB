@@ -102,10 +102,22 @@ public static class TestArenaBuilder
         InputActionReference crouch = ActionRef("Crouch");
         InputActionReference coverSelect = ActionRef("CoverSelect");
         InputActionReference jump = ActionRef("Jump");
+        InputActionReference[] abilityActions =
+        {
+            ActionRef("Ability1"), ActionRef("Ability2"), ActionRef("Ability3"), ActionRef("Ability4"),
+        };
         if (move == null || look == null || attack == null || crouch == null || coverSelect == null || jump == null)
         {
             Debug.LogError($"TestArenaBuilder: could not find Move/Look/Attack/Crouch/CoverSelect/Jump in {InputPath}.");
             return;
+        }
+
+        // Not fatal, unlike the rest: a body with no ability keys still
+        // walks and shoots, and the loadout itself is wired either way.
+        for (int i = 0; i < abilityActions.Length; i++)
+        {
+            if (abilityActions[i] == null)
+                Debug.LogWarning($"TestArenaBuilder: no Ability{i + 1} action in {InputPath}, so slot {i + 1} cannot be cast.");
         }
 
         Material red = MakeMaterial("Red", new Color(0.85f, 0.2f, 0.2f));
@@ -119,13 +131,14 @@ public static class TestArenaBuilder
         CoverSettings coverSettings = MakeAsset<CoverSettings>("Settings/CoverSettings.asset");
         MatchRules rules = MakeAsset<MatchRules>("Settings/MatchRules.asset");
         StanceSettings stances = MakeStanceSettings();
+        TeleportAbility teleport = MakeTeleport();
 
         Paintball ballPrefab = MakeBallPrefab(paint);
         GameObject splatPrefab = MakeSplatPrefab(paint);
         Button markerPrefab = MakeCoverMarkerPrefab();
 
-        GameObject playerPrefab = MakeBodyPrefab("Player", true, stances, coverSettings, weapon, gun, move, look, attack, crouch, coverSelect, jump);
-        GameObject botPrefab = MakeBodyPrefab("Bot", false, stances, coverSettings, weapon, gun, null, null, null, null, null, null);
+        GameObject playerPrefab = MakeBodyPrefab("Player", true, stances, coverSettings, weapon, gun, move, look, attack, crouch, coverSelect, jump, abilityActions, new AbilityData[] { teleport, null, null, null });
+        GameObject botPrefab = MakeBodyPrefab("Bot", false, stances, coverSettings, weapon, gun, null, null, null, null, null, null, null, new AbilityData[4]);
 
         // Reload every generated prefab from disk before wiring it into the
         // scene. Two separate hazards here:
@@ -179,6 +192,11 @@ public static class TestArenaBuilder
         foreach (string sub in new[] { "Scenes", "Prefabs", "Settings", "Materials" })
             if (!AssetDatabase.IsValidFolder($"{Root}/{sub}"))
                 AssetDatabase.CreateFolder(Root, sub);
+
+        // Nested, so it has to come after Settings itself exists:
+        // CreateFolder makes one level at a time.
+        if (!AssetDatabase.IsValidFolder($"{Root}/Settings/Abilities"))
+            AssetDatabase.CreateFolder($"{Root}/Settings", "Abilities");
     }
 
     private static void EnsureLayer(int index, string name)
@@ -250,6 +268,33 @@ public static class TestArenaBuilder
         p.FindPropertyRelative("cameraHeight").floatValue = camera;
         p.FindPropertyRelative("speedMultiplier").floatValue = speed;
         p.FindPropertyRelative("colliderRadius").floatValue = radius;
+    }
+
+    /// The first ability, and the proof the essence path works end to end.
+    ///
+    /// The numbers are first guesses against a 100-point pool refilling at
+    /// 12 a second: 20 a cast is five casts from full and one back roughly
+    /// every second and a half. Quick enough to cross the building with,
+    /// slow enough that spending it is a decision. They are on the asset
+    /// precisely so they can be retuned without touching code.
+    private static TeleportAbility MakeTeleport()
+    {
+        TeleportAbility asset = MakeAsset<TeleportAbility>("Settings/Abilities/Teleport.asset");
+        SerializedObject so = new SerializedObject(asset);
+        so.FindProperty("displayName").stringValue = "Teleport";
+        so.FindProperty("kind").enumValueIndex = (int)AbilityKind.Magic;
+        so.FindProperty("essenceCost").floatValue = 20f;
+        so.FindProperty("essenceInvested").floatValue = 0f;
+        so.FindProperty("essenceLocked").floatValue = 0f;
+        so.FindProperty("assignedRegenScale").floatValue = 1f;
+        so.FindProperty("sustained").boolValue = false;
+        so.FindProperty("distance").floatValue = 8f;
+        so.FindProperty("minimumDistance").floatValue = 2f;
+        so.FindProperty("stepBack").floatValue = 0.5f;
+        so.FindProperty("probeShrink").floatValue = 0.9f;
+        so.FindProperty("blockers").intValue = 1 << 0;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        return asset;
     }
 
     private static Material MakeMaterial(string name, Color colour)
@@ -393,7 +438,8 @@ public static class TestArenaBuilder
     private static GameObject MakeBodyPrefab(
         string name, bool human, StanceSettings stances, CoverSettings coverSettings, WeaponData weapon, Material gunMat,
         InputActionReference move, InputActionReference look, InputActionReference attack, InputActionReference crouch,
-        InputActionReference coverSelect, InputActionReference jump)
+        InputActionReference coverSelect, InputActionReference jump,
+        InputActionReference[] abilityActions, AbilityData[] abilities)
     {
         GameObject root = new GameObject(name);
 
@@ -462,6 +508,19 @@ public static class TestArenaBuilder
         Set(machine, "coverSettings", coverSettings);
         Set(machine, "combatant", combatant);
 
+        // Every body carries a pool and a set of slots, bots included, so
+        // that giving a bot an ability later is assigning one rather than
+        // rebuilding the prefab. What is in the slots is the caller's call.
+        Essence essence = root.AddComponent<Essence>();
+
+        AbilityLoadout loadout = root.AddComponent<AbilityLoadout>();
+        Set(loadout, "essence", essence);
+        Set(loadout, "movement", movement);
+        Set(loadout, "stance", stance);
+        Set(loadout, "stateMachine", machine);
+        Set(loadout, "combatant", combatant);
+        SetArray(loadout, "slots", abilities);
+
         EliminationHandler elimination = root.AddComponent<EliminationHandler>();
         MonoBehaviour[] toDisable;
 
@@ -485,6 +544,8 @@ public static class TestArenaBuilder
             Set(input, "crouchAction", crouch);
             Set(input, "coverSelectAction", coverSelect);
             Set(input, "jumpAction", jump);
+            Set(input, "abilities", loadout);
+            SetArray(input, "abilityActions", abilityActions);
             Set(input, "look", playerLook);
             // "coverMarkers" is a scene object, wired on the instance.
 
