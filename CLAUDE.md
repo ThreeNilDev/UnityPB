@@ -122,7 +122,12 @@ press, and is refused outright if there is no headroom to stand in. Only
 Abilities are **1–4**, or pad right shoulder / X / Y / d-pad up. The press
 edge only, and the loadout decides what each slot is — the keys are bound to
 a slot, never to a particular ability. Slot 1 is Teleport on the Player
-prefab and the rest are empty. See the Abilities section.
+prefab, Wired Reflexes is slot 2, and the rest are empty. See the Abilities
+section.
+
+On **touch** there are no ability keys: the HUD slot tiles up the right edge
+above jump are the buttons, which is why they sit under the thumb that is
+already there rather than in the corners the HUD reference puts them.
 
 `TouchControls` keeps those two things apart deliberately. `IsTouchDevice` is
 the input model: resolved in `Awake`, fixed for the session, and what decides
@@ -240,6 +245,40 @@ on arrival, so a teleport is also a way to survive a drop.
 
 Abilities are refused in cover and on the way to it, because those states
 drive the body's position themselves and would fight anything that moves it.
+
+**Passives are re-applied, never remembered.** `WhileAssigned` runs every
+tick for every assigned slot. Before it does, the tick resets everything
+abilities can scale back to neutral — `PlayerMovement.ResetAbilityScales()`
+— and each ability scales it back in. So nothing can get stuck on, two
+abilities stack by multiplying, and unassigning one simply stops it with no
+enter/exit bookkeeping to go wrong. Abilities get their **own** multiplier
+channel: sprint belongs to `RunningToCoverState` and stance to
+`PlayerStance`, and all three apply at once, so a shared field would mean
+whichever wrote last won.
+
+**Two abilities exist.** `TeleportAbility` is magic: 20 a cast, reserves
+nothing. `WiredReflexesAbility` is tech: free to use, **locks 25 while
+merely assigned** and invests 20 more while surged. Carrying it therefore
+drops the usable pool from 100 to 75 and Teleport from five casts to three,
+which is the trade the whole model exists for. Its self-injury is missing
+and flagged in the file: the surge is supposed to cost health, and `Health`
+is still hit-count, so it holds essence instead until the 100 HP rewrite.
+
+**An investment has to be affordable.** Reserving essence means holding it,
+so a sustained ability needs its cost *and* its investment in hand before
+it will start. Without that check it would start on an empty pool and the
+reserve would eat the ceiling out from under whatever was left.
+
+**On the HUD.** `EssenceBar` (top-left) draws the pool as three bands whose
+total length is *capacity*, so the reserved band growing as you assign
+things shows capacity being taken away rather than a wait imposed.
+`AbilitySlotTile` draws each slot, and on touch **the tile is the button** —
+state is colour, since nothing on this HUD draws text. The tiles are
+deliberately **not** in `TouchControls`' list, which is the one exception to
+that rule: the stick and the buttons are controls and nothing else, so
+desktop deactivates them, but a slot tile is a readout on every device and
+only its raycasting follows the input model. See `Assets/hud-reference.md`
+for where HUD elements belong and why, including the mobile clash.
 
 ## Test scenes to come (Chris's plan, 2026-12-05)
 

@@ -99,7 +99,7 @@ Techs cost no essence to use, but **lock** some of your pool while assigned.
 | --- | --- | --- |
 | **Smartlink** | Laser sight: better accuracy, zoom on any weapon, and IFF that marks friendlies and **blocks you firing on them**. The laser is visible to enemies. | Nothing. Note the self-balancing cost: the thing that helps you aim also gives your position away. |
 | **Enhanced Vision** | A pulse revealing all combatants through walls within **60 m**, colour-coded, ranged. You are told when you have been scanned, and by whom. Smoke hides you from it. | Nothing. Needs a render pass or overlay. |
-| **Wired Reflexes** | Passively: faster movement, higher jump, faster reload. Holding a katana without swinging **deflects most incoming fire from the front**. Activating it boosts further but **injures and can kill you**. | Nothing. |
+| **Wired Reflexes** | Passively: faster movement, higher jump, faster reload. Holding a katana without swinging **deflects most incoming fire from the front**. Activating it boosts further but **injures and can kill you**. | **Partly built**, 2026-12-06. Speed and jump, carried and surged, and it is what proves the assigned-lock path. Missing: faster reload (no magazine model) and the self-injury (Health is still hit-count), plus the katana deflect. |
 | **Glider** | Soar short distances; no fall damage. | Nothing. |
 | **AntiMagic Generator** | A sticky grenade that absorbs all magic in an area, destroys Trees, minions and Strangle crystals, and drains essence. Four per purchase. **Locks no essence.** | Nothing to suppress. |
 
@@ -290,10 +290,11 @@ Each step is useful on its own and unblocks the next.
    list asked: essence with reserves, no cooldowns. Written tick-based from
    the start — `AbilityLoadout.Simulate` takes its input and delta as
    arguments and touches no Unity time, so `FixedUpdateNetwork` is a
-   substitution rather than a rewrite. **Still wanted: a second ability, a
-   tech, to exercise the assigned-lock path** — Wired Reflexes is the
-   cheapest (movement, jump height and reload are all numbers that already
-   exist) and it is the only part of the model no asset currently uses.
+   substitution rather than a rewrite. A second ability, Wired Reflexes,
+   now exercises the assigned-lock and the active-investment paths that
+   Teleport left untouched; building it also surfaced a real gap, which
+   was that an investment was never checked for affordability, so a
+   sustained ability could start on an empty pool.
 4. **`MetatypeData` and the four types,** tuned against bots.
 5. **Weapon loadouts, weights and melee.** Gives Troll and Elf their signatures
    and the buy system something to sell.
