@@ -68,7 +68,8 @@ What is in place now:
   torso is 1x, so 20 a hit is exactly what an unwired or null
   `DamageSettings` would also produce, and only the 40 of a head hit is a
   number nothing else in the chain can make. So 100 HP, the marker's 20, the
-  head 2x, hit registration and elimination by gunfire are all confirmed.
+  head 2x, range falloff, hit registration and elimination by gunfire are
+  all confirmed.
 - The surge was checked end to end: pressing **2** takes 15 off your health
   at once, the `ON` in the debug `slots` line clears itself about five
   seconds later with nothing pressed, and repeating it until the health is
@@ -77,34 +78,27 @@ What is in place now:
   `PlayerEliminated` → respawn, the same channel fall damage will use, so the
   channel is exercised and not merely compiled.
 
-**Two zones are not confirmed, and one of them cannot be.** Each body is
-three boxes per stance — `Legs`, `Torso`, `Head` under each of `Standing`,
-`Crouched` and `Prone`. **`HitZone.Arm` has no collider on either prefab**:
-`GunArm` is a bare Transform with a viewmodel under it, so nothing in the
-project can produce an arm hit and the 0.75 is config waiting for a body
-that has arms. Legs (0.85, six hits) is reachable but was not isolated,
-because a box body makes a deliberate low shot awkward.
+**Chris called the health work done on 2026-12-06.** Two gaps are left in it
+on purpose, and both are cheap to know about:
 
-**Range falloff works, and the way to see it is height.** Chris confirmed it
-on 2026-12-06 by standing on the cover on the building's roof and shooting
-down across the field. That is the test worth repeating, because distance in
-this arena comes from the diagonal and not from any one axis: the ground runs
-x -15..15 and z -25..25, so spawn to spawn is 42 m but **corner to corner is
-about 58 m**, and the roof's own cover puts the muzzle around 10 m up, which
-buys the rest. Nearly the whole falloff ramp is therefore usable — a torso
-hit is 20 close up and about 11 at the far corner, which is close enough to
-2:1 to be unmistakable.
+- **`HitZone.Arm` cannot be tested, because nothing can produce an arm hit.**
+  Each body is three boxes per stance — `Legs`, `Torso`, `Head` under
+  `Standing`, `Crouched` and `Prone` — and `GunArm` is a bare Transform
+  carrying the viewmodel, with no collider. The 0.75 is config waiting for a
+  body that has arms. Legs (0.85) is reachable but was not isolated: 0.85
+  against 1.0 is a weak signal on a box body, and not worth chasing.
+- **Distance in this arena comes from the diagonal, not from any one axis.**
+  Worth writing down because it is easy to measure wrong — the spawns are
+  42 m apart, but the ground runs x -15..15 and z -25..25, so corner to
+  corner is about 58 m, and standing on the cover on the building's roof puts
+  the muzzle around 10 m up. That is how Chris saw falloff: 20 a torso hit
+  close up against about 11 at the far corner. It also means the longest
+  sightline is a shade under 60 m, so `minimumFraction`'s flat part past
+  `falloffRange` is out of reach in here and tuning that number shows nothing.
 
-I had this wrong in two ways and the correction is worth keeping. I measured
-the field as 42 m deep, which is the distance between the spawns rather than
-the length of the ground, and I said the floor of the curve was unreachable.
-The second is still true but only just: the longest sightline in the arena is
-a shade under 60 m, so `minimumFraction`'s flat part past `falloffRange` is
-out of reach by a metre or two, and everything up to it is not.
-
-**Counting hits is still the wrong way to test it.** Read the hp in the debug
-Players panel after a single shot — one number, one trigger pull, and no need
-to land six more while a bot runs about.
+To check any of this again, read the hp in the debug Players panel after a
+single shot rather than counting hits to a kill — one number, one trigger
+pull, and nothing to land while a bot runs about.
 
 ### Not yet done
 
