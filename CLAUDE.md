@@ -62,18 +62,24 @@ What is in place now:
 - `com.unity.ai.navigation` 2.0.10 added; the builder needs `NavMeshSurface`.
 - Generated scenes, prefabs and settings assets are now committed, as of
   2026-12-06: jump and the building were run in the editor and behave.
+- The abilities and the damage model were run in the editor on 2026-12-06 and
+  behave. The surge is the path that was checked end to end: pressing **2**
+  takes 15 off your health at once, the `ON` in the debug `slots` line clears
+  itself about five seconds later with nothing pressed, and repeating it until
+  the pool of health is gone eliminates you and — in free roam — respawns you.
+  That last part matters more than it looks: it is `ApplyDamage` →
+  `Eliminate` → `PlayerEliminated` → respawn, which is the same channel fall
+  damage will use, so the channel is exercised and not merely compiled.
+  **Still unverified: everything that needs a target.** Per-zone multipliers,
+  range falloff and the health bar reading down from gunfire have not been
+  watched, because that needs bots on and bots are off by default.
 
-**Next step: run Tools > UnityPB > Rebuild Test Arena.** A rebuild is what
-carries the ability wiring, the 100-point health and the new
-`DamageSettings.asset` into the prefabs and the scene — none of it reaches a
-body without one, because the prefabs on disk still carry the old `maxHits`.
-Then, with bots on, shoot one and watch the bar bottom-centre: five torso
-hits or three headshots, and the debug Players panel shows every body's hp.
-Press **1** for Teleport and watch the `essence` line; press **2** to surge
-and watch 15 come straight off your health for five seconds of speed, after
-which it switches itself off. At low health it kills you, which is the
-design. Neither the ability code nor the damage code has been run in the
-editor yet; both assemblies compile clean against the 6000.3.9f1 DLLs.
+**Next time bots are on, this is the thing to look at.** Shoot one and watch
+the bar bottom-centre: five torso hits or three headshots, with the debug
+Players panel showing every body's hp. That is `DamageSettings` (head 2x,
+torso 1x, legs 0.85, arms 0.75) and `WeaponData.DamageAt` (20, full to 25 m,
+half past 60 m) being multiplied in the two different places the damage
+section describes, and neither multiplication has been seen happen.
 
 ### Not yet done
 
