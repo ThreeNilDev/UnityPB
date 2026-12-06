@@ -904,6 +904,52 @@ public static class TestArenaBuilder
         Set(jumpButton, "tint", jumpImage);
         Set(player.GetComponent<PlayerInputReader>(), "touchJump", jumpButton);
 
+        // The pool, top-left, as a column of pips rather than a bar. Both
+        // reference documents point the same way: the source draws the pool as
+        // a stack of circles and the buy menu prices every ability in those
+        // same circles, so "this costs two of those" is readable without a
+        // number. The leading pip fills fractionally, which was the one thing
+        // a bar did better.
+        //
+        // Top-left rather than the source's bottom-left, per the mobile clash
+        // note in hud-reference.md: bottom-left is the stick and crouch.
+        RectTransform essenceRect = new GameObject("Essence Meter", typeof(RectTransform)).GetComponent<RectTransform>();
+        essenceRect.SetParent(canvasGo.transform, false);
+        essenceRect.anchorMin = new Vector2(0f, 1f);
+        essenceRect.anchorMax = new Vector2(0f, 1f);
+        essenceRect.pivot = new Vector2(0f, 1f);
+        essenceRect.sizeDelta = new Vector2(26f, 270f);
+        essenceRect.anchoredPosition = new Vector2(44f, -44f);
+
+        // Ten pips against a 100 pool, so one pip is ten essence: Teleport
+        // costs two and Wired Reflexes locks two and a half. Serialised on the
+        // meter, not here, so the count can follow the type's capacity later.
+        const int PipCount = 10;
+        Image[] essencePips = new Image[PipCount];
+        for (int i = 0; i < PipCount; i++)
+        {
+            RectTransform pip = new GameObject($"Pip {i + 1}", typeof(RectTransform)).GetComponent<RectTransform>();
+            pip.SetParent(essenceRect, false);
+
+            // Anchored by fraction of the column, so the meter keeps its
+            // proportions at any size or aspect. Index 0 is the bottom, which
+            // is the order EssenceMeter fills them in.
+            float low = i / (float)PipCount;
+            float high = (i + 1) / (float)PipCount;
+            pip.anchorMin = new Vector2(0f, low);
+            pip.anchorMax = new Vector2(1f, high);
+            pip.offsetMin = new Vector2(0f, 3f);
+            pip.offsetMax = new Vector2(0f, -3f);
+
+            Image pipImage = pip.gameObject.AddComponent<Image>();
+            pipImage.raycastTarget = false;
+            essencePips[i] = pipImage;
+        }
+
+        EssenceMeter essenceMeter = essenceRect.gameObject.AddComponent<EssenceMeter>();
+        Set(essenceMeter, "essence", player.GetComponent<Essence>());
+        SetArray(essenceMeter, "pips", essencePips);
+
         // Ability slots: a column up the right edge above jump. On touch the
         // tile *is* the button, which is why these are deliberately not in
         // the TouchControls list below — see AbilitySlotTile. They stay
@@ -911,6 +957,11 @@ public static class TestArenaBuilder
         //
         // Parented after the look area and the other buttons so they sit
         // above both: nothing underneath may steal a tap aimed at a tile.
+        //
+        // The shape follows the source's slot tiles: a square face with a
+        // bracket down one side and the key it answers to beside it. The
+        // brackets are ours and plain, because the distinctive thing about
+        // the original panels is exactly the part that must not be copied.
         AbilityLoadout playerAbilities = player.GetComponent<AbilityLoadout>();
         AbilitySlotTile[] abilityTiles = new AbilitySlotTile[4];
         for (int i = 0; i < abilityTiles.Length; i++)
@@ -920,59 +971,70 @@ public static class TestArenaBuilder
             slotRect.anchorMin = new Vector2(1f, 0f);
             slotRect.anchorMax = new Vector2(1f, 0f);
             slotRect.pivot = new Vector2(1f, 0f);
-            slotRect.sizeDelta = new Vector2(90f, 90f);
-            slotRect.anchoredPosition = new Vector2(-70f, 350f + i * 100f);
+            slotRect.sizeDelta = new Vector2(84f, 84f);
+            slotRect.anchoredPosition = new Vector2(-72f, 350f + i * 96f);
 
             Image slotImage = slotRect.gameObject.AddComponent<Image>();
-            slotImage.color = new Color(1f, 1f, 1f, 0.08f);
 
-            // A smaller square inside, on only while a sustained ability is
-            // running. Never a raycast target: it sits over the tile and
-            // would otherwise eat the tap meant for it.
+            // The bracket, outside the face on the left so it does not eat
+            // into the tap target. Tinted with the tile by AbilitySlotTile.
+            RectTransform frameRect = new GameObject("Bracket", typeof(RectTransform)).GetComponent<RectTransform>();
+            frameRect.SetParent(slotRect, false);
+            frameRect.anchorMin = new Vector2(0f, 0f);
+            frameRect.anchorMax = new Vector2(0f, 1f);
+            frameRect.pivot = new Vector2(1f, 0.5f);
+            frameRect.sizeDelta = new Vector2(7f, 0f);
+            frameRect.anchoredPosition = new Vector2(-6f, 0f);
+            Image frameImage = frameRect.gameObject.AddComponent<Image>();
+            frameImage.raycastTarget = false;
+
+            // Which key this slot answers to, as that many marks rather than
+            // a number: nothing on this HUD draws text, and TextMeshPro's
+            // font assets are not imported into the project.
+            for (int mark = 0; mark <= i; mark++)
+            {
+                RectTransform keyRect = new GameObject($"Key {mark + 1}", typeof(RectTransform)).GetComponent<RectTransform>();
+                keyRect.SetParent(slotRect, false);
+                keyRect.anchorMin = new Vector2(0f, 1f);
+                keyRect.anchorMax = new Vector2(0f, 1f);
+                keyRect.pivot = new Vector2(0f, 1f);
+                keyRect.sizeDelta = new Vector2(5f, 5f);
+                keyRect.anchoredPosition = new Vector2(7f + mark * 8f, -7f);
+                Image keyImage = keyRect.gameObject.AddComponent<Image>();
+                keyImage.color = new Color(1f, 1f, 1f, 0.5f);
+                keyImage.raycastTarget = false;
+            }
+
+            // Two price rows along the bottom of the face: what it costs to
+            // use, and what it holds. See AbilitySlotTile.
+            Image[] costPips = PipRow(slotRect, "Cost", 14f, 4);
+            Image[] reservePips = PipRow(slotRect, "Reserve", 25f, 4);
+
+            // A smaller square in the middle, on only while a sustained
+            // ability is running. Never a raycast target: it sits over the
+            // tile and would otherwise eat the tap meant for it.
             RectTransform markRect = new GameObject("Running", typeof(RectTransform)).GetComponent<RectTransform>();
             markRect.SetParent(slotRect, false);
             markRect.anchorMin = new Vector2(0.5f, 0.5f);
             markRect.anchorMax = new Vector2(0.5f, 0.5f);
             markRect.pivot = new Vector2(0.5f, 0.5f);
-            markRect.sizeDelta = new Vector2(26f, 26f);
-            markRect.anchoredPosition = Vector2.zero;
+            markRect.sizeDelta = new Vector2(24f, 24f);
+            markRect.anchoredPosition = new Vector2(0f, 6f);
             Image markImage = markRect.gameObject.AddComponent<Image>();
-            markImage.color = new Color(1f, 1f, 1f, 0.9f);
+            markImage.color = new Color(1f, 0.95f, 0.85f, 0.95f);
             markImage.raycastTarget = false;
 
             AbilitySlotTile tile = slotRect.gameObject.AddComponent<AbilitySlotTile>();
             Set(tile, "loadout", playerAbilities);
             Set(tile, "slotIndex", i);
             Set(tile, "tile", slotImage);
+            Set(tile, "frame", frameImage);
             Set(tile, "runningMark", markImage);
+            Set(tile, "meter", essenceMeter);
+            SetArray(tile, "costPips", costPips);
+            SetArray(tile, "reservePips", reservePips);
             abilityTiles[i] = tile;
         }
-
-        // The pool, top-left. The reference puts it bottom-left, which on
-        // touch is the move stick and the crouch button; its own mobile note
-        // names the top-left as the alternative. The bar's full length is
-        // capacity, so the reserved band growing as things are assigned shows
-        // capacity being taken away rather than a wait being imposed.
-        RectTransform essenceRect = new GameObject("Essence Bar", typeof(RectTransform)).GetComponent<RectTransform>();
-        essenceRect.SetParent(canvasGo.transform, false);
-        essenceRect.anchorMin = new Vector2(0f, 1f);
-        essenceRect.anchorMax = new Vector2(0f, 1f);
-        essenceRect.pivot = new Vector2(0f, 1f);
-        essenceRect.sizeDelta = new Vector2(26f, 240f);
-        essenceRect.anchoredPosition = new Vector2(40f, -40f);
-        Image essenceBack = essenceRect.gameObject.AddComponent<Image>();
-        essenceBack.color = new Color(0f, 0f, 0f, 0.35f);
-        essenceBack.raycastTarget = false;
-
-        Image availableBand = Band(essenceRect, "Available", new Color(0.45f, 0.85f, 1f, 0.9f));
-        Image depletedBand = Band(essenceRect, "Depleted", new Color(0.45f, 0.85f, 1f, 0.18f));
-        Image reservedBand = Band(essenceRect, "Reserved", new Color(1f, 0.55f, 0.35f, 0.55f));
-
-        EssenceBar essenceBar = essenceRect.gameObject.AddComponent<EssenceBar>();
-        Set(essenceBar, "essence", player.GetComponent<Essence>());
-        Set(essenceBar, "available", availableBand);
-        Set(essenceBar, "depleted", depletedBand);
-        Set(essenceBar, "reserved", reservedBand);
 
         // One switch for the whole on-screen overlay. On desktop these are
         // drawn over the game and, worse, eat mouse clicks, which is what
@@ -1214,20 +1276,30 @@ public static class TestArenaBuilder
         return go;
     }
 
-    /// A band of the essence bar: a full-size child whose anchors EssenceBar
-    /// then drives at runtime. Never a raycast target — the bar is a readout.
-    private static Image Band(RectTransform parent, string name, Color colour)
+    /// A row of price pips along the bottom of a slot tile, laid out left to
+    /// right. AbilitySlotTile turns on as many as the price needs and leaves
+    /// the rest off, so the row is built once at its longest. Never raycast
+    /// targets: they sit on the face of a tile that is itself the tap target.
+    private static Image[] PipRow(RectTransform parent, string name, float fromBottom, int count)
     {
-        RectTransform rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
-        rect.SetParent(parent, false);
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = Vector2.zero;
-        rect.offsetMax = Vector2.zero;
-        Image image = rect.gameObject.AddComponent<Image>();
-        image.color = colour;
-        image.raycastTarget = false;
-        return image;
+        Image[] pips = new Image[count];
+        for (int i = 0; i < count; i++)
+        {
+            RectTransform rect = new GameObject($"{name} {i + 1}", typeof(RectTransform)).GetComponent<RectTransform>();
+            rect.SetParent(parent, false);
+            rect.anchorMin = new Vector2(0f, 0f);
+            rect.anchorMax = new Vector2(0f, 0f);
+            rect.pivot = new Vector2(0f, 0f);
+            rect.sizeDelta = new Vector2(7f, 7f);
+            rect.anchoredPosition = new Vector2(9f + i * 10f, fromBottom);
+
+            Image image = rect.gameObject.AddComponent<Image>();
+            image.raycastTarget = false;
+            image.enabled = false;
+            pips[i] = image;
+        }
+
+        return pips;
     }
 
     private static void SetLayerRecursive(GameObject go, int layer)
