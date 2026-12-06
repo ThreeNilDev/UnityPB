@@ -575,6 +575,19 @@ Hit registration is not a worry: Chris has tested it and it behaves.
    `Assets/Photon` aside, get back to a clean compile, then fix the networking
    errors one at a time. `Editor/FusionDefineToggle.cs` in that PR is what adds
    and removes the define.
+8. **Enums are append-only, and this bites before any networking.** Unity
+   serialises an enum field as its **integer**, not its name, so every
+   committed asset holds a position rather than a meaning:
+   `GameCatalogue.asset` has `glyph: 13` and `tab: 0`, the ability assets have
+   `kind: 0` and `kind: 1`, and the body prefabs have `zone: 3`. Insert a value
+   in the middle of `GlyphShape`, `AbilityKind`, `CatalogueTab`, `BuildStatus`
+   or `HitZone` and every one of those silently points at the wrong thing —
+   silently, because the file still parses and Unity has nothing to warn about.
+   So: **add new values at the end**, never reorder, and if something really
+   must be renumbered, rebuild the generated assets afterwards and check them.
+   This is the same rule PR 2's `NetButton` needs for the wire format (risk 7),
+   for the same underlying reason, and the local version is the one that can
+   bite today.
 
 ## House rules
 
