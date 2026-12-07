@@ -176,7 +176,24 @@ public class HitboxView : MonoBehaviour
         if (cached[index] != null)
             return cached[index];
 
+        // Shader.Find only sees shaders that made it into the build, and a
+        // shader nothing references is stripped. Standard survives here
+        // because the arena's own materials use it -- but that is a fact
+        // about the scene, not a guarantee, and `new Material(null)` is a
+        // NullReferenceException a few lines later with nothing in it to say
+        // what went wrong. So say it here.
         Shader shader = Shader.Find("Standard");
+        if (shader == null)
+        {
+            Debug.LogError(
+                $"{name}: the Standard shader is not in this build, so the zone view cannot "
+                    + "draw. Add it to Always Included Shaders, or turn HitboxView off.",
+                this);
+
+            enabled = false;
+            return null;
+        }
+
         var material = new Material(shader);
         material.SetOverrideTag("RenderType", "Transparent");
         material.SetFloat("_Mode", 3f);

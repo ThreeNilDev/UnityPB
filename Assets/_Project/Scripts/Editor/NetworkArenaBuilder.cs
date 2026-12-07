@@ -408,10 +408,16 @@ public static class NetworkArenaBuilder
         label.alignment = TextAlignmentOptions.Center;
         label.color = new Color(0.99f, 0.93f, 0.78f);
 
-        // Turned to face -z. Text reads toward its own forward, and the reader
-        // is south of it.
+        // Left unrotated, which took one wrong guess to establish. A TMP mesh
+        // is laid out in its own XY plane reading along +x, and it is the
+        // camera looking *along* that +z, from behind, that sees it the right
+        // way round. Turning it to "face" the reader at 180 degrees mirrors
+        // every digit -- 10 came out as 0 and a backwards 1.
+        //
+        // The reader here stands on the firing line at the south end and looks
+        // north, which is +z, so identity is what they want.
         rect.localPosition = position;
-        rect.localRotation = Quaternion.Euler(0f, 180f, 0f);
+        rect.localRotation = Quaternion.identity;
     }
 
     // ---------------------------------------------------------------- scene

@@ -228,7 +228,13 @@ public class NetTestHud : MonoBehaviour
         // And what it struck, which is the question "struck but did not hit"
         // raises next. Three lines in NetMarker that would have found the KCC
         // collider bug in ten seconds rather than three rounds of guessing.
-        into.Append("last  ").Append(marker.LastStruck).Append('\n');
+        //
+        // Host only, because it is the host's own reading and is not on the
+        // wire -- so on a client it would be a permanent "last -", one more
+        // dead line to read past.
+        string struck = marker.LastStruck;
+        if (!string.IsNullOrEmpty(struck) && struck != "-")
+            into.Append("last  ").Append(struck).Append('\n');
     }
 
     /// Cached against the body it came from, so a respawned body picks up the

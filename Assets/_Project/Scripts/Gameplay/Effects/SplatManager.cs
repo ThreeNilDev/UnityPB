@@ -42,8 +42,31 @@ public class SplatManager : MonoBehaviour
 
     private void HandleHit(PaintballHit hit)
     {
-        Transform splat = splats[nextIndex];
+        int index = nextIndex;
         nextIndex = (nextIndex + 1) % maxSplats;
+
+        // A splat is parented to whatever it landed on, so that a mark on a
+        // body travels with the body. The cost of that is the body
+        // taking its marks with it when it dies -- a Fusion despawn
+        // destroys the whole hierarchy, splats included -- while this ring
+        // still holds the reference. One lap later the entry is a destroyed
+        // object and every call on it throws.
+        //
+        // It is invisible until somebody has died and the ring has come
+        // round, which in NetworkArena is a minute or two of play, and it
+        // throws on the host first because the host draws everybody's hits.
+        //
+        // So replace it rather than skip it: skipping would quietly shrink
+        // the ring every time a body left, until there were no splats at all.
+        Transform splat = splats[index];
+        if (splat == null)
+        {
+            if (splatPrefab == null)
+                return;
+
+            splat = Instantiate(splatPrefab, transform).transform;
+            splats[index] = splat;
+        }
 
         splat.SetParent(transform, false);   // come home first
 
