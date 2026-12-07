@@ -118,13 +118,33 @@ pull, and nothing to land while a bot runs about.
   One warning left alone on purpose: `SimulationMessagePtr` is obsolete
   ("Not used anymore") but is still a member of the interface, so
   `OnUserSimulationMessage` has to keep taking it.
-- **Nothing has been run. The compile is not the test.** `NetworkArena.unity`
-  does not exist yet — build it with **Tools > UnityPB > Rebuild Network
-  Arena** — and nothing has connected, spawned or moved. What a clean compile
-  does prove is that the type names, members and signatures are right; what
-  it cannot touch is whether the host/client flow, the input packing and the
-  KCC move actually behave. Known risk 7's list is now about runtime rather
-  than about API names.
+- **Two peers connect, spawn and see each other. 2026-12-07.** The editor
+  hosting and a standalone build joining, on one machine, 46 ms apart, both
+  on protocol 1. Each spawns a body, each hides its own and draws the
+  other's. So the movement spike is proven end to end: the session guard,
+  host/client roles, the input packing and the Simple KCC move all behave,
+  not just compile. Build it with **Tools > UnityPB > Rebuild Network
+  Arena**; the generated scene, prefab and material are committed.
+- **What "N in" does and does not mean.** It counts *connected players*, not
+  spawned bodies, and that distinction cost an afternoon: the lobby happily
+  read `2 in` while `NetworkRunner.Spawn` threw `ArgumentNullException` for
+  every player and nothing appeared. The connection half really was working;
+  it simply never reached the part where a body exists. **A player count is
+  not evidence that anything spawned** — look for a body.
+- **A reference assigned mid-build does not survive the save, and this is
+  now proved twice.** `NetworkArenaBuilder` assigned the launcher's
+  `playerPrefab` from a prefab it had reloaded from disk, the null guard
+  never fired once, and the scene still saved `{fileID: 0}`. Reloading
+  earlier does not help. The fix is the one `TestArenaBuilder` already
+  had — repair *after* the scene has been saved once, when the generated
+  prefab is certainly imported, then re-save. Both builders now do it, and
+  `NetworkArenaBuilder.RepairPlayerPrefab` logs when it had to.
+- **A build starts at scene 0.** `NetworkArena` is index 0 so a build boots
+  into the lobby; rebuilding the network arena puts it back in front if it
+  gets reordered. The debug HUD is absent from a release build on purpose —
+  `DebugHub.OnGUI` is wrapped in `#if UNITY_EDITOR || DEVELOPMENT_BUILD` —
+  so tick Development Build if it is wanted. `NetworkArena` has no debug HUD
+  in it at all yet, development build or not.
 - No buy system in `main`. The ability foundation and Teleport are in; the
   other eleven abilities, the four types and `MetatypeData` are not. Still no
   fall damage — jump and falling exist, and
@@ -768,12 +788,13 @@ Hit registration is not a worry: Chris has tested it and it behaves.
    `TransformRotation` / `IsGrounded` all exist with the signatures
    `NetPlayer` and `NetLauncher` use. One was wrong and is fixed: see the
    current-state section.
-   **What a compile cannot tell you is whether any of it behaves**, and that
-   is the whole of what is left: the host/client flow, the input packing, the
-   KCC move. Still unchecked at runtime, in this order — `NetworkArena.unity`
-   has to be built at all (**Tools > UnityPB > Rebuild Network Arena**), the
-   `NetPlayer` prefab has to be in the Fusion prefab table, and two peers
-   have to actually see each other.
+   **And it behaves.** Two peers connected, spawned and saw each other on
+   2026-12-07, so the host/client flow, the input packing and the KCC move
+   are all proven at runtime and not only at compile time. What is left is
+   not the spike but everything it does not cover: `NetPlayer` has movement,
+   look, jump and a crouch *speed*, and nothing else. No stances, no cover,
+   no state machine, no shooting, no health, no rounds, no bots, no
+   abilities. PR 2 was a movement spike and it is still exactly that.
    Simple KCC is a minor version behind the SDK — it reports last being
    tested against Fusion 2.1.1, and this is 2.1.4 build 2500. That has caused
    no trouble so far and is simply the first thing to suspect if the KCC
