@@ -22,6 +22,30 @@ public class NetInputCollector : MonoBehaviour
     [SerializeField] private float mouseSensitivity = 0.1f;
     [SerializeField] private float stickTurnSpeed = 180f;
 
+    // ---- touch ----
+    //
+    // Optional, and all five are left null on a desktop-only build. The HUD
+    // that owns them is built at runtime by NetTouchHud, so these are
+    // resolved in Start rather than serialised: a scene reference assigned
+    // mid-build has serialised as null twice in this project already, and
+    // there is nothing to inspect in a generated scene anyway.
+    //
+    // They are read through the same gate PlayerInputReader uses -- shown,
+    // not merely present -- because a control nobody can see must not be
+    // firing the gun.
+    [Tooltip("Optional. The on-screen control overlay. Found at Start if left empty.")]
+    [SerializeField] private NetTouchHud touchHud;
+
+    private TouchControls touchControls;
+    private TouchMoveStick touchMove;
+    private TouchLookArea touchLook;
+    private TouchHoldButton touchFire;
+    private TouchHoldButton touchJump;
+    private TouchHoldButton touchCrouch;
+
+    /// Whether the on-screen controls are up and therefore worth reading.
+    private bool TouchLive => touchControls != null && touchControls.Shown;
+
     private Vector2 lookSum;
     private NetworkButtons heldSinceTick;
 
@@ -44,6 +68,28 @@ public class NetInputCollector : MonoBehaviour
         Disable(crouchAction);
     }
 
+    /// Start, not Awake: NetTouchHud builds its canvas and its widgets in its
+    /// own Awake, and component Awake order is undefined, so asking for them
+    /// then is a coin toss. Every Awake has run by Start.
+    ///
+    /// No HUD is not a warning. A desktop build has none and wants none, and
+    /// the keyboard path below does not consult any of these.
+    private void Start()
+    {
+        if (touchHud == null)
+            touchHud = FindAnyObjectByType<NetTouchHud>();
+
+        if (touchHud == null)
+            return;
+
+        touchControls = touchHud.Controls;
+        touchMove = touchHud.Stick;
+        touchLook = touchHud.LookArea;
+        touchFire = touchHud.Fire;
+        touchJump = touchHud.Jump;
+        touchCrouch = touchHud.Crouch;
+    }
+
     private void Update()
     {
         if (!Active)
@@ -59,13 +105,47 @@ public class NetInputCollector : MonoBehaviour
             lookSum += new Vector2(-degrees.y, degrees.x);
         }
 
-        Hold(NetButton.Fire, attackAction != null && attackAction.action.IsPressed());
-        Hold(NetButton.Crouch, crouchAction != null && crouchAction.action.IsPressed());
+        // The touch drag arrives already in degrees and in the same
+        // convention a mouse delta does, so it goes through the same flip
+        // into NetInput's (pitch, yaw). Taken once a frame and only here:
+        // TakeDelta empties the widget, so a second reader would get half a
+        // swipe.
+        if (TouchLive && touchLook != null)
+        {
+            Vector2 drag = touchLook.TakeDelta();
+            lookSum += new Vector2(-drag.y, drag.x);
+        }
+
+        bool fire = attackAction != null && attackAction.action.IsPressed();
+        bool crouch = crouchAction != null && crouchAction.action.IsPressed();
 
         Keyboard keyboard = Keyboard.current;
         Gamepad pad = Gamepad.current;
-        Hold(NetButton.Jump, (keyboard != null && keyboard.spaceKey.isPressed) || (pad != null && pad.buttonSouth.isPressed));
-        Hold(NetButton.Ability, (keyboard != null && keyboard.qKey.isPressed) || (pad != null && pad.leftShoulder.isPressed));
+        bool jump = (keyboard != null && keyboard.spaceKey.isPressed) || (pad != null && pad.buttonSouth.isPressed);
+        bool ability = (keyboard != null && keyboard.qKey.isPressed) || (pad != null && pad.leftShoulder.isPressed);
+
+        // The on-screen buttons report Held rather than a press edge, unlike
+        // PlayerInputReader's reading of them. That is not an oversight: the
+        // buttons here are a *level* on the wire and the edge is taken on the
+        // far side, where NetPlayer asks WasPressed against the previous
+        // tick's buttons. Sending an edge would mean sending it for exactly
+        // one tick, and a tick whose input is lost or late would eat the jump.
+        if (TouchLive)
+        {
+            if (touchFire != null)
+                fire |= touchFire.Held;
+
+            if (touchJump != null)
+                jump |= touchJump.Held;
+
+            if (touchCrouch != null)
+                crouch |= touchCrouch.Held;
+        }
+
+        Hold(NetButton.Fire, fire);
+        Hold(NetButton.Crouch, crouch);
+        Hold(NetButton.Jump, jump);
+        Hold(NetButton.Ability, ability);
     }
 
     /// Called by the launcher from OnInput, once per tick.
@@ -74,7 +154,14 @@ public class NetInputCollector : MonoBehaviour
         var input = new NetInput();
         if (Active)
         {
-            input.Move = moveAction != null ? Vector2.ClampMagnitude(moveAction.action.ReadValue<Vector2>(), 1f) : Vector2.zero;
+            // Read at tick time rather than latched over the frames, because a
+            // stick is a level and not an event: the tick wants where the
+            // thumb is now, not the furthest it got since the last one.
+            Vector2 move = moveAction != null ? moveAction.action.ReadValue<Vector2>() : Vector2.zero;
+            if (TouchLive && touchMove != null)
+                move += touchMove.Value;
+
+            input.Move = Vector2.ClampMagnitude(move, 1f);
             input.LookDelta = lookSum;
             input.Buttons = heldSinceTick;
 

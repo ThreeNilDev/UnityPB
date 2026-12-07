@@ -1099,8 +1099,13 @@ public static class TestArenaBuilder
         Image lookSurface = lookAreaGo.AddComponent<Image>();
         lookSurface.color = new Color(0f, 0f, 0f, 0f);
         lookSurface.raycastTarget = true;
+        // Wired to the reader, not to PlayerLook. The widget used to hold a
+        // PlayerLook and call AddLook from its own drag handler, which made it
+        // useless on a networked body -- NetPlayer aims through the KCC and the
+        // look has to be summed into the tick's input. It reports a delta now
+        // and whoever reads the rest of the frame's input takes it.
         TouchLookArea touchLook = lookAreaGo.AddComponent<TouchLookArea>();
-        Set(touchLook, "look", player.GetComponent<PlayerLook>());
+        Set(player.GetComponent<PlayerInputReader>(), "touchLook", touchLook);
 
         // Touch movement: a left-half stick to match the look area on the
         // right, the usual phone shooter layout. Swap the two anchorMin /

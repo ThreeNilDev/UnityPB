@@ -550,6 +550,14 @@ public static class NetworkArenaBuilder
         if (font != null)
             Set(readout, "font", font);
 
+        // The on-screen controls, so this scene can be played on a phone at
+        // all. Like the lobby and the readout it builds its own canvas in
+        // Awake, so there is nothing to lay out here -- and unlike them it
+        // puts itself on screen only on a touch device. Set its mode to
+        // Always in the Hierarchy to try the controls on a desktop without
+        // making a build; that takes effect on the next Play, no rebuild.
+        network.AddComponent<NetTouchHud>();
+
         EditorSceneManager.SaveScene(SceneManager.GetActiveScene(), ScenePath);
     }
 

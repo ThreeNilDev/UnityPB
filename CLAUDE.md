@@ -252,6 +252,58 @@ a third of the screen. Hidden controls are deactivated, not just invisible, so
 they are not read either; hiding them does not change how cover is picked. The
 component's `Mode` (Auto / Always / Never) overrides the device check.
 
+**`NetworkArena` has its own touch HUD, and the widgets are shared.** Added
+2026-12-07, because the networked scene's only input path was
+`NetInputCollector` reading a mouse, a keyboard and a pad — so on a phone you
+could join a session, spawn a body, and then stand still in it.
+`NetTouchHud` builds the same five widgets in the same places and
+`NetInputCollector` reads them through the same "shown, not merely present"
+gate `PlayerInputReader` uses. What is different is only which way the values
+travel: the reader pushes them at a state machine, the collector folds them
+into the tick's input.
+
+- **`TouchLookArea` reports a delta now rather than calling `AddLook`.** It
+  used to hold a `PlayerLook` and aim the body straight from its drag
+  handler, which was wrong twice. `PlayerLook` does not exist on a networked
+  body — `NetPlayer` aims through Simple KCC and the look has to be summed
+  into the tick — and pushing from a pointer event sidesteps the latch that
+  exists precisely because input does not land on the fixed step. Every other
+  widget already reported a value and let the reader pull it; this one was the
+  odd one out. The units are degrees in a mouse delta's convention (x yaw, y
+  screen-up), so `PlayerInputReader` adds it beside the mouse and
+  `NetInputCollector` flips it into `NetInput`'s (pitch, yaw), and neither
+  knows about the other.
+  `TakeDelta` empties the widget, so exactly one reader may call it, once a
+  frame. A delta older than a frame is **dropped rather than delivered** —
+  otherwise a drag while the menu was open would snap the aim round by the
+  whole swipe the moment control came back.
+- **The on-screen buttons go on the wire as a level, not an edge**, which is
+  the opposite of how `PlayerInputReader` reads the same components. The edge
+  is taken on the far side, where `NetPlayer` asks `WasPressed` against the
+  previous tick's buttons. Sending an edge would mean sending it for exactly
+  one tick, and a tick whose input is lost or late would eat the jump.
+- **The controls are off unless there is a body to drive**, and that is not
+  cosmetic: on touch there is no Escape key, so the lobby's `LEAVE` button is
+  the only way out of a session, and a full-height look surface over it would
+  swallow the tap. Deactivated rather than faded, so it raycasts nothing. The
+  canvas sits at sorting order 300, under the readout's 400 and the lobby's
+  500, so the crosshair draws over the thumb surfaces and the lobby over
+  everything.
+- **Child order is not load-bearing here**, which is the one way this is
+  simpler than `TestArena`'s HUD: there are no cover markers and no ability
+  tiles to lose a tap to, so the stack is only "buttons above surfaces". Fire
+  does overlap the look area in the bottom right, so that much still matters.
+- **A runtime-built HUD has to wire itself before the first `Awake`**, and
+  this is the trap worth knowing. `AddComponent` on an *active* object runs
+  `Awake` immediately, so a field assigned afterwards is assigned too late:
+  `TouchHoldButton` caches its idle colour from `tint` in `Awake` and a button
+  wired after the fact goes transparent the first time it is released, and
+  `TouchControls` resolves `IsTouchDevice` from `mode` in `Awake` so a mode
+  set afterwards is simply ignored. The editor builders never meet any of
+  this, because `AddComponent` in edit mode runs no `Awake` at all and the
+  values are serialised before play. `NetTouchHud` builds the whole subtree
+  **deactivated**, wires it, and switches it on once.
+
 Canvas child order on the HUD is load-bearing. In order: stick, look area,
 **cover markers**, fire, crouch, jump, essence meter, ability tiles, round
 timer, health bar, crosshair, **catalogue menu**. uGUI picks the later
@@ -613,6 +665,11 @@ here.**
   into it, so a number that moves there is proof the mirror works. Wired to
   the networked property directly it would have read correctly whether or not
   the mirror did anything.
+- **Touch controls are in `NetworkArena` now**, so the networked game can be
+  played on a phone: `NetTouchHud` builds them and `NetInputCollector` reads
+  them into the tick's input. See the controls section for the whole of it,
+  including why the buttons go on the wire as a level and the one trap a HUD
+  built at runtime has that a generated one does not.
 - **Nothing respawns an eliminated body in `NetworkArena`.** A body that
   reaches 0 stays `OUT`. `RoundManager` and free roam are `TestArena` only.
 - **Only the focused window sends input**, because `NetLauncher` sets

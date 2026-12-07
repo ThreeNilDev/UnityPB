@@ -63,6 +63,10 @@ public class PlayerInputReader : MonoBehaviour
     [SerializeField]
     private TouchHoldButton touchJump;
 
+    [Tooltip("Optional. On-screen look surface for touch; its drag is added to the Look action. Pulled here rather than pushed by the widget, so it lands with the rest of the frame's input.")]
+    [SerializeField]
+    private TouchLookArea touchLook;
+
     [SerializeField]
     private InputActionReference crouchAction;
 
@@ -210,6 +214,12 @@ public class PlayerInputReader : MonoBehaviour
         Vector2 lookDelta = fromPointer
             ? lookInput * mouseSensitivity
             : lookInput * stickTurnSpeed * Time.deltaTime;
+
+        // The touch drag arrives already in degrees, in the same convention,
+        // so it simply adds -- a finger and a mouse can both be moving and
+        // neither cancels the other.
+        if (TouchLive && touchLook != null)
+            lookDelta += touchLook.TakeDelta();
 
         look.AddLook(lookDelta);
 
