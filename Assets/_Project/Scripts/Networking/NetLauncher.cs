@@ -106,35 +106,50 @@ public class NetLauncher : MonoBehaviour, INetworkRunnerCallbacks
             Cursor.lockState = CursorLockMode.Locked;
     }
 
-    private void OnGUI()
+    // ---- what the lobby reads ----
+    //
+    // The UI used to live here as OnGUI. It is NetLobbyUI's now, because the
+    // Device Simulator does not route input to IMGUI and mobile is a target.
+    // This component has no UI in it at all as a result, which is the split
+    // that should have existed anyway: a real menu can drive it later without
+    // anything being untangled first.
+
+    /// A session is up and simulating.
+    public bool IsRunning => runner != null && runner.IsRunning;
+
+    /// StartGame is in flight. Neither this nor IsRunning means the lobby is
+    /// idle, which is why the UI asks rather than inferring from one flag.
+    public bool IsStarting => starting;
+
+    public string Status => status;
+
+    public int PlayerCount => IsRunning ? runner.ActivePlayers.Count() : 0;
+
+    // GetPlayerRtt returns a double in Fusion 2.1.4. The old OnGUI only got
+    // away with it because interpolating a double into a string does not care
+    // what type it was.
+    public float PingMilliseconds =>
+        IsRunning ? (float)(runner.GetPlayerRtt(runner.LocalPlayer) * 1000.0) : 0f;
+
+    /// Settable: Fusion matches players by session name, so typing a
+    /// different one is how you get a room of your own. NetVersion.Session
+    /// wraps whatever lands here before it reaches Fusion.
+    public string SessionName
     {
-        GUILayout.BeginArea(new Rect(10, 10, 320, 200), GUI.skin.box);
+        get => sessionName;
+        set => sessionName = value;
+    }
 
-        if (runner == null && !starting)
-        {
-            GUILayout.Label("Session");
-            sessionName = GUILayout.TextField(sessionName);
-            if (GUILayout.Button("Quick Play"))
-                StartGame(GameMode.AutoHostOrClient);
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Host"))
-                StartGame(GameMode.Host);
-            if (GUILayout.Button("Join"))
-                StartGame(GameMode.Client);
-            GUILayout.EndHorizontal();
-        }
-        else if (runner != null && runner.IsRunning)
-        {
-            GUILayout.Label($"{status} · {runner.ActivePlayers.Count()} in");
-            GUILayout.Label($"Ping {runner.GetPlayerRtt(runner.LocalPlayer) * 1000:F0} ms");
-            if (GUILayout.Button("Leave"))
-                runner.Shutdown();
-        }
+    public void QuickPlay() => StartGame(GameMode.AutoHostOrClient);
 
-        if (!string.IsNullOrEmpty(status) && (runner == null || !runner.IsRunning))
-            GUILayout.Label(status);
+    public void HostOnly() => StartGame(GameMode.Host);
 
-        GUILayout.EndArea();
+    public void JoinOnly() => StartGame(GameMode.Client);
+
+    public void Leave()
+    {
+        if (runner != null)
+            runner.Shutdown();
     }
 
     // ---- players ----

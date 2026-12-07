@@ -1,0 +1,278 @@
+#if UNITYPB_FUSION
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+/*
+ * The lobby screen: session name, Quick Play, Host, Join, Leave.
+ *
+ * This used to be NetLauncher.OnGUI. IMGUI was fine on a desktop and is a
+ * dead end everywhere else: Unity's Device Simulator does not route input to
+ * it at all, so the lobby could not be clicked in the simulator even though
+ * the same build would have worked on a phone. Since mobile is a target, a
+ * lobby that cannot be tested in the simulator is a lobby that only gets
+ * tested on a desktop.
+ *
+ * So the launcher keeps the networking and this keeps the screen, which is
+ * the split that should have existed anyway: NetLauncher has no UI in it now
+ * and can be driven from a real menu later without untangling anything.
+ *
+ * It builds its own UI in Awake rather than being laid out by
+ * NetworkArenaBuilder, for the same reasons BuyMenu does: the layout is a
+ * fact about this component, every scene here is generated and thrown away,
+ * so there is nothing to gain from making it inspectable.
+ *
+ * Text is written only when it changes, never per frame, because setting
+ * text rebuilds the mesh.
+ */
+[RequireComponent(typeof(NetLauncher))]
+public class NetLobbyUI : MonoBehaviour
+{
+    [Tooltip("Optional. Falls back to the TMP default, so a scene that forgets to set it still draws.")]
+    [SerializeField] private TMP_FontAsset font;
+
+    [SerializeField] private Color panelColour = new Color(0.09f, 0.10f, 0.12f, 0.92f);
+    [SerializeField] private Color fieldColour = new Color(0.16f, 0.18f, 0.21f, 1f);
+    [SerializeField] private Color buttonColour = new Color(0.20f, 0.23f, 0.27f, 1f);
+    [SerializeField] private Color accentColour = new Color(0.98f, 0.76f, 0.26f, 1f);
+    [SerializeField] private Color textColour = new Color(0.88f, 0.90f, 0.93f, 1f);
+
+    private NetLauncher launcher;
+
+    private RectTransform idleGroup;
+    private RectTransform runningGroup;
+    private TextMeshProUGUI statusLabel;
+    private TextMeshProUGUI pingLabel;
+
+    private string shownStatus;
+    private int shownPing = int.MinValue;
+    private bool shownRunning;
+
+    private void Awake()
+    {
+        launcher = GetComponent<NetLauncher>();
+
+        // uGUI needs an EventSystem with InputSystemUIInputModule, and the
+        // old Input Manager throws outright with activeInputHandler: 1.
+        // This is known risk 6, and Core already has the one-liner for it.
+        UIInputBootstrap.EnsureEventSystem();
+
+        Build();
+        Refresh(force: true);
+    }
+
+    private void Update() => Refresh(force: false);
+
+    // ------------------------------------------------------------- the screen
+
+    private void Build()
+    {
+        var canvasObject = new GameObject("Lobby Canvas", typeof(RectTransform));
+        canvasObject.transform.SetParent(transform, false);
+
+        Canvas canvas = canvasObject.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+
+        // Above anything the game puts on screen: a lobby you cannot click
+        // because the HUD is over it is the problem this change is fixing.
+        canvas.sortingOrder = 500;
+
+        CanvasScaler scaler = canvasObject.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+        scaler.matchWidthOrHeight = 0.5f;
+
+        canvasObject.AddComponent<GraphicRaycaster>();
+
+        RectTransform root = canvasObject.GetComponent<RectTransform>();
+
+        RectTransform panel = Panel(root, "Lobby Panel", panelColour, raycast: true);
+        Anchor(panel, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(460f, 330f), new Vector2(32f, -32f));
+
+        // --- not connected ---
+
+        idleGroup = Panel(panel, "Idle", Color.clear, raycast: false);
+        Stretch(idleGroup, Vector2.zero, Vector2.zero);
+
+        TextMeshProUGUI sessionCaption = Label(idleGroup, "Session Caption", 26f, TextAlignmentOptions.Left);
+        sessionCaption.color = accentColour;
+        sessionCaption.SetText("SESSION");
+        Anchor(sessionCaption.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+            new Vector2(-48f, 32f), new Vector2(24f, -20f));
+
+        BuildSessionField(idleGroup);
+
+        Button quickPlay = MakeButton(idleGroup, "Quick Play", "QUICK PLAY", accentColour, Color.black);
+        Anchor(quickPlay.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+            new Vector2(-48f, 64f), new Vector2(24f, -130f));
+        quickPlay.onClick.AddListener(launcher.QuickPlay);
+
+        Button host = MakeButton(idleGroup, "Host", "HOST", buttonColour, textColour);
+        Anchor(host.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 1f),
+            new Vector2(-32f, 56f), new Vector2(24f, -206f));
+        host.onClick.AddListener(launcher.HostOnly);
+
+        Button join = MakeButton(idleGroup, "Join", "JOIN", buttonColour, textColour);
+        Anchor(join.GetComponent<RectTransform>(), new Vector2(0.5f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+            new Vector2(-32f, 56f), new Vector2(8f, -206f));
+        join.onClick.AddListener(launcher.JoinOnly);
+
+        // --- connected ---
+
+        runningGroup = Panel(panel, "Running", Color.clear, raycast: false);
+        Stretch(runningGroup, Vector2.zero, Vector2.zero);
+
+        pingLabel = Label(runningGroup, "Ping", 24f, TextAlignmentOptions.Left);
+        Anchor(pingLabel.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+            new Vector2(-48f, 32f), new Vector2(24f, -120f));
+
+        Button leave = MakeButton(runningGroup, "Leave", "LEAVE", buttonColour, textColour);
+        Anchor(leave.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+            new Vector2(-48f, 64f), new Vector2(24f, -206f));
+        leave.onClick.AddListener(launcher.Leave);
+
+        // --- shared ---
+
+        // Outside both groups: the status line says why a start failed, and
+        // that message has to survive going back to the idle group.
+        statusLabel = Label(panel, "Status", 24f, TextAlignmentOptions.TopLeft);
+        Anchor(statusLabel.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+            new Vector2(-48f, 86f), new Vector2(24f, -24f));
+        statusLabel.gameObject.SetActive(false);
+    }
+
+    private void BuildSessionField(RectTransform parent)
+    {
+        RectTransform field = Panel(parent, "Session Field", fieldColour, raycast: true);
+        Anchor(field, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+            new Vector2(-48f, 56f), new Vector2(24f, -60f));
+
+        // An input field needs a viewport it can clip the text to, and a text
+        // component inside it. Built by hand because there is no prefab here
+        // and nothing else in the project needs one.
+        RectTransform viewport = new GameObject("Text Area", typeof(RectTransform)).GetComponent<RectTransform>();
+        viewport.SetParent(field, false);
+        Stretch(viewport, new Vector2(12f, 6f), new Vector2(-12f, -6f));
+        viewport.gameObject.AddComponent<RectMask2D>();
+
+        TextMeshProUGUI text = Label(viewport, "Text", 26f, TextAlignmentOptions.Left);
+        Stretch(text.rectTransform, Vector2.zero, Vector2.zero);
+
+        TMP_InputField input = field.gameObject.AddComponent<TMP_InputField>();
+        input.textViewport = viewport;
+        input.textComponent = text;
+        input.lineType = TMP_InputField.LineType.SingleLine;
+        input.SetTextWithoutNotify(launcher.SessionName);
+
+        // Read on change rather than on end-edit, so the name is current even
+        // if Quick Play is tapped without the field losing focus first --
+        // which on a touchscreen is the normal way to do it.
+        input.onValueChanged.AddListener(value => launcher.SessionName = value);
+    }
+
+    // -------------------------------------------------------------- the state
+
+    private void Refresh(bool force)
+    {
+        bool running = launcher.IsRunning;
+        if (force || running != shownRunning)
+        {
+            shownRunning = running;
+            idleGroup.gameObject.SetActive(!running);
+            runningGroup.gameObject.SetActive(running);
+        }
+
+        string status = running
+            ? $"{launcher.Status} · {launcher.PlayerCount} in"
+            : launcher.Status;
+
+        if (force || status != shownStatus)
+        {
+            shownStatus = status;
+            statusLabel.gameObject.SetActive(!string.IsNullOrEmpty(status));
+            statusLabel.SetText(status ?? string.Empty);
+        }
+
+        if (!running)
+            return;
+
+        int ping = Mathf.RoundToInt(launcher.PingMilliseconds);
+        if (!force && ping == shownPing)
+            return;
+
+        shownPing = ping;
+        pingLabel.SetText($"Ping {ping} ms");
+    }
+
+    // ------------------------------------------------------------- the pieces
+
+    private static RectTransform Panel(RectTransform parent, string name, Color colour, bool raycast)
+    {
+        RectTransform rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+        rect.SetParent(parent, false);
+
+        Image image = rect.gameObject.AddComponent<Image>();
+        image.color = colour;
+
+        // Off unless this is something you press, so a backdrop or a label
+        // cannot swallow a tap meant for a button under it.
+        image.raycastTarget = raycast;
+        return rect;
+    }
+
+    private TextMeshProUGUI Label(RectTransform parent, string name, float size, TextAlignmentOptions alignment)
+    {
+        TextMeshProUGUI label = new GameObject(name, typeof(RectTransform)).AddComponent<TextMeshProUGUI>();
+        label.rectTransform.SetParent(parent, false);
+
+        TMP_FontAsset resolved = font != null ? font : TMP_Settings.defaultFontAsset;
+        if (resolved != null)
+            label.font = resolved;
+
+        label.fontSize = size;
+        label.alignment = alignment;
+        label.color = textColour;
+
+        // Never a raycast target: a label is a wide invisible rectangle lying
+        // across whatever is behind it.
+        label.raycastTarget = false;
+        label.SetText(string.Empty);
+        return label;
+    }
+
+    private Button MakeButton(RectTransform parent, string name, string caption, Color fill, Color ink)
+    {
+        RectTransform rect = Panel(parent, name, fill, raycast: true);
+
+        Button button = rect.gameObject.AddComponent<Button>();
+        button.targetGraphic = rect.GetComponent<Image>();
+
+        TextMeshProUGUI label = Label(rect, "Caption", 26f, TextAlignmentOptions.Center);
+        label.color = ink;
+        label.SetText(caption);
+        Stretch(label.rectTransform, Vector2.zero, Vector2.zero);
+
+        return button;
+    }
+
+    private static void Stretch(RectTransform rect, Vector2 min, Vector2 max)
+    {
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = min;
+        rect.offsetMax = max;
+    }
+
+    private static void Anchor(
+        RectTransform rect, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 size, Vector2 position)
+    {
+        rect.anchorMin = anchorMin;
+        rect.anchorMax = anchorMax;
+        rect.pivot = pivot;
+        rect.sizeDelta = size;
+        rect.anchoredPosition = position;
+    }
+}
+#endif

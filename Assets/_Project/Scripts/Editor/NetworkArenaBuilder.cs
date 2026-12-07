@@ -6,6 +6,7 @@ using Fusion.Addons.SimpleKCC;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using TMPro;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
@@ -198,6 +199,23 @@ public static class NetworkArenaBuilder
         Set(launcher, "playerPrefab", playerPrefab);
         Set(launcher, "lobbyCamera", cam);
         SetArray(launcher, "spawnPoints", points);
+
+        // The lobby screen is uGUI, not the OnGUI it used to be: the Device
+        // Simulator does not route input to IMGUI, so the old lobby could not
+        // be clicked there at all. It builds its own canvas at runtime, so
+        // there is nothing to lay out here beyond the font.
+        //
+        // NetLobbyUI falls back to TMP's default font when this is null, so a
+        // missing asset costs the look and not the lobby.
+        NetLobbyUI lobby = network.AddComponent<NetLobbyUI>();
+        TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(
+            "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset");
+        if (font != null)
+            Set(lobby, "font", font);
+        else
+            Debug.LogWarning(
+                "NetworkArenaBuilder: LiberationSans SDF not found, so the lobby falls back to " +
+                "TextMesh Pro's default font.");
 
         EditorSceneManager.SaveScene(SceneManager.GetActiveScene(), ScenePath);
     }
