@@ -60,7 +60,12 @@ public static class NetVersion
     /// and never heals, so a client's shots went where the host thought it
     /// was pointing. A changed NetInput is a changed wire format whatever
     /// else it is.
-    public const int Protocol = 3;
+    ///
+    /// 4: NetMarker gains four counters as [Networked] state, so the shooter
+    /// can be asked how many shots the host agrees it fired. Diagnostic
+    /// rather than gameplay, but it is still state on the wire and a peer
+    /// without it would read the layout wrong.
+    public const int Protocol = 4;
 
     /// A session name nobody on another protocol can find. Keep every
     /// StartGameArgs.SessionName going through here rather than passing a

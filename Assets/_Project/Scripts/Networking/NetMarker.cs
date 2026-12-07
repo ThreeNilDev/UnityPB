@@ -106,6 +106,57 @@ public class NetMarker : NetworkBehaviour
     /// tick, which is exactly the cost the trajectory design exists to avoid.
     [Networked] private float NextFireTime { get; set; }
 
+    // ---- how many, which is the only way to tell these faults apart ----
+    //
+    // "The shots register but not every shot" has at least four causes, and
+    // from behind the gun they look identical:
+    //
+    //   the host never fired it      no input arrived for that tick, or the
+    //                                buffer had no slot free
+    //   the host fired and hit air   the shot expired in flight: aimed past,
+    //                                or the arc fell short
+    //   the host hit the wrong thing a wall, the ground, its own cover
+    //   the host hit the body        and the damage is somewhere else
+    //
+    // Guessing between them has cost two rounds of fixes already, so each is
+    // counted instead. Four ints that change only when the trigger goes or a
+    // shot lands -- no per-tick cost, which is the same argument the whole
+    // trajectory design rests on.
+    //
+    // They are host-authoritative, and the shooter keeps its own tally
+    // beside them. **The gap between the two pairs is the diagnostic**, not
+    // either number on its own: "you fired 20, the host fired 20, the host
+    // landed 4" is a cast that disagrees, and "the host fired 6" is input
+    // that never arrived. One burst answers it.
+
+    /// Shots the state authority actually put into a slot.
+    [Networked] private int FiredCount { get; set; }
+
+    /// Of those, the ones whose cast struck anything at all.
+    [Networked] private int StruckCount { get; set; }
+
+    /// Of those, the ones that struck something that could be hurt.
+    [Networked] private int LandedCount { get; set; }
+
+    /// Shots the trigger allowed and the buffer had no room for. Counted
+    /// because it is otherwise completely silent: the trigger still clicks,
+    /// the rate still sounds right, and nothing comes out.
+    [Networked] private int DroppedCount { get; set; }
+
+    /// This machine's own view, not networked and so never corrected. On the
+    /// host these match the networked pair exactly; on a predicting shooter
+    /// they are what it thought happened, which is the half the host cannot
+    /// tell you.
+    private int localFired;
+    private int localLanded;
+
+    public int HostFired => FiredCount;
+    public int HostStruck => StruckCount;
+    public int HostLanded => LandedCount;
+    public int HostDropped => DroppedCount;
+    public int LocalFired => localFired;
+    public int LocalLanded => localLanded;
+
     private ShotViews views;
 
     /// The pool is a scene service and this body is spawned from a prefab by
@@ -172,20 +223,35 @@ public class NetMarker : NetworkBehaviour
                 continue;
 
             PaintballHit info = ProjectileSim.Describe(shot, hit, data, gameObject);
+            bool hittable = hit.collider.TryGetComponent(out IHittable target);
 
             // The damage is the host's to decide. A predicting client has
             // found the same hit and will draw it, but if it applied the
             // damage too the shot would be paid for twice -- once locally and
             // once when the host's answer arrives.
-            if (HasStateAuthority && hit.collider.TryGetComponent(out IHittable hittable))
-                hittable.TakeHit(info);
+            if (HasStateAuthority)
+            {
+                StruckCount++;
+
+                if (hittable)
+                {
+                    LandedCount++;
+                    target.TakeHit(info);
+                }
+            }
 
             // Cosmetics only on a tick being simulated for the first time.
             // Fusion re-runs past ticks when the host's answer arrives, and a
             // re-run would otherwise splatter the same wall again on every
-            // correction.
+            // correction. The local tally rides with them for the same
+            // reason: a re-run would count one hit twice.
             if (Runner.IsForward)
+            {
+                if (hittable)
+                    localLanded++;
+
                 EventBus<PaintballHit>.Raise(info);
+            }
 
             Shots.Set(i, default);
         }
@@ -205,7 +271,12 @@ public class NetMarker : NetworkBehaviour
 
         int slot = FreeSlot();
         if (slot < 0)
+        {
+            if (HasStateAuthority)
+                DroppedCount++;
+
             return;
+        }
 
         Quaternion aim = AimFrom(input.Aim);
         WarnIfAimHasDrifted(input.Aim, tick);
@@ -218,8 +289,16 @@ public class NetMarker : NetworkBehaviour
         // instead of a roll is for.
         Shots.Set(slot, ProjectileSim.Spawn(origin, aim, data, tick));
 
+        if (HasStateAuthority)
+            FiredCount++;
+
         if (Runner.IsForward)
         {
+            // The shooter's own count, prediction included -- so it can be
+            // higher than the host's, which is exactly the disagreement this
+            // is here to show.
+            localFired++;
+
             EventBus<ShotFired>.Raise(
                 new ShotFired
                 {

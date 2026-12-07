@@ -40,6 +40,9 @@ public class NetTestHud : MonoBehaviour
     private TextMeshProUGUI label;
     private readonly StringBuilder text = new StringBuilder(256);
 
+    private NetPlayer countsOwner;
+    private NetMarker countsMarker;
+
     private void Awake()
     {
         var canvasObject = new GameObject("Readout Canvas", typeof(RectTransform));
@@ -72,7 +75,7 @@ public class NetTestHud : MonoBehaviour
         panel.anchorMin = new Vector2(1f, 1f);
         panel.anchorMax = new Vector2(1f, 1f);
         panel.pivot = new Vector2(1f, 1f);
-        panel.sizeDelta = new Vector2(330f, 220f);
+        panel.sizeDelta = new Vector2(360f, 268f);
         panel.anchoredPosition = new Vector2(-24f, -24f);
 
         label = new GameObject("Health", typeof(RectTransform)).AddComponent<TextMeshProUGUI>();
@@ -158,6 +161,8 @@ public class NetTestHud : MonoBehaviour
                 .Append('\n');
         }
 
+        AppendShots(text);
+
         Health[] bodies = FindObjectsByType<Health>(FindObjectsSortMode.None);
 
         if (bodies.Length == 0)
@@ -182,6 +187,65 @@ public class NetTestHud : MonoBehaviour
         }
 
         label.SetText(text);
+    }
+
+    /// The local shooter's own tally against the host's.
+    ///
+    /// Health alone cannot diagnose "it registers, but not every shot": five
+    /// numbers that each went down by twenty say nothing about the fifteen
+    /// shots that did not. The comparison is the whole point --
+    ///
+    ///   you 20, host 20, 4 hit    the host's cast disagrees with yours
+    ///   you 20, host 6            the input never reached the host
+    ///   host 20 struck, 4 hit     the shots are landing on something else
+    ///   DROPPED                   the buffer filled; the shot never flew
+    ///
+    /// Only the local body's, because the local body is the only one whose
+    /// own count this machine has. The host sees its own two halves agree by
+    /// definition, which is itself worth knowing: a disagreement there would
+    /// mean something far stranger than a missed shot.
+    private void AppendShots(StringBuilder into)
+    {
+        NetMarker marker = LocalMarker();
+        if (marker == null)
+            return;
+
+        into.Append("you   ").Append(marker.LocalFired).Append(" fired   ")
+            .Append(marker.LocalLanded).Append(" hit\n");
+
+        into.Append("host  ").Append(marker.HostFired).Append(" fired   ")
+            .Append(marker.HostStruck).Append(" struck   ")
+            .Append(marker.HostLanded).Append(" hit");
+
+        // Only once it has happened. A zero every frame is one more number to
+        // read past, and a non-zero one is a different fault from all three
+        // above.
+        if (marker.HostDropped > 0)
+            into.Append("   ").Append(marker.HostDropped).Append(" DROPPED");
+
+        into.Append('\n');
+    }
+
+    /// Cached against the body it came from, so a respawned body picks up the
+    /// new marker and an ordinary frame costs no GetComponent.
+    private NetMarker LocalMarker()
+    {
+        NetPlayer local = NetPlayer.Local;
+
+        if (local == null)
+        {
+            countsOwner = null;
+            countsMarker = null;
+            return null;
+        }
+
+        if (countsOwner != local)
+        {
+            countsOwner = local;
+            countsMarker = local.GetComponent<NetMarker>();
+        }
+
+        return countsMarker;
     }
 }
 #endif
