@@ -407,6 +407,15 @@ it.
 decisions working as intended: the mechanic is right here first, and the
 `[Networked]` buffer is then a change of storage rather than a rewrite.
 
+**Chris ran it on 2026-12-07 and five torso hits still kill.** That is the
+regression test for the whole rewrite and it covers more than it looks:
+shots fly, the sphere-cast registers, the shot reaches a `Hitbox` on layer 9
+*past* the Body capsule — so the `hitLayers` that moved to `WeaponData`
+carried over right — and 100 HP, the marker's 20, `TakeHit` and elimination
+all still run through the new path. What it does not prove is the head 2x,
+for the reason in the damage section: torso is 1x, so 20 a hit is what an
+unwired `DamageSettings` would also produce.
+
 Three pieces, and the split between them is the whole design:
 
 | | |
