@@ -1,5 +1,6 @@
 #if UNITYPB_FUSION
 using Fusion;
+using Fusion.Addons.SimpleKCC;
 using UnityEngine;
 
 /*
@@ -32,7 +33,10 @@ using UnityEngine;
  *   everyone else (a proxy)     simulates nothing. It reads the trajectories
  *                               and draws them.
  */
+// SimpleKCC because the aim comes from its networked look rotation, not from
+// a camera pivot: see the Aim property for the bug that taught us that.
 [RequireComponent(typeof(NetworkObject))]
+[RequireComponent(typeof(SimpleKCC))]
 public class NetMarker : NetworkBehaviour
 {
     /// Slots in the buffer. A const because [Capacity] is an attribute and
@@ -46,11 +50,47 @@ public class NetMarker : NetworkBehaviour
 
     [SerializeField] private WeaponData data;
 
-    [Tooltip("Where shots leave from. Pitches with the view, so it is under the camera pivot rather than on the body.")]
-    [SerializeField] private Transform muzzle;
+    [Tooltip("Height of the eyes above the feet. Matches NetPlayer's camera pivot, and is not pitched: pitching the eye height would move the whole head up and down.")]
+    [SerializeField] private float eyeHeight = 1.6f;
+
+    [Tooltip("Where the gun sits relative to the eyes, in aim space: right, down, forward. Pitches and yaws with the aim, so looking down swings the muzzle down and back the way a held gun does.")]
+    [SerializeField] private Vector3 muzzleOffset = new Vector3(0.2f, -0.15f, 0.5f);
 
     [Tooltip("Optional. Left empty on the prefab, because a prefab cannot hold a reference to a scene object and these bodies are spawned at runtime -- so the pool is found in the scene instead. Set it to override that.")]
     [SerializeField] private PaintballPool pool;
+
+    private SimpleKCC kcc;
+
+    /// Where the shot is aimed, taken from the KCC's look rotation rather
+    /// than from a camera pivot's transform.
+    ///
+    /// This distinction was a real bug and an instructive one. The muzzle
+    /// used to be a child of NetPlayer's camera pivot, and that pivot is
+    /// pitched in LateUpdate behind a `!HasInputAuthority` early-out --
+    /// correctly, because it carries the camera and a camera only matters to
+    /// its owner. So on the host, every *remote* player's pivot sat at zero
+    /// pitch, and the host fired their shots level however they were aiming.
+    /// Since the host is what decides damage, aiming down at someone at close
+    /// range meant the shot you predicted hit and the shot that counted went
+    /// over their head. It read as "most bullets do not register".
+    ///
+    /// The KCC's look rotation is networked state, set from the tick's input,
+    /// so the host has the right value for everyone. Deriving the aim from it
+    /// means there is no view-only transform in the chain and nothing that
+    /// depends on LateUpdate having run.
+    private Quaternion Aim
+    {
+        get
+        {
+            Vector2 look = kcc.GetLookRotation(true, true);
+            return Quaternion.Euler(look.x, look.y, 0f);
+        }
+    }
+
+    /// Where shots leave from, built from the body's position and its aim.
+    /// Identical on every machine for a given tick, which a transform read
+    /// could not promise.
+    private Vector3 Muzzle => transform.position + Vector3.up * eyeHeight + Aim * muzzleOffset;
 
     /// The trajectories. Written twice per shot and never in between.
     [Networked, Capacity(ShotCapacity)]
@@ -76,6 +116,8 @@ public class NetMarker : NetworkBehaviour
     /// the simulation is not.
     private void Awake()
     {
+        kcc = GetComponent<SimpleKCC>();
+
         if (pool == null)
             pool = FindAnyObjectByType<PaintballPool>();
 
@@ -91,7 +133,7 @@ public class NetMarker : NetworkBehaviour
 
     public override void FixedUpdateNetwork()
     {
-        if (data == null || muzzle == null)
+        if (data == null || kcc == null)
             return;
 
         // A proxy has no say over these shots and no input to drive them. It
@@ -166,14 +208,15 @@ public class NetMarker : NetworkBehaviour
         // on the shooter, and a re-run of this tick re-fires it rather than
         // rolling a fresh one. That is what WeaponSpread being a function
         // instead of a roll is for.
-        Shots.Set(slot, ProjectileSim.Spawn(muzzle.position, muzzle.rotation, data, tick));
+        Vector3 origin = Muzzle;
+        Shots.Set(slot, ProjectileSim.Spawn(origin, Aim, data, tick));
 
         if (Runner.IsForward)
         {
             EventBus<ShotFired>.Raise(
                 new ShotFired
                 {
-                    Origin = muzzle.position,
+                    Origin = origin,
                     Shooter = gameObject,
                     ShooterTeam = Team.TeamOf(gameObject),
                 }

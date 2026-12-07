@@ -151,14 +151,15 @@ pull, and nothing to land while a bot runs about.
   `PlayerMovement.LastFallDistance` is there to tune against, but nothing is
   hurt by landing. `Health.ApplyDamage` is now the channel for it, so that is
   a small component rather than a rewrite.
-- **Shooting is written on both sides and tested on neither. 2026-12-07.**
-  The core is shared, both adapters exist, all three compile — with the SDK,
-  with it absent, and the editor assembly — and nothing has been run. The
-  shooting section has the design; what is unproven is everything about the
-  behaviour: whether two peers see each other's shots, whether damage crosses
-  the wire, whether prediction feels right, and whether `Marker` still
-  behaves after the trajectory rewrite changed how position is worked out.
-  `NetHealth` now has a body to sit on but has still never run.
+- **Shooting works on both sides; the networked half is half proved.
+  2026-12-07.** `TestArena` is verified after the trajectory rewrite — Chris
+  ran it and five torso hits still kill. `NetworkArena` connects, spawns,
+  fires and does damage, and then showed "a lot of the bullets aren't
+  registering", which was the camera-pivot pitch bug in the shooting section.
+  **That fix is written and not yet tested.** Still unproven either way:
+  whether a client's shots now land where it aimed, how prediction feels, and
+  whether a moving target needs leading more than a projectile already
+  implies.
   Not in `NetworkArena` at all: stances, cover, the state machine, rounds,
   bots, abilities, respawning, teams. A body that reaches 0 stays `OUT`.
 - `Packages/manifest.json` still lacks `com.unity.test-framework` and the IDE
@@ -408,15 +409,14 @@ Built 2026-12-07 in `TestArena`, with nothing networked — the workflow in the
 design decisions working as intended: get the mechanic right here, then make
 the storage networked.
 
-**What has been verified, and what has not.** Chris ran the first version on
-2026-12-07 and five torso hits killed a bot — which proved the shot flies,
-the sphere-cast registers, and it reaches a `Hitbox` on layer 9 *past* the
-Body capsule, so the `hitLayers` that moved to `WeaponData` carried over
-right. Then the trajectory rewrite below changed how position is worked out,
-so **that run no longer covers the current code and wants repeating**. What
-it never proved either way is the head 2x: torso is 1x, so 20 a hit is also
-what an unwired `DamageSettings` produces, and only a head hit's 40 can tell
-those apart.
+**What has been verified, and what has not.** Chris ran `TestArena` on
+2026-12-07, before and again after the trajectory rewrite, and five torso
+hits kill both times. That covers more than the count suggests: the shot
+flies, the sphere-cast registers, and it reaches a `Hitbox` on layer 9 *past*
+the Body capsule, so the `hitLayers` that moved to `WeaponData` carried over
+right. What it does not prove is the head 2x — torso is 1x, so 20 a hit is
+also what an unwired `DamageSettings` produces, and only a head hit's 40 can
+tell those apart.
 
 Three pieces, and the split between them is the whole design:
 
@@ -587,6 +587,43 @@ here.**
   peers on one machine therefore means shooting from whichever window has
   focus and watching both readouts — which is enough, and is why
   `runInBackground` is on.
+- **The aim comes from the KCC's look rotation, never from a camera pivot
+  transform.** This was a real bug and the most instructive one so far.
+  `NetPlayer` pitches the camera pivot in `LateUpdate` behind a
+  `!HasInputAuthority` early-out — correctly, because the pivot carries the
+  camera and a camera only matters to its owner. The muzzle used to be a
+  child of that pivot. So on the host, **every remote player's pivot sat at
+  zero pitch**, and the host fired their shots level however they were
+  aiming. The host decides damage, so a client aiming down at someone at
+  close range had the shot it predicted hit and the shot that counted go over
+  their head.
+  It showed up as "a lot of the bullets aren't registering", which is a
+  symptom that sounds like networking and was not: the connection, the
+  buffer, the prediction and the cast were all fine, and the shot was simply
+  being fired in the wrong direction on the one machine whose opinion
+  mattered.
+  Two general rules fall out of it, and both are cheap to keep. **A view-only
+  transform must not appear in a simulation**: anything inside an authority
+  check or updated in `LateUpdate` is correct on one machine only. And
+  **`LateUpdate` is after `FixedUpdateNetwork`**, so even for the owner a
+  transform written there is a frame stale by the time a tick reads it. The
+  KCC's look rotation is networked state set from the tick's input, so the
+  host has the right value for everybody; `NetMarker` builds both the muzzle
+  position and the direction out of it and reads no transform but its own
+  body's.
+- **Splats are in `NetworkArena` now**, and were simply missing before — the
+  `SplatManager` and its prefab are `TestArena` things that nothing had
+  carried across, so hits left no mark at all.
+  One limit worth knowing: splats come from `EventBus<PaintballHit>`, which
+  is raised by whoever simulated the shot. The host sees everyone's, a client
+  sees its own predicted ones, and **neither sees a splat from a shot it did
+  not simulate**. Closing that needs the hit sent to proxies, or proxies
+  casting locally for drawing. Enough to read a fight by; not the whole
+  answer.
+- **The readout says `HOST` or `CLIENT`.** Damage is the host's to decide, so
+  a wrong number means different things on the two peers, and a bug that only
+  bites a client is invisible if you cannot tell which one you are looking at.
+  That is not hypothetical: the pivot bug above was exactly such a bug.
 - **The weapon and the zone multipliers are shared assets, not copies.**
   `Marker.asset` and `DamageSettings.asset` are loaded from
   `_Project/Settings` by both builders, because those numbers are facts about

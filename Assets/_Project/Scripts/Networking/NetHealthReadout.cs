@@ -1,5 +1,6 @@
 #if UNITYPB_FUSION
 using System.Text;
+using Fusion;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -65,7 +66,7 @@ public class NetHealthReadout : MonoBehaviour
         panel.anchorMin = new Vector2(1f, 1f);
         panel.anchorMax = new Vector2(1f, 1f);
         panel.pivot = new Vector2(1f, 1f);
-        panel.sizeDelta = new Vector2(330f, 190f);
+        panel.sizeDelta = new Vector2(330f, 220f);
         panel.anchoredPosition = new Vector2(-24f, -24f);
 
         label = new GameObject("Health", typeof(RectTransform)).AddComponent<TextMeshProUGUI>();
@@ -92,9 +93,23 @@ public class NetHealthReadout : MonoBehaviour
     /// bodies and one SetText a frame is not worth a subscription to fix.
     private void Update()
     {
+        text.Clear();
+
+        // Which peer this is, because it changes what a wrong number means.
+        // Damage is the host's to decide, so a hit that the host disagrees
+        // with shows up only on a client -- and a bug that only bites a
+        // client is invisible if you cannot tell which one you are looking at.
+        NetworkRunner runner = FindAnyObjectByType<NetworkRunner>();
+        if (runner != null && runner.IsRunning)
+        {
+            text.Append(runner.IsServer ? "HOST" : "CLIENT")
+                .Append("   proto ")
+                .Append(NetVersion.Protocol)
+                .Append('\n');
+        }
+
         Health[] bodies = FindObjectsByType<Health>(FindObjectsSortMode.None);
 
-        text.Clear();
         if (bodies.Length == 0)
         {
             text.Append("no bodies");

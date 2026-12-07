@@ -36,6 +36,7 @@ public static class NetworkArenaBuilder
     private const string WeaponPath = Root + "/Settings/Marker.asset";
     private const string DamageSettingsPath = Root + "/Settings/DamageSettings.asset";
     private const string BallPath = Root + "/Prefabs/Paintball.prefab";
+    private const string SplatPath = Root + "/Prefabs/Splat.prefab";
 
     /// Must match TestArenaBuilder's. The layers themselves are committed in
     /// TagManager.asset, so nothing here creates them; what matters is that a
@@ -205,13 +206,6 @@ public static class NetworkArenaBuilder
 
         root.AddComponent<NetHealth>();
 
-        // The muzzle hangs off the camera pivot, so shots go where you are
-        // looking rather than where the body happens to face. Forward of the
-        // torso and off to the right, like a gun held up.
-        Transform muzzle = new GameObject("Muzzle").transform;
-        muzzle.SetParent(pivot, false);
-        muzzle.localPosition = new Vector3(0.2f, -0.15f, 0.5f);
-
         NetMarker marker = root.AddComponent<NetMarker>();
         WeaponData weapon = AssetDatabase.LoadAssetAtPath<WeaponData>(WeaponPath);
         if (weapon != null)
@@ -220,7 +214,14 @@ public static class NetworkArenaBuilder
             Debug.LogWarning(
                 $"NetworkArenaBuilder: no WeaponData at {WeaponPath}, so NetMarker cannot fire. " +
                 "Build the TestArena once to generate it.");
-        Set(marker, "muzzle", muzzle);
+
+        // No muzzle transform to wire. NetMarker builds the muzzle from the
+        // body's position and the KCC's networked look rotation, because a
+        // transform under the camera pivot is only correct on the machine that
+        // owns the camera -- see its Aim property. Its eyeHeight default
+        // matches the pivot's 1.6 m, so the two are in step; if the pivot
+        // moves, that number moves with it.
+        //
         // "pool" is left empty on purpose: a prefab cannot reference a scene
         // object, and these bodies are spawned at runtime, so NetMarker finds
         // the pool itself. See its Awake.
@@ -287,6 +288,33 @@ public static class NetworkArenaBuilder
             Debug.LogWarning(
                 $"NetworkArenaBuilder: no Paintball prefab at {BallPath}, so shots will fly " +
                 "without being drawn. Build the TestArena once to generate it.");
+
+        // Paint splatters. NetworkArena had none at all, which made hits hard
+        // to read: a ball vanishing is much less legible than a mark left
+        // behind, especially while working out whether a shot landed.
+        //
+        // SplatManager.Awake instantiates without a null guard, so it is only
+        // added when there is a prefab for it -- otherwise a clone that has
+        // never built the TestArena would throw on entering the scene.
+        //
+        // One limit worth knowing: splats come from EventBus<PaintballHit>,
+        // which is raised by whoever simulated the shot. So the host sees
+        // everyone's, and a client sees its own predicted ones, but neither
+        // sees a splat from a shot it did not simulate. A proxy would need the
+        // hit sent to it, or to cast locally for drawing. Enough to read a
+        // fight by, and not the whole answer.
+        GameObject splatPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(SplatPath);
+        if (splatPrefab != null)
+        {
+            SplatManager splats = new GameObject("Splats").AddComponent<SplatManager>();
+            Set(splats, "splatPrefab", splatPrefab);
+        }
+        else
+        {
+            Debug.LogWarning(
+                $"NetworkArenaBuilder: no Splat prefab at {SplatPath}, so hits leave no mark. " +
+                "Build the TestArena once to generate it.");
+        }
 
         var lobbyCam = new GameObject("Lobby Camera");
         lobbyCam.transform.SetPositionAndRotation(new Vector3(0f, 25f, -30f), Quaternion.Euler(40f, 0f, 0f));
