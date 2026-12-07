@@ -86,6 +86,13 @@ public class NetPlayer : NetworkBehaviour
         PreviousButtons = input.Buttons;
     }
 
+    /// Pitch (x) and yaw (y) in degrees, as this body is currently aiming.
+    ///
+    /// Public so NetInputCollector can report the local player's aim back as
+    /// an absolute with every tick. See NetInput.Aim for why a delta alone
+    /// is not enough.
+    public Vector2 LookRotation => kcc != null ? kcc.GetLookRotation(true, true) : Vector2.zero;
+
     /// Host only. Moves the body without the KCC sliding it there.
     public void Teleport(Vector3 position, Quaternion rotation)
     {

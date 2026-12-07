@@ -77,6 +77,17 @@ public class NetInputCollector : MonoBehaviour
             input.Move = moveAction != null ? Vector2.ClampMagnitude(moveAction.action.ReadValue<Vector2>(), 1f) : Vector2.zero;
             input.LookDelta = lookSum;
             input.Buttons = heldSinceTick;
+
+            // Where this player is actually pointing, as an absolute, so the
+            // host does not have to reconstruct it by summing deltas. See
+            // NetInput.Aim: the sums drift apart and the drift never heals,
+            // which cost a client most of its hits.
+            //
+            // Read from the local body rather than tracked here, because the
+            // KCC is what clamps the pitch -- a copy kept in the collector
+            // would be the aim the player asked for and not the one they got.
+            if (NetPlayer.Local != null)
+                input.Aim = NetPlayer.Local.LookRotation;
         }
 
         lookSum = Vector2.zero;

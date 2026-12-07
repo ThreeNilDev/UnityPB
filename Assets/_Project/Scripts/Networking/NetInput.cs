@@ -15,14 +15,39 @@ public enum NetButton
 /*
  * One tick of a player's input, as the host simulates it.
  *
- * Look is a delta in degrees (x = pitch, y = yaw) gathered since the last
- * tick, not an absolute angle, so a dropped input costs a little aim rather
- * than snapping the view.
+ * Look is sent twice over, as a delta and as an absolute, because the two
+ * are wanted for different things and neither does both jobs.
+ *
+ * LookDelta is what moves the view: degrees gathered since the last tick, so
+ * a dropped input costs a little aim rather than snapping the view. That is
+ * PR 2's decision and it is right for movement.
+ *
+ * Aim is where the player was actually pointing, in absolute degrees, and it
+ * exists because a delta cannot answer that question. AddLookRotation
+ * accumulates, so the host's idea of a client's aim is the running sum of
+ * every delta it received while the client's is the sum of every delta it
+ * sent -- and any input lost, repeated or re-simulated drives those apart
+ * *permanently*, since there is nothing absolute to resync to. For the view
+ * that is the "little aim" the comment above accepts. For shooting it is not
+ * survivable: the host decides damage, so the client's shot lands where the
+ * host thinks it was aiming rather than where it was.
+ *
+ * That is not a theory. It showed up as a client having to plaster the host
+ * in paint for one hit to count, while the client's own screen showed the
+ * paint landing on the body -- the client's cast hitting and the host's,
+ * from a drifted angle, missing.
+ *
+ * So anything that has to agree with what the player saw uses Aim. Movement
+ * keeps using LookDelta.
  */
 public struct NetInput : INetworkInput
 {
     public Vector2 Move;
     public Vector2 LookDelta;
     public NetworkButtons Buttons;
+
+    /// Absolute pitch (x) and yaw (y) in degrees, as the shooter's own camera
+    /// had them when the tick was collected.
+    public Vector2 Aim;
 }
 #endif

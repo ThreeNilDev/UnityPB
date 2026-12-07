@@ -54,7 +54,13 @@ public static class NetVersion
     /// nowhere. Two of the listed reasons at once -- new [Networked]
     /// properties, and simulation both sides must agree on, since the shooter
     /// predicts its own fire and the spread is derived from the tick.
-    public const int Protocol = 2;
+    ///
+    /// 3: NetInput gains Aim, the shooter's absolute pitch and yaw. The host
+    /// used to rebuild a client's aim by summing look deltas, which drifts
+    /// and never heals, so a client's shots went where the host thought it
+    /// was pointing. A changed NetInput is a changed wire format whatever
+    /// else it is.
+    public const int Protocol = 3;
 
     /// A session name nobody on another protocol can find. Keep every
     /// StartGameArgs.SessionName going through here rather than passing a

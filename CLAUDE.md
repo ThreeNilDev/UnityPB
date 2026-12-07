@@ -151,17 +151,20 @@ pull, and nothing to land while a bot runs about.
   `PlayerMovement.LastFallDistance` is there to tune against, but nothing is
   hurt by landing. `Health.ApplyDamage` is now the channel for it, so that is
   a small component rather than a rewrite.
-- **Shooting works on both sides; the networked half is half proved.
-  2026-12-07.** `TestArena` is verified after the trajectory rewrite — Chris
-  ran it and five torso hits still kill. `NetworkArena` connects, spawns,
-  fires and does damage, and then showed "a lot of the bullets aren't
-  registering", which was the camera-pivot pitch bug in the shooting section.
-  **That fix is written and not yet tested.** Still unproven either way:
-  whether a client's shots now land where it aimed, how prediction feels, and
-  whether a moving target needs leading more than a projectile already
-  implies.
+- **Shooting works on both sides; two rounds of fixes are untested.
+  2026-12-07.** `TestArena` is verified after the trajectory rewrite — five
+  torso hits still kill. `NetworkArena` connects, spawns, fires and does
+  damage, and has been through two reported faults:
+  "a lot of the bullets aren't registering" (the camera-pivot pitch bug), and
+  then host-to-client patchy with client-to-host much worse (the accumulated
+  look-delta drift, plus no crosshair against a weapon that drops 0.55 m over
+  20 m). **Both fixes are written and neither is tested.** Unproven: whether
+  a client's shots now land where it aimed, what
+  `WarnIfAimHasDrifted` actually reports, and whether a moving target needs
+  leading beyond what a projectile already implies.
   Not in `NetworkArena` at all: stances, cover, the state machine, rounds,
-  bots, abilities, respawning, teams. A body that reaches 0 stays `OUT`.
+  bots, abilities, respawning, teams. A body that reaches 0 stays `OUT`, and
+  a proxy sees no splats from shots it did not simulate.
 - `Packages/manifest.json` still lacks `com.unity.test-framework` and the IDE
   packages that PR 1 listed. Add them only if something needs them.
 
@@ -571,7 +574,7 @@ here.**
   reference to a scene object and these bodies are spawned at runtime by
   `NetworkRunner.Spawn`, so the per-instance wiring `TestArena` uses is not
   available. No pool means shots fly undrawn, which is the right way round.
-- **`NetHealthReadout` is top-right, and exists so this can be checked at
+- **`NetTestHud` is top-right, and exists so this can be checked at
   all.** The debug HUD is a `TestArena` thing — it hangs off the roster, the
   rounds and the bots, none of which are networked — so without it you can
   fire, see a ball, and have no way of telling whether anything was hurt.
@@ -587,30 +590,57 @@ here.**
   peers on one machine therefore means shooting from whichever window has
   focus and watching both readouts — which is enough, and is why
   `runInBackground` is on.
-- **The aim comes from the KCC's look rotation, never from a camera pivot
-  transform.** This was a real bug and the most instructive one so far.
-  `NetPlayer` pitches the camera pivot in `LateUpdate` behind a
-  `!HasInputAuthority` early-out — correctly, because the pivot carries the
-  camera and a camera only matters to its owner. The muzzle used to be a
-  child of that pivot. So on the host, **every remote player's pivot sat at
-  zero pitch**, and the host fired their shots level however they were
-  aiming. The host decides damage, so a client aiming down at someone at
-  close range had the shot it predicted hit and the shot that counted go over
-  their head.
-  It showed up as "a lot of the bullets aren't registering", which is a
-  symptom that sounds like networking and was not: the connection, the
-  buffer, the prediction and the cast were all fine, and the shot was simply
-  being fired in the wrong direction on the one machine whose opinion
-  mattered.
-  Two general rules fall out of it, and both are cheap to keep. **A view-only
-  transform must not appear in a simulation**: anything inside an authority
-  check or updated in `LateUpdate` is correct on one machine only. And
-  **`LateUpdate` is after `FixedUpdateNetwork`**, so even for the owner a
-  transform written there is a frame stale by the time a tick reads it. The
-  KCC's look rotation is networked state set from the tick's input, so the
-  host has the right value for everybody; `NetMarker` builds both the muzzle
-  position and the direction out of it and reads no transform but its own
-  body's.
+- **The aim is carried with the input as an absolute, and never rebuilt from
+  deltas.** This has been wrong twice, in two different ways, and the second
+  is the more interesting.
+  First the muzzle was a child of `NetPlayer`'s camera pivot, which is
+  pitched in `LateUpdate` behind a `!HasInputAuthority` early-out — so on the
+  host every remote player's pivot sat at zero pitch and their shots were
+  fired level however they were aiming.
+  Fixing that by reading the KCC's look rotation instead was better and still
+  wrong. `AddLookRotation` **accumulates**: the host's idea of a client's aim
+  is the running sum of every delta it received, the client's is the sum of
+  every delta it sent, and any input lost, repeated or re-simulated drives
+  those apart **permanently**, because there is nothing absolute to resync
+  to. `NetInput`'s own comment accepts that for the view — "a dropped input
+  costs a little aim" — and it is right to. For shooting it is not
+  survivable: the host decides damage, so the shot lands where the host
+  thinks you were pointing.
+  It showed as a client having to plaster the host in paint for one hit to
+  count, **while the client's own screen showed the paint landing on the
+  body**. The client's cast hitting and the host's, from a drifted angle,
+  missing.
+  So `NetInput` carries `Aim`, the absolute pitch and yaw, and both machines
+  build the same rotation from the same number. Movement keeps using the
+  delta, which is PR 2's decision and still right for a view.
+  The general rule, and the one worth keeping: **an accumulated value is not
+  a shared value.** It is fine where drift is cosmetic and fatal where two
+  machines have to agree.
+  `NetMarker.WarnIfAimHasDrifted` compares the two on the host and says how
+  far apart they are, because a fix for something invisible should leave
+  behind a way to see it.
+- **The arc is steep, and that is the weapon rather than a bug.** 60 m/s
+  under full gravity, so aiming dead level at a torso centre:
+
+  | range | drop | hits |
+  | --- | --- | --- |
+  | 10 m | 0.14 m | torso |
+  | 15 m | 0.31 m | torso, low |
+  | 20 m | 0.55 m | legs |
+  | 30 m | 1.23 m | ground, short |
+  | 40 m | 2.18 m | ground, short |
+
+  `NetworkArena`'s field is 30 x 50 m, so most of it is past the range where
+  aiming level works, and **it had no crosshair at all** — which is most of
+  why the host's shots "did not register" even though nothing was broken
+  about them. `NetTestHud` draws one now. Whether 60 m/s under full gravity
+  is the right arc is a weapon-tuning question for Chris and not one to
+  settle by quietly changing gravity; the numbers are above so the choice is
+  informed.
+- **The muzzle is centred.** It was 0.2 m to the right, and a sideways offset
+  fired parallel to the view stays that far off the crosshair at every range
+  — two thirds of the margin on a 0.6 m torso, spent for nothing, there being
+  no gun model for it to line up with.
 - **Splats are in `NetworkArena` now**, and were simply missing before — the
   `SplatManager` and its prefab are `TestArena` things that nothing had
   carried across, so hits left no mark at all.
@@ -620,7 +650,7 @@ here.**
   not simulate**. Closing that needs the hit sent to proxies, or proxies
   casting locally for drawing. Enough to read a fight by; not the whole
   answer.
-- **The readout says `HOST` or `CLIENT`.** Damage is the host's to decide, so
+- **`NetTestHud` says `HOST` or `CLIENT`.** Damage is the host's to decide, so
   a wrong number means different things on the two peers, and a bug that only
   bites a client is invisible if you cannot tell which one you are looking at.
   That is not hypothetical: the pivot bug above was exactly such a bug.
@@ -1093,8 +1123,9 @@ design decisions below without asking Chris.
 - **Netcode: Photon Fusion 2, decided.** Host mode while developing, dedicated
   server later. Internet Quick Play/matchmaking, not LAN-by-IP. Paid tiers OK
   if it grows.
-- **Protocol version: `Core/NetVersion.cs`, now `Protocol = 2`.** Set to 1 on
-  2026-12-06, bumped to 2 on 2026-12-07 when shooting went on the wire.
+- **Protocol version: `Core/NetVersion.cs`, now `Protocol = 3`.** Set to 1 on
+  2026-12-06, 2 when shooting went on the wire and 3 when the aim did, both
+  on 2026-12-07.
   Chris asked for it up front so it would not be forgotten at merge time. It
   guards against mismatched builds misreading each other's packed input,
   which errors on neither machine and so reads as a gameplay bug. Bump it for

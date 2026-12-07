@@ -6,30 +6,36 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /*
- * Every body's health, on screen, in NetworkArena.
+ * NetworkArena's whole HUD: a crosshair, and every body's health.
  *
- * This exists because shooting over a wire cannot otherwise be checked. The
- * debug HUD is a TestArena thing -- it hangs off the roster, the rounds and
- * the bots, none of which are networked yet -- so without something here you
- * can fire, and see a ball, and have no way of telling whether anything was
- * hurt. One number per body answers that, and the second number answers the
- * harder question: whether the damage crossed the wire or only happened on
- * the machine that fired.
+ * Both halves exist because shooting over a wire could not otherwise be
+ * checked. The debug HUD is a TestArena thing -- it hangs off the roster, the
+ * rounds and the bots, none of which are networked -- so this arena had no
+ * readout of any kind and no reticle either.
  *
- * It reads Health, the plain component, and not NetHealth. That is the point
- * rather than a shortcut: on a client Health holds whatever NetHealth last
- * mirrored into it, so a number that moves here is proof the mirror works. A
- * readout wired to the networked property directly would have shown the right
- * answer whether or not the mirror did anything.
+ * The crosshair is not decoration. The marker is a projectile with a real
+ * arc: 60 m/s under full gravity drops 0.55 m over 20 m and 1.2 m over 30 m,
+ * and this field is 30 x 50 m. Aiming a weapon like that by guessing at the
+ * middle of the screen is not aiming, and "some shots do not register" is
+ * what it feels like from the inside.
  *
- * Not a debug HUD and not wrapped in a development-build check, because it is
- * the only readout NetworkArena has. It goes when a real HUD arrives.
+ * The health list reads Health, the plain component, and not NetHealth. That
+ * is the point rather than a shortcut: on a client Health holds whatever
+ * NetHealth last mirrored into it, so a number that moves there is proof the
+ * mirror works. A readout wired to the networked property directly would have
+ * shown the right answer whether or not the mirror did anything.
+ *
+ * Not wrapped in a development-build check, because it is the only HUD there
+ * is. It goes when a real one arrives.
  */
-public class NetHealthReadout : MonoBehaviour
+public class NetTestHud : MonoBehaviour
 {
     [SerializeField] private TMP_FontAsset font;
     [SerializeField] private Color textColour = new Color(0.92f, 0.95f, 1f);
     [SerializeField] private Color panelColour = new Color(0.05f, 0.07f, 0.1f, 0.72f);
+
+    [Tooltip("The crosshair. Pale rather than white so it reads against the sky and the ground both.")]
+    [SerializeField] private Color crosshairColour = new Color(0.95f, 0.95f, 0.9f, 0.85f);
 
     private TextMeshProUGUI label;
     private readonly StringBuilder text = new StringBuilder(256);
@@ -85,6 +91,50 @@ public class NetHealthReadout : MonoBehaviour
         label.rectTransform.anchorMax = Vector2.one;
         label.rectTransform.offsetMin = new Vector2(14f, 12f);
         label.rectTransform.offsetMax = new Vector2(-14f, -12f);
+        BuildCrosshair(root);
+    }
+
+    /// Four short bars around a gap, rather than a dot or a cross.
+    ///
+    /// The gap is the point: a solid mark covers the thing you are shooting
+    /// at, and at these ranges the target is small on screen. Bars also give
+    /// the eye a centre to judge "a bit above" by, which this weapon needs --
+    /// see the drop numbers at the top of this file.
+    ///
+    /// Boxes rather than a sprite, like every other image in this project.
+    private void BuildCrosshair(RectTransform root)
+    {
+        RectTransform centre = new GameObject("Crosshair", typeof(RectTransform)).GetComponent<RectTransform>();
+        centre.SetParent(root, false);
+        centre.anchorMin = new Vector2(0.5f, 0.5f);
+        centre.anchorMax = new Vector2(0.5f, 0.5f);
+        centre.pivot = new Vector2(0.5f, 0.5f);
+        centre.sizeDelta = Vector2.zero;
+        centre.anchoredPosition = Vector2.zero;
+
+        const float gap = 7f;
+        const float length = 11f;
+        const float thickness = 2f;
+
+        Bar(centre, "Up", new Vector2(thickness, length), new Vector2(0f, gap + length * 0.5f));
+        Bar(centre, "Down", new Vector2(thickness, length), new Vector2(0f, -(gap + length * 0.5f)));
+        Bar(centre, "Left", new Vector2(length, thickness), new Vector2(-(gap + length * 0.5f), 0f));
+        Bar(centre, "Right", new Vector2(length, thickness), new Vector2(gap + length * 0.5f, 0f));
+    }
+
+    private void Bar(RectTransform parent, string name, Vector2 size, Vector2 position)
+    {
+        RectTransform rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+        rect.SetParent(parent, false);
+        rect.anchorMin = new Vector2(0.5f, 0.5f);
+        rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = size;
+        rect.anchoredPosition = position;
+
+        Image image = rect.gameObject.AddComponent<Image>();
+        image.color = crosshairColour;
+        image.raycastTarget = false;
     }
 
     /// Rebuilt once a frame rather than on a change, because there is nothing

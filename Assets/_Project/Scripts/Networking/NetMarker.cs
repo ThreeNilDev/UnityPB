@@ -53,44 +53,47 @@ public class NetMarker : NetworkBehaviour
     [Tooltip("Height of the eyes above the feet. Matches NetPlayer's camera pivot, and is not pitched: pitching the eye height would move the whole head up and down.")]
     [SerializeField] private float eyeHeight = 1.6f;
 
-    [Tooltip("Where the gun sits relative to the eyes, in aim space: right, down, forward. Pitches and yaws with the aim, so looking down swings the muzzle down and back the way a held gun does.")]
-    [SerializeField] private Vector3 muzzleOffset = new Vector3(0.2f, -0.15f, 0.5f);
+    [Tooltip("Where the gun sits relative to the eyes, in aim space: right, down, forward. Centred on purpose -- a sideways offset flies parallel to the view and so stays that far off the crosshair at every range, which on a 0.6 m torso ate two thirds of the margin for no gain, there being no gun model to line up with.")]
+    [SerializeField] private Vector3 muzzleOffset = new Vector3(0f, -0.1f, 0.45f);
 
     [Tooltip("Optional. Left empty on the prefab, because a prefab cannot hold a reference to a scene object and these bodies are spawned at runtime -- so the pool is found in the scene instead. Set it to override that.")]
     [SerializeField] private PaintballPool pool;
 
     private SimpleKCC kcc;
 
-    /// Where the shot is aimed, taken from the KCC's look rotation rather
-    /// than from a camera pivot's transform.
-    ///
-    /// This distinction was a real bug and an instructive one. The muzzle
-    /// used to be a child of NetPlayer's camera pivot, and that pivot is
-    /// pitched in LateUpdate behind a `!HasInputAuthority` early-out --
-    /// correctly, because it carries the camera and a camera only matters to
-    /// its owner. So on the host, every *remote* player's pivot sat at zero
-    /// pitch, and the host fired their shots level however they were aiming.
-    /// Since the host is what decides damage, aiming down at someone at close
-    /// range meant the shot you predicted hit and the shot that counted went
-    /// over their head. It read as "most bullets do not register".
-    ///
-    /// The KCC's look rotation is networked state, set from the tick's input,
-    /// so the host has the right value for everyone. Deriving the aim from it
-    /// means there is no view-only transform in the chain and nothing that
-    /// depends on LateUpdate having run.
-    private Quaternion Aim
-    {
-        get
-        {
-            Vector2 look = kcc.GetLookRotation(true, true);
-            return Quaternion.Euler(look.x, look.y, 0f);
-        }
-    }
+    /// Rate limit for the aim-drift warning. Not simulation state: a
+    /// diagnostic that fires on a re-run would say the same thing twice.
+    private int lastDriftWarningTick = -1000;
 
-    /// Where shots leave from, built from the body's position and its aim.
-    /// Identical on every machine for a given tick, which a transform read
-    /// could not promise.
-    private Vector3 Muzzle => transform.position + Vector3.up * eyeHeight + Aim * muzzleOffset;
+    /// Where the shot is aimed: the absolute aim the shooter reported with
+    /// the tick, not an angle rebuilt from accumulated look deltas.
+    ///
+    /// This has been wrong twice, in two different ways, and both were worth
+    /// the scar tissue.
+    ///
+    /// First the muzzle was a child of NetPlayer's camera pivot, which is
+    /// pitched in LateUpdate behind a `!HasInputAuthority` early-out -- so on
+    /// the host every remote player's pivot sat at zero pitch and their shots
+    /// were fired level however they were aiming.
+    ///
+    /// Then the aim was taken from the KCC's look rotation, which is built by
+    /// AddLookRotation summing the deltas in NetInput. That is accumulative,
+    /// so the host's sum and the client's sum drift apart with any input
+    /// lost, repeated or re-simulated, and the drift never heals. For the
+    /// view that is the "little aim" NetInput's own comment accepts; for
+    /// shooting it meant a client had to plaster the host in paint for one
+    /// hit to count, while its own screen showed the paint landing.
+    ///
+    /// An absolute, carried with the tick, has no running total to diverge.
+    /// Both machines build the same rotation from the same number, so the
+    /// shot goes where the player was looking and the host agrees.
+    private static Quaternion AimFrom(Vector2 look) => Quaternion.Euler(look.x, look.y, 0f);
+
+    /// Where shots leave from, built from the body's position and the aim.
+    /// Identical on both machines for a given tick, which neither a transform
+    /// read nor a summed delta could promise.
+    private Vector3 MuzzleAt(Quaternion aim)
+        => transform.position + Vector3.up * eyeHeight + aim * muzzleOffset;
 
     /// The trajectories. Written twice per shot and never in between.
     [Networked, Capacity(ShotCapacity)]
@@ -204,12 +207,16 @@ public class NetMarker : NetworkBehaviour
         if (slot < 0)
             return;
 
+        Quaternion aim = AimFrom(input.Aim);
+        WarnIfAimHasDrifted(input.Aim, tick);
+
+        Vector3 origin = MuzzleAt(aim);
+
         // The tick is the seed, so the spread is the same shot on the host and
         // on the shooter, and a re-run of this tick re-fires it rather than
         // rolling a fresh one. That is what WeaponSpread being a function
         // instead of a roll is for.
-        Vector3 origin = Muzzle;
-        Shots.Set(slot, ProjectileSim.Spawn(origin, Aim, data, tick));
+        Shots.Set(slot, ProjectileSim.Spawn(origin, aim, data, tick));
 
         if (Runner.IsForward)
         {
@@ -224,6 +231,51 @@ public class NetMarker : NetworkBehaviour
         }
     }
 
+    /// Says out loud how far the host's summed-delta view of a shooter's aim
+    /// has drifted from the aim that shooter reported.
+    ///
+    /// Here because the drift is the whole reason NetInput.Aim exists, and a
+    /// fix for something invisible should leave behind a way to see it. If
+    /// this stays quiet, the summed deltas were keeping up and the drift was
+    /// not the cause of a miss; if it shouts, it was. Either way it is an
+    /// answer rather than a guess.
+    ///
+    /// Host only, and only on a forward tick, and only for a body whose input
+    /// comes from somewhere else -- the shooter comparing its own number with
+    /// itself would always agree.
+    private void WarnIfAimHasDrifted(Vector2 reported, int tick)
+    {
+        if (!HasStateAuthority || HasInputAuthority || !Runner.IsForward)
+            return;
+
+        // Once every couple of seconds at most: this is a diagnostic, not a
+        // log of every shot in a burst.
+        if (tick - lastDriftWarningTick < 100)
+            return;
+
+        Vector2 summed = kcc.GetLookRotation(true, true);
+        float pitch = Mathf.Abs(Mathf.DeltaAngle(summed.x, reported.x));
+        float yaw = Mathf.Abs(Mathf.DeltaAngle(summed.y, reported.y));
+
+        if (pitch < 1.5f && yaw < 1.5f)
+            return;
+
+        lastDriftWarningTick = tick;
+        Debug.LogWarning(
+            $"{name}: the aim this client reported and the one the host summed from its look "
+                + $"deltas differ by {pitch:F1} deg pitch, {yaw:F1} deg yaw. Shots use the "
+                + "reported aim, so this is diagnostic rather than a fault -- but a large or "
+                + "growing number is the drift that used to lose a client its hits.",
+            this);
+    }
+
+    /// The first slot with nothing in it, or -1 when the marker already has
+    /// its ceiling in the air.
+    ///
+    /// Dropping the shot is the right answer there rather than reusing the
+    /// oldest slot: a ceiling reached means the fire rate and the lifetime
+    /// together allow more shots than the buffer holds, which is a number to
+    /// fix, not a thing to paper over by deleting a shot in flight.
     private int FreeSlot()
     {
         for (int i = 0; i < ShotCapacity; i++)

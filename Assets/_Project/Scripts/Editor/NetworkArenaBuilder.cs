@@ -353,7 +353,7 @@ public static class NetworkArenaBuilder
         // Every body's health on screen. The only readout NetworkArena has,
         // and the thing that makes shooting over a wire checkable at all --
         // see that file for why it reads Health rather than NetHealth.
-        NetHealthReadout readout = network.AddComponent<NetHealthReadout>();
+        NetTestHud readout = network.AddComponent<NetTestHud>();
         if (font != null)
             Set(readout, "font", font);
 
