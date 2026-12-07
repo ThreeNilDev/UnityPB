@@ -151,6 +151,15 @@ pull, and nothing to land while a bot runs about.
   `PlayerMovement.LastFallDistance` is there to tune against, but nothing is
   hurt by landing. `Health.ApplyDamage` is now the channel for it, so that is
   a small component rather than a rewrite.
+- **Shooting is half done. 2026-12-07.** The shots are data and the flight is
+  a pure function, in `TestArena`, un-networked — see the shooting section.
+  What is left is the other adapter: the array becoming a `[Networked]`
+  buffer, `Simulate` called from `FixedUpdateNetwork` with the tick's buttons
+  and `Runner.DeltaTime`, the seed becoming the tick, and only the state
+  authority acting on a hit. Nothing in `NetworkArena` shoots yet: the
+  `NetPlayer` prefab has no `Marker`, no `Health`, no hitboxes and no
+  `NetHealth` on it. `NetHealth` exists and compiles but has never had a body
+  to sit on.
 - `Packages/manifest.json` still lacks `com.unity.test-framework` and the IDE
   packages that PR 1 listed. Add them only if something needs them.
 
@@ -158,7 +167,10 @@ pull, and nothing to land while a bot runs about.
 
 - `Gameplay/Player`: CharacterController movement, stances (stand/crouch/prone),
   cover state machine (NavMesh run-to-cover), `PlayerInputReader`, touch look.
-- `Gameplay/Weapons`: `Marker`, `Paintball`, `WeaponData`.
+- `Gameplay/Weapons`: `Marker` (the shots it has in the air, as data),
+  `Shot`, `ProjectileSim` (the pure flight), `WeaponSpread` (deterministic
+  spread), `WeaponData`, and `Paintball` — which is now only the visible
+  ball. See the shooting section.
 - `Gameplay/Combact` (sic): `Health` (100 points), `DamageSettings` (per-zone
   multipliers), hitboxes, elimination.
 - `Gameplay/Abilities`: `Essence` pool, `AbilityData` (ScriptableObject),
@@ -387,6 +399,79 @@ it.
 - The initial state is settled in `Start`, not `Awake`, because the touch
   open button only exists if `TouchControls` has already worked out the
   device and component `Awake` order is undefined.
+
+## Shooting
+
+**A shot is a row in an array, not a GameObject.** Built 2026-12-07, in
+`TestArena`, with nothing networked — which is the workflow in the design
+decisions working as intended: the mechanic is right here first, and the
+`[Networked]` buffer is then a change of storage rather than a rewrite.
+
+Three pieces, and the split between them is the whole design:
+
+| | |
+| --- | --- |
+| `Shot` | One shot in flight: position, velocity, origin, time left. Numbers only, because the array of these becomes a `[Networked]` buffer and may hold nothing Fusion cannot put on a wire. `TimeLeft > 0` **is** the liveness flag; a separate bool would be a second record of one fact. |
+| `ProjectileSim.Step` | The flight, as a function. Takes its delta as an argument, reads no Unity time, allocates nothing. The pure core. |
+| `Marker` | Owns the array, the views and the adapter. `Simulate(triggerHeld, deltaTime)` is the gameplay; `FixedUpdate` is what gets deleted at port time. |
+
+- **`Paintball` is a view and nothing else** — 23 lines, one method,
+  `MoveTo`. It used to fly itself: gravity, the sphere-cast, the falloff and
+  the damage were all in its own `Update`, one object per shot. An object
+  integrating its own `Time.deltaTime` cannot agree with another machine
+  about where a shot is, so none of that could have survived the wire.
+  Because the view is local and the shot is not, a missing or late ball
+  costs a glimpse and costs the game nothing. That is the point of the split
+  being this way round, not the other.
+- **Everyone casts; only the host believes the hit.** The sphere-cast is
+  what stops the ball at the wall, and a shot visibly carrying on through
+  one is wrong on any machine — so a client steps and casts too. What a
+  client must not do is apply the damage. Same split as `NetHealth`.
+- **The cast is of the step, not of the position.** A ball at 60 m/s covers
+  1.2 m in a 50 Hz step, so moving it in one go could put it the far side of
+  a thin wall without ever having been inside it.
+- **`radius` and `hitLayers` are on `WeaponData`**, having been on the ball
+  back when the ball simulated. `hitLayers` is Default + Hitbox and
+  deliberately **not** Body: a shot has to pass through the capsule a body
+  walks around in to reach the hitbox inside it. Both keys are written into
+  `Marker.asset` explicitly. Unity does keep a field initializer for a key
+  that is absent from an asset — which is why `damage: 20` works without
+  being in that file — but a `hitLayers` that came out 0 means **no shot
+  hits anything**, and that is not a failure to leave resting on
+  deserialisation behaviour.
+- **Spread is a function of a seed, not a roll.** `WeaponSpread.Rotation`
+  is pure: same seed, same shot, on every machine and on every re-run.
+  `UnityEngine.Random` could not be used for this on two counts — what it
+  returns depends on how many times anything else called it first, and
+  Fusion re-runs past ticks, so a re-run that rolled fresh numbers would
+  correct a shot into a different shot. The seed is a counter on the marker
+  here and will be the tick under Fusion.
+  Zero is a fixed point of the hash, so seed 0 returned the exact bottom of
+  the range until the seed was offset — the first shot of every life going
+  to the exact corner of the cone. Found by running it over its first few
+  inputs, not by reading it, which is the argument for a throwaway console
+  test of anything that looks like arithmetic.
+- **The fire rate used to depend on frame rate, and no longer does.**
+  `nextFireTime = Time.time + interval` threw the overshoot away on every
+  shot: held for ten seconds at 8 shots/sec it fired 72 at 50 fps, 75 at 60
+  and **67 at 20**. The cooldown is now counted down from the step's delta
+  and the remainder is carried, which gives 80 at every step size tested.
+  The carry is floored at one interval, so one long step cannot leave the
+  marker owing a burst it then fires after the trigger is released.
+- **Shots are stepped before the trigger is read**, so a shot fired this
+  step starts moving on the next one. A part-step would make the flight
+  depend on where in the step the trigger happened to land.
+- **`maxShotsInFlight` (16) is a ceiling, and a full buffer drops the
+  shot** rather than reusing the oldest slot. Under Fusion this is the size
+  of a networked array, so it has to be a number; and hitting it means the
+  fire rate and the lifetime together allow more shots than the buffer
+  holds, which is a number to fix rather than something to paper over by
+  deleting a shot in flight.
+- **The trigger is both a level and a latch.** An automatic weapon fires on
+  the level, but the states set the trigger from `Update` and set it back to
+  false there too, so a tap shorter than one fixed step would be dropped
+  entirely. Same arrangement as `AbilityLoadout`, for the same reason, and
+  it goes away with the adapter.
 
 ## Damage, and the 100-point body
 
@@ -859,7 +944,7 @@ design decisions below without asking Chris.
 - Netcode rules for ported systems: simulate in `FixedUpdateNetwork` from tick
   input and `[Networked]` state; no `Update`/`Time.deltaTime`/
   `UnityEngine.Random`/coroutine timers in gameplay sim. Hotspots to migrate:
-  deltaTime movement, random spread, coroutine round timers, static `EventBus`
+  deltaTime movement, coroutine round timers, static `EventBus`
   with GameObject refs, NavMesh run-to-cover state.
 - **`TestArena` stays un-networked, on purpose. Chris, 2026-12-07.** It is
   where a mechanic gets proved before it is asked to survive a wire: get the
@@ -876,14 +961,16 @@ design decisions below without asking Chris.
   its input and its delta as arguments, with a thin adapter on each side** —
   `FixedUpdate` in `TestArena`, `FixedUpdateNetwork` under Fusion.
 - **Shooting is data-driven projectiles, not an object per shot. Chris,
-  2026-12-07.** Paintballs live in a `[Networked]` buffer on the shooter,
-  are simulated in `FixedUpdateNetwork`, and are drawn locally from the pool
-  that already exists. The alternatives were weighed and rejected: a
-  `NetworkObject` per paintball is the quickest to get working and a known
-  scaling trap, with the marker automatic and mobile a target; lag-compensated
-  hitscan is cheapest but throws away travel time and the arc, which is a
+  2026-12-07; the un-networked half built the same day.** Paintballs live in
+  a `[Networked]` buffer on the shooter, are simulated in
+  `FixedUpdateNetwork`, and are drawn locally from the pool that already
+  exists. The alternatives were weighed and rejected: a `NetworkObject` per
+  paintball is the quickest to get working and a known scaling trap, with
+  the marker automatic and mobile a target; lag-compensated hitscan is
+  cheapest but throws away travel time and the arc, which is a
   weapon-design change rather than a port. Range falloff survives all three,
-  so it was not the deciding factor.
+  so it was not the deciding factor. See the shooting section for what is
+  built.
 - **100 HP** with per-weapon damage, replacing hit-count health. **Built
   2026-12-06**; the damage section below has the shape of it. Possibly a
   slower pace for mobile.
