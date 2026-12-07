@@ -90,8 +90,11 @@ public static class NetworkArenaBuilder
         NetworkObject player = playerGo == null ? null : playerGo.GetComponent<NetworkObject>();
         if (player == null)
             Debug.LogError($"NetworkArenaBuilder: could not reload {PrefabPath}; the launcher will have no player prefab.");
-
         BuildScene(player, ground, block);
+
+        // Then fix the reference up, because it does not survive the build.
+        // See RepairPlayerPrefab: this is the step that actually works.
+        RepairPlayerPrefab();
         AddSceneToBuild();
 
         AssetDatabase.SaveAssets();
@@ -235,6 +238,61 @@ public static class NetworkArenaBuilder
         return t;
     }
 
+
+    /// Re-assigns the launcher's player prefab after the scene has been saved
+    /// once, and re-saves if it had to. The equivalent of
+    /// TestArenaBuilder.CheckSceneReferences, and for the same reason.
+    ///
+    /// Reloading the prefab from disk *before* building the scene is not
+    /// enough, which was learned the expensive way: the reference was live
+    /// when it was assigned -- the null guard above never fired -- and the
+    /// scene still saved `playerPrefab: {fileID: 0}`. Until BuildScene has
+    /// saved once, the freshly written prefab is not certainly imported, and
+    /// a component reference taken before that point serialises as null.
+    ///
+    /// The symptom is worth writing down, because it looks like a networking
+    /// fault and is not: NetworkRunner.Spawn throws ArgumentNullException for
+    /// every player, so two peers connect and the lobby cheerfully reports
+    /// "2 in" while no body ever appears and nobody can move.
+    private static void RepairPlayerPrefab()
+    {
+        NetLauncher launcher = Object.FindAnyObjectByType<NetLauncher>();
+        if (launcher == null)
+        {
+            Debug.LogError("NetworkArenaBuilder: no NetLauncher in the built scene, so nothing can spawn.");
+            return;
+        }
+
+        var so = new SerializedObject(launcher);
+        SerializedProperty property = so.FindProperty("playerPrefab");
+        if (property == null)
+        {
+            Debug.LogError("NetworkArenaBuilder: NetLauncher has no field 'playerPrefab'.");
+            return;
+        }
+
+        // Survived after all: leave it alone and do not re-save for nothing.
+        if (property.objectReferenceValue != null)
+            return;
+
+        GameObject onDisk = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
+        NetworkObject prefab = onDisk == null ? null : onDisk.GetComponent<NetworkObject>();
+        if (prefab == null)
+        {
+            Debug.LogError(
+                $"NetworkArenaBuilder: {PrefabPath} is missing or has no NetworkObject, " +
+                "so players cannot spawn.");
+            return;
+        }
+
+        property.objectReferenceValue = prefab;
+        so.ApplyModifiedPropertiesWithoutUndo();
+
+        EditorSceneManager.SaveScene(SceneManager.GetActiveScene(), ScenePath);
+        Debug.Log(
+            "NetworkArenaBuilder: the player prefab reference did not survive the build, " +
+            "as expected, and was repaired afterwards. The scene has been re-saved.");
+    }
     /// Puts NetworkArena at index 0, not on the end.
     ///
     /// A build always starts at scene 0, so appending it meant Build And Run
