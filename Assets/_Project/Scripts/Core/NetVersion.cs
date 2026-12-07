@@ -65,7 +65,13 @@ public static class NetVersion
     /// can be asked how many shots the host agrees it fired. Diagnostic
     /// rather than gameplay, but it is still state on the wire and a peer
     /// without it would read the layout wrong.
-    public const int Protocol = 4;
+    ///
+    /// 5: ProjectileSim.TryFire stops opening every burst with a doubled
+    /// shot. The wire layout is untouched, but when the trigger may fire is
+    /// simulation both machines run -- the shooter predicts its own fire --
+    /// so a peer on protocol 4 would predict a second shot the host never
+    /// took.
+    public const int Protocol = 5;
 
     /// A session name nobody on another protocol can find. Keep every
     /// StartGameArgs.SessionName going through here rather than passing a

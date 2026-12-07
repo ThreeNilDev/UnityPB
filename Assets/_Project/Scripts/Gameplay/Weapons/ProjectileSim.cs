@@ -133,16 +133,34 @@ public static class ProjectileSim
     /// seconds at a 20 Hz step. Adding carries the remainder and gives 80 at
     /// any step size.
     ///
-    /// The floor bounds the debt to one interval. Without it a single long
-    /// step would leave the marker owing shots it then fires in a burst after
-    /// the trigger has already been released.
+    /// The debt still has to be bounded, or a marker idle for a minute owes a
+    /// minute of shots and fires them in a burst after the trigger has been
+    /// released. The bound is the second line: if adding the interval leaves
+    /// the deadline at or before now, the next tick would fire again, so put
+    /// it a full interval past now instead.
+    ///
+    /// **That line is a fix, and the bug it fixes was "a tap shoots twice".**
+    /// The bound used to be a floor of `simulationTime - interval` under the
+    /// Max, which after an idle gap resolved to exactly `simulationTime` --
+    /// and the gate below is `<`, so the next tick was already past it. Every
+    /// burst therefore opened with two shots one tick apart.
+    ///
+    /// It survived its own test because the test started the clock at zero,
+    /// where `nextFireTime` of 0 is *above* `simulationTime - interval` and
+    /// the floor never applied. In play the tick clock is tens of seconds in
+    /// and the floor always applies. If a timing test cannot fail, start its
+    /// clock somewhere other than the origin.
     public static bool TryFire(ref float nextFireTime, float simulationTime, float shotsPerSecond)
     {
         if (shotsPerSecond <= 0f || simulationTime < nextFireTime)
             return false;
 
         float interval = 1f / shotsPerSecond;
-        nextFireTime = Mathf.Max(nextFireTime, simulationTime - interval) + interval;
+
+        nextFireTime += interval;
+        if (nextFireTime <= simulationTime)
+            nextFireTime = simulationTime + interval;
+
         return true;
     }
 

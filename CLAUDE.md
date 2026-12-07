@@ -485,8 +485,29 @@ Three pieces, and the split between them is the whole design:
   away however far past the deadline the tick landed, so the fire rate
   depended on the step size: 8 shots a second came out as 72 in ten seconds
   at 50 fps, 75 at 60, and **67 at 20**. Adding carries the remainder and
-  gives 81 at every step size tested — 80 intervals plus the shot at the
-  first tick.
+  gives 80 at every step size tested.
+- **Adding needs the debt bounded, and the bound was wrong: a tap shot
+  twice.** Found by Chris 2026-12-07, after everything else here was working.
+  A marker idle for a minute owes a minute of shots, so adding the interval
+  has to be floored somewhere. The floor was `simulationTime - interval`,
+  which after any idle gap resolves to **exactly `simulationTime`** once the
+  interval is added back — and the gate is `simulationTime < nextFireTime`, so
+  the very next tick is already past it. Every burst therefore opened with two
+  shots one tick apart, then settled into the right cadence.
+  The floor is now the other side of the comparison: add the interval, and if
+  that still leaves the deadline at or before now, put it a full interval past
+  now. One shot per tap, the remainder still carried, the debt still bounded.
+  **It survived its own test because the test started the clock at zero**,
+  where `nextFireTime` of 0 is above `simulationTime - interval` and the floor
+  never applies. In play the tick clock is tens of seconds in and the floor
+  always applies. Re-run at tick 600 and tick 30000 it fails immediately: two
+  shots from a one-tick tap at 60 Hz, one shot at tick 1. **So start a timing
+  test's clock somewhere other than the origin** — zero is a special case for
+  anything that compares an absolute time against a stored one, the same way
+  it was a fixed point of the spread hash two bullets down.
+  Both markers got the fix from one edit, `ProjectileSim` being shared, which
+  is the arrangement earning its keep: `TestArena` had the same double and
+  nobody had noticed.
 - **`radius` and `hitLayers` are on `WeaponData`**, having been on the ball
   back when the ball simulated. `hitLayers` is Default + Hitbox and
   deliberately **not** Body: a shot has to pass through the capsule a body
@@ -1261,9 +1282,12 @@ design decisions below without asking Chris.
 - **Netcode: Photon Fusion 2, decided.** Host mode while developing, dedicated
   server later. Internet Quick Play/matchmaking, not LAN-by-IP. Paid tiers OK
   if it grows.
-- **Protocol version: `Core/NetVersion.cs`, now `Protocol = 4`.** Set to 1 on
-  2026-12-06; 2 when shooting went on the wire, 3 when the aim did and 4 when
-  `NetMarker` grew its shot counters, all three on 2026-12-07.
+- **Protocol version: `Core/NetVersion.cs`, now `Protocol = 5`.** Set to 1 on
+  2026-12-06; 2 when shooting went on the wire, 3 when the aim did, 4 when
+  `NetMarker` grew its shot counters and 5 when the trigger stopped doubling
+  the first shot of a burst, all four on 2026-12-07. That last one changed no
+  wire layout at all, and still needed a bump: the shooter predicts its own
+  fire, so a peer on 4 would predict a second shot the host never took.
   Chris asked for it up front so it would not be forgotten at merge time. It
   guards against mismatched builds misreading each other's packed input,
   which errors on neither machine and so reads as a gameplay bug. Bump it for
