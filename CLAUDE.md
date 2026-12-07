@@ -151,18 +151,22 @@ pull, and nothing to land while a bot runs about.
   `PlayerMovement.LastFallDistance` is there to tune against, but nothing is
   hurt by landing. `Health.ApplyDamage` is now the channel for it, so that is
   a small component rather than a rewrite.
-- **Shooting: the long-running "some shots don't register" is diagnosed and
-  fixed, and the fix is untested. 2026-12-07.** `TestArena` is verified after
-  the trajectory rewrite — five torso hits still kill. `NetworkArena` went
-  through four reported faults; the first three are fixed and confirmed:
-  the camera-pivot pitch bug, the accumulated look-delta drift, and no
-  crosshair against a weapon that drops 0.55 m over 20 m.
-  **The fourth was never netcode at all**: `SimpleKCC`'s runtime collider was
-  on Default, in the weapon's `hitLayers`, so every shot stopped on the body
-  capsule before it reached a hitbox. See "Over the wire" for the whole of
-  it. The counters are what found it — "101 fired, 101 struck, 0 hit" with
-  the local and host numbers **agreeing exactly**, which clears the wire in
-  one reading. Fixed and not yet played.
+- **Shooting works, over the wire, both directions. 2026-12-07.** The
+  long-running "some shots don't register" is found, fixed and played:
+  Chris's reading afterwards was `7 fired, 7 struck, 6 hit`, and the one
+  miss is the arc rather than the code. `TestArena` is verified too — five
+  torso hits still kill.
+  Four faults in all, and it is worth knowing which was which, because three
+  of them sent us to the netcode and only two belonged there: the
+  camera-pivot pitch bug, the accumulated look-delta drift, no crosshair
+  against a weapon that drops 0.55 m over 20 m, and finally **`SimpleKCC`'s
+  runtime collider sitting on a layer the weapon shoots**, which was not
+  netcode at all. See "Over the wire" for that one in full, and known risk 9
+  for the rule it leaves behind.
+  **What settled it was the counters**, and specifically that the local and
+  host numbers *agreed exactly* — "101 fired, 101 struck, 0 hit" on both
+  sides clears the wire in one reading and says the fault is geometry. That
+  is the thing to do first next time.
   Two suspects reading cleared, worth not re-checking: neither the `Splat`
   prefab nor the `Paintball` prefab has a collider, so paint cannot block
   later shots and shots cannot hit each other's balls.
@@ -753,6 +757,14 @@ here.**
   needed), and off on your own body — the hitboxes are not children of the
   visual, so hiding the body left them behind and your own torso sits in
   front of your own eyes.
+  It uses **`DestroyImmediate`** on the primitive's collider, and that is not
+  a style choice. `CreatePrimitive` always brings one, `Destroy` only queues
+  it for the end of the frame, and in between the zone view is a solid
+  collider on layer 0 — in the weapon's `hitLayers`. A shot in that frame
+  stops on the debug view instead of reaching the hitbox under it. One frame
+  is the worst length of time for that bug to last: unreproducible, and the
+  symptom is a shot that did not count. `NetMarker`'s collider check caught
+  it on the first run, which is the check earning its keep.
 - **Splats are the size of the ball, not the size of the body.** 0.1 to
   0.16 m as of 2026-12-07, down from 0.3 to 0.6, which was wider than the
   torso hitbox they were usually drawn on. A splat that covers the body can
