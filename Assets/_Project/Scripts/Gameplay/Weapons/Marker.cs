@@ -21,6 +21,11 @@ public class Marker : MonoBehaviour
     private float nextFireTime;
     private Action<Paintball> returnToPool;
 
+    /// Which shot this is, and the only input to its spread. A plain counter
+    /// here; under Fusion it is the tick, so re-running a tick re-fires the
+    /// same shot rather than a fresh one.
+    private int shotSeed;
+
     public void SetTrigger(bool held) => triggerHeld = held;
 
     private void Awake()
@@ -61,12 +66,11 @@ public class Marker : MonoBehaviour
             return;
         }
 
-        float s = data.SpreadDegrees;
-        Quaternion spread = Quaternion.Euler(
-            UnityEngine.Random.Range(-s, s),
-            UnityEngine.Random.Range(-s, s),
-            0f
-        );
+        // Deterministic, not rolled: see WeaponSpread. TestArena has no
+        // runner in it, but it is where the mechanic is proved, so it uses
+        // the same shot the networked marker will.
+        Quaternion spread = WeaponSpread.Rotation(data.SpreadDegrees, shotSeed);
+        shotSeed++;
         Vector3 direction = muzzle.rotation * spread * Vector3.forward;
 
         ball.Launch(
