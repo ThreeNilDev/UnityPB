@@ -1,0 +1,191 @@
+using UnityEngine;
+
+/*
+ * Drives a humanoid body's Animator from what the body is already doing.
+ *
+ * Presentation only. It reads movement, stance, look and the ability loadout,
+ * and decides nothing: no gameplay system reads anything back from here. That
+ * is what keeps animation off the netcode's critical path — under Fusion this
+ * moves to Render() and reads [Networked] state instead, and the simulation
+ * does not change. The one thing that matters to gameplay is a side effect:
+ * the hitboxes ride on the bones, so the pose this produces is the shape that
+ * can be shot. That is why the Animator is set to AlwaysAnimate, below.
+ *
+ * Two ways to pose the body, picked once in Start:
+ *
+ *   - Clips. If the Animator's controller has any real clip in it — a Mixamo
+ *     download or a Kinect capture dropped into the override controller —
+ *     the Animator runs and this feeds it parameters.
+ *   - Placeholder. If every slot is still the empty stand-in clip, the
+ *     Animator is switched off and PlaceholderPose bends the mannequin's
+ *     bones by hand, so the body walks, crouches and lies down before anybody
+ *     has downloaded anything. Stand-in, not a substitute: it only knows the
+ *     mannequin's own skeleton.
+ *
+ * The Animator parameters, which the generated controller expects:
+ *
+ *   MoveX, MoveZ   local planar velocity, m/s (strafe, forward)
+ *   Speed          planar speed, m/s
+ *   Stance         0 standing, 1 crouched, 2 prone (the Stance enum's order)
+ *   Airborne       off the ground for longer than a ramp flicker
+ *   VerticalSpeed  m/s, + up
+ *   LookPitch      degrees, + down — for an aim-offset layer later
+ *   Gesture        trigger, fired once per successful ability cast
+ *   GestureKind    0 magic, 1 tech (AbilityKind's order)
+ */
+public class CharacterAnimator : MonoBehaviour
+{
+    [Tooltip("The Animator on the model. Its Avatar must be humanoid for Mixamo and Kinect clips to retarget onto it.")]
+    [SerializeField]
+    private Animator animator;
+
+    [Tooltip("The model's root: the Avatar's root object, with the feet at its origin.")]
+    [SerializeField]
+    private Transform model;
+
+    [SerializeField]
+    private PlayerMovement movement;
+
+    [SerializeField]
+    private PlayerStance stance;
+
+    [SerializeField]
+    private PlayerLook look;
+
+    [SerializeField]
+    private Combatant combatant;
+
+    [Tooltip("Optional. Fires the cast gesture when an ability goes off.")]
+    [SerializeField]
+    private AbilityLoadout abilities;
+
+    [Tooltip("Optional. The hand-posed stand-in, used while no clips are assigned.")]
+    [SerializeField]
+    private PlaceholderPose placeholder;
+
+    [Tooltip("Where the feet are in the body's local space. The body's pivot is the centre of the standing capsule, 1 m up, and the CharacterController stands its skin width (0.08) off the floor — the same compensation PlayerVisual makes for the capsule.")]
+    [SerializeField]
+    private float feetY = -1.08f;
+
+    [Tooltip("How long the body must be off the ground before it counts as airborne. CharacterController.isGrounded flickers on ramps and floor joins; without this the legs would twitch into the fall pose on every one.")]
+    [SerializeField]
+    private float airborneAfter = 0.12f;
+
+    [Tooltip("Smoothing on the move parameters, so blend trees do not snap.")]
+    [SerializeField]
+    private float dampTime = 0.1f;
+
+    private static readonly int MoveXId = Animator.StringToHash("MoveX");
+    private static readonly int MoveZId = Animator.StringToHash("MoveZ");
+    private static readonly int SpeedId = Animator.StringToHash("Speed");
+    private static readonly int StanceId = Animator.StringToHash("Stance");
+    private static readonly int AirborneId = Animator.StringToHash("Airborne");
+    private static readonly int VerticalSpeedId = Animator.StringToHash("VerticalSpeed");
+    private static readonly int LookPitchId = Animator.StringToHash("LookPitch");
+    private static readonly int GestureId = Animator.StringToHash("Gesture");
+    private static readonly int GestureKindId = Animator.StringToHash("GestureKind");
+
+    private float ungroundedFor;
+    private int seenActivations;
+
+    /// True when real clips are driving the body, false when the placeholder is.
+    public bool UsingClips { get; private set; }
+
+    // Read by PlaceholderPose, which runs in LateUpdate after this.
+    public Vector3 LocalVelocity { get; private set; }
+    public Stance CurrentStance { get; private set; }
+    public bool Airborne { get; private set; }
+    public float LookPitch { get; private set; }
+
+    /// Counts up once per cast; PlaceholderPose plays its own gesture off it.
+    public int Gestures { get; private set; }
+    public AbilityKind LastGestureKind { get; private set; }
+
+    private void Start()
+    {
+        UsingClips = HasRealClips(animator);
+
+        if (animator != null)
+        {
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            animator.enabled = UsingClips;
+        }
+
+        if (placeholder != null)
+            placeholder.enabled = !UsingClips;
+
+        if (abilities != null)
+            seenActivations = abilities.Activations;
+    }
+
+    /// Whether the controller has anything in it but the empty stand-ins.
+    /// An override controller reports its overrides here, so filling in even
+    /// one slot of it counts.
+    public static bool HasRealClips(Animator target)
+    {
+        if (target == null || target.runtimeAnimatorController == null || target.avatar == null)
+            return false;
+
+        AnimationClip[] clips = target.runtimeAnimatorController.animationClips;
+        for (int i = 0; i < clips.Length; i++)
+            if (clips[i] != null && !clips[i].empty)
+                return true;
+
+        return false;
+    }
+
+    private void Update()
+    {
+        Vector3 world = combatant != null ? combatant.Velocity : Vector3.zero;
+        world.y = 0f;
+        LocalVelocity = transform.InverseTransformDirection(world);
+        CurrentStance = stance != null ? stance.Current : Stance.Standing;
+        LookPitch = look != null ? look.Pitch : 0f;
+
+        bool grounded = movement == null || movement.IsGrounded;
+        ungroundedFor = grounded ? 0f : ungroundedFor + Time.deltaTime;
+        float vertical = movement != null ? movement.VerticalVelocity : 0f;
+
+        // A jump is airborne from its first frame, or the take-off would wait
+        // out the flicker filter and look late.
+        Airborne = ungroundedFor > airborneAfter || (!grounded && vertical > 1f);
+
+        if (abilities != null && abilities.Activations != seenActivations)
+        {
+            seenActivations = abilities.Activations;
+            LastGestureKind = abilities.LastActivatedKind;
+            Gestures++;
+
+            if (UsingClips && animator.isActiveAndEnabled)
+            {
+                animator.SetInteger(GestureKindId, (int)LastGestureKind);
+                animator.SetTrigger(GestureId);
+            }
+        }
+
+        if (!UsingClips || animator == null || !animator.isActiveAndEnabled)
+            return;
+
+        float dt = Time.deltaTime;
+        animator.SetFloat(MoveXId, LocalVelocity.x, dampTime, dt);
+        animator.SetFloat(MoveZId, LocalVelocity.z, dampTime, dt);
+        animator.SetFloat(SpeedId, LocalVelocity.magnitude, dampTime, dt);
+        animator.SetInteger(StanceId, (int)CurrentStance);
+        animator.SetBool(AirborneId, Airborne);
+        animator.SetFloat(VerticalSpeedId, vertical);
+        animator.SetFloat(LookPitchId, LookPitch);
+    }
+
+    private void LateUpdate()
+    {
+        if (model == null)
+            return;
+
+        // Feet on the floor, and along with the collider when cover leans it
+        // sideways, so what is drawn stays where the capsule is. The same job
+        // PlayerVisual does for the capsule body.
+        Vector3 lean = movement != null ? movement.ColliderOffset : Vector3.zero;
+        model.localPosition = new Vector3(lean.x, feetY, lean.z);
+    }
+}

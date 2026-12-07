@@ -63,6 +63,17 @@ public class AbilityLoadout : MonoBehaviour
     private string lastRefusal;
 
     public int SlotCount => slots != null ? slots.Length : 0;
+
+    /// How many casts have gone through on this body, ever. Presentation
+    /// watches it change rather than subscribing to an event, which is the
+    /// shape a [Networked] counter will have under Fusion: a client that
+    /// missed a tick still sees the number move, and nothing in the
+    /// simulation has to know anybody is watching. CharacterAnimator plays a
+    /// cast gesture off it.
+    public int Activations { get; private set; }
+
+    /// What the most recent successful cast was, for choosing its gesture.
+    public AbilityKind LastActivatedKind { get; private set; }
     public Essence Essence => essence;
 
     public AbilityData Slot(int index) =>
@@ -233,6 +244,8 @@ public class AbilityLoadout : MonoBehaviour
         }
 
         lastRefusal = null;
+        Activations++;
+        LastActivatedKind = ability.Kind;
 
         if (!ability.Sustained)
             return;

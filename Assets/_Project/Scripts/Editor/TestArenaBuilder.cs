@@ -62,6 +62,32 @@ public static class TestArenaBuilder
 
     private static bool SpawnBots => EditorPrefs.GetBool(BotsPref, false);
 
+    // Humanoid bodies on by default: a jointed mannequin with hitboxes on its
+    // bones, so arms and legs can be shot separately. Untick to go back to
+    // the capsule with three boxes per stance, which is the escape hatch if
+    // the animated body misbehaves — the rest of the game does not care
+    // which one it gets.
+    private const string HumanoidMenu = "Tools/UnityPB/Humanoid Bodies";
+    private const string HumanoidPref = "UnityPB.HumanoidBodies";
+
+    private static bool HumanoidBodies => EditorPrefs.GetBool(HumanoidPref, true);
+
+    [MenuItem(HumanoidMenu)]
+    private static void ToggleHumanoid() => EditorPrefs.SetBool(HumanoidPref, !HumanoidBodies);
+
+    [MenuItem(HumanoidMenu, validate = true)]
+    private static bool ToggleHumanoidChecked()
+    {
+        Menu.SetChecked(HumanoidMenu, HumanoidBodies);
+        return true;
+    }
+
+    // Made once per build and shared by the player and every bot.
+    private static Avatar mannequinAvatar;
+    private static RuntimeAnimatorController characterClips;
+    private static Material jointMaterial;
+    private static Material mannequinMaterial;
+
     [MenuItem(BotsMenu)]
     private static void ToggleBots() => EditorPrefs.SetBool(BotsPref, !SpawnBots);
 
@@ -140,6 +166,15 @@ public static class TestArenaBuilder
         Paintball ballPrefab = MakeBallPrefab(paint);
         GameObject splatPrefab = MakeSplatPrefab(paint);
         Button markerPrefab = MakeCoverMarkerPrefab();
+
+        mannequinAvatar = null;
+        if (HumanoidBodies)
+        {
+            mannequinAvatar = CharacterBuilder.MakeAvatar();
+            characterClips = CharacterBuilder.MakeAnimation();
+            jointMaterial = MakeMaterial("Joint", new Color(0.12f, 0.12f, 0.14f));
+            mannequinMaterial = MakeMaterial("Mannequin", new Color(0.6f, 0.6f, 0.6f));
+        }
 
         GameObject playerPrefab = MakeBodyPrefab("Player", true, stances, coverSettings, weapon, damage, gun, move, look, attack, crouch, coverSelect, jump, abilityActions, new AbilityData[] { teleport, wired, null, null });
         GameObject botPrefab = MakeBodyPrefab("Bot", false, stances, coverSettings, weapon, damage, gun, null, null, null, null, null, null, null, new AbilityData[4]);
@@ -736,28 +771,50 @@ public static class TestArenaBuilder
         controller.radius = 0.4f;
         controller.center = Vector3.zero;
 
-        // Visual: a unit capsule, which PlayerVisual rescales to match the controller.
-        GameObject visual = Primitive(PrimitiveType.Capsule, "Visual", root.transform, Vector3.zero, Vector3.one, null);
+        // Visual: either a unit capsule, which PlayerVisual rescales to match
+        // the controller, or the jointed mannequin, which CharacterAnimator
+        // keeps on the floor and the animation bends.
+        bool humanoid = HumanoidBodies && mannequinAvatar != null;
+        GameObject visual;
+        if (humanoid)
+        {
+            visual = CharacterBuilder.MakeMannequin(root.transform, mannequinMaterial, jointMaterial, human, HitboxLayer, mannequinAvatar, characterClips);
+            // Where CharacterAnimator will put it, so the prefab looks right
+            // in the editor and not only in Play.
+            visual.transform.localPosition = new Vector3(0f, -1.08f, 0f);
+        }
+        else
+        {
+            visual = Primitive(PrimitiveType.Capsule, "Visual", root.transform, Vector3.zero, Vector3.one, null);
+        }
 
         Transform pivot = Child("CameraPivot", root.transform, new Vector3(0f, 0.7f, 0f));
         Transform gunArm = Child("GunArm", pivot, new Vector3(0.25f, -0.2f, 0.3f));
         Primitive(PrimitiveType.Cube, "Viewmodel", gunArm, new Vector3(0f, 0f, 0.25f), new Vector3(0.08f, 0.1f, 0.5f), gunMat);
         Transform muzzle = Child("Muzzle", gunArm, new Vector3(0f, 0f, 0.55f));
 
-        // Hitboxes: one set per stance. Feet are at y = -1 in this space.
-        Transform hitboxRoot = Child("Hitboxes", root.transform, Vector3.zero);
-        GameObject standing = Child("Standing", hitboxRoot, Vector3.zero).gameObject;
-        HitboxBox(standing.transform, HitZone.Legs, new Vector3(0f, -0.55f, 0f), new Vector3(0.5f, 0.9f, 0.4f));
-        HitboxBox(standing.transform, HitZone.Torso, new Vector3(0f, 0.25f, 0f), new Vector3(0.6f, 0.7f, 0.4f));
-        HitboxSphere(standing.transform, HitZone.Head, new Vector3(0f, 0.75f, 0f), 0.15f);
-        GameObject crouched = Child("Crouched", hitboxRoot, Vector3.zero).gameObject;
-        HitboxBox(crouched.transform, HitZone.Legs, new Vector3(0f, -0.8f, 0.1f), new Vector3(0.5f, 0.4f, 0.6f));
-        HitboxBox(crouched.transform, HitZone.Torso, new Vector3(0f, -0.35f, 0f), new Vector3(0.6f, 0.5f, 0.4f));
-        HitboxSphere(crouched.transform, HitZone.Head, new Vector3(0f, 0.05f, 0f), 0.15f);
-        GameObject prone = Child("Prone", hitboxRoot, Vector3.zero).gameObject;
-        HitboxBox(prone.transform, HitZone.Legs, new Vector3(0f, -0.85f, -0.7f), new Vector3(0.5f, 0.3f, 0.9f));
-        HitboxBox(prone.transform, HitZone.Torso, new Vector3(0f, -0.8f, 0.1f), new Vector3(0.6f, 0.35f, 0.7f));
-        HitboxSphere(prone.transform, HitZone.Head, new Vector3(0f, -0.75f, 0.6f), 0.15f);
+        // Hitboxes. On the mannequin they are already on its bones, and the
+        // model itself is the root that is switched off when the body is out,
+        // so the pose moves them and there are no stance sets to swap. On the
+        // capsule, one set per stance, swapped by PlayerStance. Feet are at
+        // y = -1 in this space.
+        Transform hitboxRoot = humanoid ? visual.transform : Child("Hitboxes", root.transform, Vector3.zero);
+        GameObject standing = null, crouched = null, prone = null;
+        if (!humanoid)
+        {
+            standing = Child("Standing", hitboxRoot, Vector3.zero).gameObject;
+            HitboxBox(standing.transform, HitZone.Legs, new Vector3(0f, -0.55f, 0f), new Vector3(0.5f, 0.9f, 0.4f));
+            HitboxBox(standing.transform, HitZone.Torso, new Vector3(0f, 0.25f, 0f), new Vector3(0.6f, 0.7f, 0.4f));
+            HitboxSphere(standing.transform, HitZone.Head, new Vector3(0f, 0.75f, 0f), 0.15f);
+            crouched = Child("Crouched", hitboxRoot, Vector3.zero).gameObject;
+            HitboxBox(crouched.transform, HitZone.Legs, new Vector3(0f, -0.8f, 0.1f), new Vector3(0.5f, 0.4f, 0.6f));
+            HitboxBox(crouched.transform, HitZone.Torso, new Vector3(0f, -0.35f, 0f), new Vector3(0.6f, 0.5f, 0.4f));
+            HitboxSphere(crouched.transform, HitZone.Head, new Vector3(0f, 0.05f, 0f), 0.15f);
+            prone = Child("Prone", hitboxRoot, Vector3.zero).gameObject;
+            HitboxBox(prone.transform, HitZone.Legs, new Vector3(0f, -0.85f, -0.7f), new Vector3(0.5f, 0.3f, 0.9f));
+            HitboxBox(prone.transform, HitZone.Torso, new Vector3(0f, -0.8f, 0.1f), new Vector3(0.6f, 0.35f, 0.7f));
+            HitboxSphere(prone.transform, HitZone.Head, new Vector3(0f, -0.75f, 0.6f), 0.15f);
+        }
 
         PlayerMovement movement = root.AddComponent<PlayerMovement>();
 
@@ -774,9 +831,12 @@ public static class TestArenaBuilder
         Set(stance, "crouchedHitboxes", crouched);
         Set(stance, "proneHitboxes", prone);
 
-        PlayerVisual playerVisual = root.AddComponent<PlayerVisual>();
-        Set(playerVisual, "visual", visual.transform);
-        Set(playerVisual, "hitboxRoot", hitboxRoot);
+        if (!humanoid)
+        {
+            PlayerVisual playerVisual = root.AddComponent<PlayerVisual>();
+            Set(playerVisual, "visual", visual.transform);
+            Set(playerVisual, "hitboxRoot", hitboxRoot);
+        }
 
         Combatant combatant = root.AddComponent<Combatant>(); // adds Health and Team
         Set(combatant, "hitboxRoot", hitboxRoot.gameObject);
@@ -816,6 +876,21 @@ public static class TestArenaBuilder
         Set(loadout, "stateMachine", machine);
         Set(loadout, "combatant", combatant);
         SetArray(loadout, "slots", abilities);
+
+        if (humanoid)
+        {
+            CharacterAnimator animator = root.AddComponent<CharacterAnimator>();
+            Set(animator, "animator", visual.GetComponent<Animator>());
+            Set(animator, "model", visual.transform);
+            Set(animator, "movement", movement);
+            Set(animator, "stance", stance);
+            Set(animator, "look", playerLook);
+            Set(animator, "combatant", combatant);
+            Set(animator, "abilities", loadout);
+            PlaceholderPose pose = visual.GetComponent<PlaceholderPose>();
+            Set(animator, "placeholder", pose);
+            Set(pose, "driver", animator);
+        }
 
         EliminationHandler elimination = root.AddComponent<EliminationHandler>();
         MonoBehaviour[] toDisable;
@@ -1509,7 +1584,21 @@ public static class TestArenaBuilder
         go.transform.rotation = Quaternion.LookRotation(team == TeamId.Red ? Vector3.forward : Vector3.back);
         Set(go.GetComponent<Team>(), "id", (int)team);
         Set(go.GetComponent<Marker>(), "pool", pool);
-        go.transform.Find("Visual").GetComponent<Renderer>().sharedMaterial = colour;
+        Transform capsule = go.transform.Find("Visual");
+        if (capsule != null)
+        {
+            capsule.GetComponent<Renderer>().sharedMaterial = colour;
+        }
+        else
+        {
+            // The mannequin: team colour on the body, joints and visor left
+            // dark so the shape of the limbs reads against it.
+            Transform model = go.transform.Find(CharacterBuilder.ModelName);
+            if (model != null)
+                foreach (Renderer r in model.GetComponentsInChildren<Renderer>(true))
+                    if (r.sharedMaterial == null || r.sharedMaterial.name == "Mannequin")
+                        r.sharedMaterial = colour;
+        }
         return go;
     }
 
