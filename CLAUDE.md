@@ -461,12 +461,20 @@ Three pieces, and the split between them is the whole design:
 - **Shots are stepped before the trigger is read**, so a shot fired this
   step starts moving on the next one. A part-step would make the flight
   depend on where in the step the trigger happened to land.
-- **`maxShotsInFlight` (16) is a ceiling, and a full buffer drops the
+- **`maxShotsInFlight` (32) is a ceiling, and a full buffer drops the
   shot** rather than reusing the oldest slot. Under Fusion this is the size
   of a networked array, so it has to be a number; and hitting it means the
   fire rate and the lifetime together allow more shots than the buffer
   holds, which is a number to fix rather than something to paper over by
   deleting a shot in flight.
+  It has to be at least `shotsPerSecond` x `maxLifetime`, and the marker's
+  own numbers make that close: 8 a second for 3 seconds is **24 in the air**
+  before the oldest expires. I first set it to 16, which would have dropped
+  shots 17 to 24 of any burst that hit nothing — and would never have shown
+  up in normal play, because almost every shot hits something inside a 58 m
+  arena in about a second. Firing at the sky is what finds it. `Marker`
+  warns at startup, with the numbers, if the ceiling is below what the
+  weapon can produce.
 - **The trigger is both a level and a latch.** An automatic weapon fires on
   the level, but the states set the trigger from `Update` and set it back to
   false there too, so a tap shorter than one fixed step would be dropped

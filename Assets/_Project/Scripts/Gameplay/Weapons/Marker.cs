@@ -39,9 +39,9 @@ public class Marker : MonoBehaviour
     [SerializeField]
     private GameObject owner;
 
-    [Tooltip("How many of this marker's shots can be in the air at once. A hard ceiling on purpose: under Fusion this is the size of a networked buffer, so it has to be a number and not a list that grows.")]
+    [Tooltip("How many of this marker's shots can be in the air at once. A hard ceiling on purpose: under Fusion this is the size of a networked buffer, so it has to be a number and not a list that grows. Keep it above shotsPerSecond x maxLifetime, or a burst into open air runs out of slots.")]
     [SerializeField]
-    private int maxShotsInFlight = 16;
+    private int maxShotsInFlight = 32;
 
     /// Every shot this marker has in the air. This array is the only state
     /// there is -- a slot with TimeLeft above zero is a live shot, and
@@ -116,6 +116,33 @@ public class Marker : MonoBehaviour
         int capacity = Mathf.Max(1, maxShotsInFlight);
         shots = new Shot[capacity];
         views = new Paintball[capacity];
+
+        WarnIfBufferTooSmall(capacity);
+    }
+
+    /// A full buffer drops shots, and it would do it silently -- the trigger
+    /// still clicks and nothing appears. So say so once at startup, with the
+    /// numbers, rather than per shot in a hot path.
+    ///
+    /// The marker's own numbers make this close: 8 shots a second with a 3
+    /// second lifetime is 24 in the air before the oldest expires, which a
+    /// ceiling of 16 would not have held. Nothing noticed because almost
+    /// every shot hits something inside a 58 m arena long before its
+    /// lifetime runs out -- firing at the sky is what would have found it.
+    private void WarnIfBufferTooSmall(int capacity)
+    {
+        if (data == null || data.ShotsPerSecond <= 0f || data.MaxLifetime <= 0f)
+            return;
+
+        int needed = Mathf.CeilToInt(data.ShotsPerSecond * data.MaxLifetime);
+        if (capacity >= needed)
+            return;
+
+        Debug.LogWarning(
+            $"{name}: maxShotsInFlight is {capacity} but {data.name} fires "
+                + $"{data.ShotsPerSecond}/s for {data.MaxLifetime}s, which is {needed} "
+                + "in the air at once. A sustained burst that hits nothing will drop shots.",
+            this);
     }
 
     private void OnDisable() => ClearAll();
