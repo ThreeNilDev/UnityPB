@@ -52,6 +52,14 @@ public class NetPlayer : NetworkBehaviour
         if (body != null)
             body.SetActive(!mine);
 
+        // The zone view goes with it. The hitboxes are not children of the
+        // visual, so hiding the body leaves them behind -- and your own
+        // torso box is 0.4 m in front of your own eyes, which fills the
+        // screen with translucent orange. Other people's are the ones worth
+        // seeing.
+        if (mine && TryGetComponent(out HitboxView zones))
+            zones.enabled = false;
+
         if (mine)
             Local = this;
 

@@ -900,6 +900,13 @@ public static class TestArenaBuilder
         foreach (Hitbox hitbox in hitboxRoot.GetComponentsInChildren<Hitbox>(true))
             hitbox.gameObject.layer = HitboxLayer;
 
+        // Off here, unlike NetworkArena. This arena is where movement and
+        // cover get played, and a field of translucent boxes over every bot
+        // is noise while doing that. Tick HitboxView on a body in the
+        // Hierarchy to see the zones; it takes effect on the next Play and
+        // needs no rebuild.
+        Set(root.AddComponent<HitboxView>(), "visible", false);
+
         return SavePrefab(root, name);
     }
 
@@ -1014,6 +1021,11 @@ public static class TestArenaBuilder
         Set(pool, "prefab", ballPrefab);
         SplatManager splats = new GameObject("Splats").AddComponent<SplatManager>();
         Set(splats, "splatPrefab", splatPrefab);
+
+        // Explicit for the same reason hitLayers is: the committed scene
+        // holds the old 0.3-0.6, and a serialised value wins over a field
+        // initialiser.
+        Set(splats, "sizeRange", new Vector2(0.1f, 0.16f));
 
         GameObject debug = new GameObject("Debug");
         DebugHud hud = debug.AddComponent<DebugHud>();
@@ -1782,6 +1794,8 @@ public static class TestArenaBuilder
     private static void Set(Object target, string field, float value) => Apply(target, field, p => p.floatValue = value);
     private static void Set(Object target, string field, int value) => Apply(target, field, p => p.intValue = value);
     private static void Set(Object target, string field, Vector3 value) => Apply(target, field, p => p.vector3Value = value);
+    private static void Set(Object target, string field, Vector2 value) => Apply(target, field, p => p.vector2Value = value);
+    private static void Set(Object target, string field, bool value) => Apply(target, field, p => p.boolValue = value);
     private static void SetMask(Object target, string field, int mask) => Apply(target, field, p => p.intValue = mask);
 
     private static void SetArray(Object target, string field, Object[] values)

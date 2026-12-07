@@ -37,6 +37,7 @@ public static class NetworkArenaBuilder
     private const string DamageSettingsPath = Root + "/Settings/DamageSettings.asset";
     private const string BallPath = Root + "/Prefabs/Paintball.prefab";
     private const string SplatPath = Root + "/Prefabs/Splat.prefab";
+    private const string FontPath = "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset";
 
     /// Must match TestArenaBuilder's. The layers themselves are committed in
     /// TagManager.asset, so nothing here creates them; what matters is that a
@@ -189,6 +190,16 @@ public static class NetworkArenaBuilder
         foreach (Hitbox hitbox in hitboxes.GetComponentsInChildren<Hitbox>(true))
             hitbox.gameObject.layer = HitboxLayer;
 
+        // The zone view, on by default here. This arena exists to check that
+        // shooting works, and "which part did I hit" is half of that -- so
+        // the hittable shape is drawn rather than left to be imagined. Untick
+        // HitboxView on the body in the Hierarchy to turn it off.
+        //
+        // It is also how the gap between the capsule you see and the box you
+        // can hit became visible at all: 0.7 m across against 0.4 m deep.
+        // See HitboxView's own header.
+        root.AddComponent<HitboxView>();
+
         // Health is a plain MonoBehaviour and stays one: TestArena has no
         // runner in it and the same component has to work there. NetHealth
         // beside it is what puts the number on the wire, by mirroring it --
@@ -234,6 +245,121 @@ public static class NetworkArenaBuilder
         // is imported. See the comment in Build.
     }
 
+    // ----------------------------------------------------------- the range
+    //
+    /// Marked ground to measure against.
+    ///
+    /// Chris asked for this on 2026-12-07, and the arc is why it is needed.
+    /// The marker is 60 m/s under full gravity, so aiming dead level drops
+    /// 0.14 m at 10 m, 0.55 m at 20 m and 2.18 m at 40 m; and WeaponData's
+    /// falloff is full damage to 25 m and half past 60 m. Not one of those
+    /// numbers can be checked by eye in a field with nothing in it to measure
+    /// by -- and a 2 m drop, from behind the gun, looks exactly like a shot
+    /// that did not register.
+    ///
+    /// Down the west side rather than the middle, because the middle is full:
+    /// the blocks sit at x -8, 0 and 8, and the step and platform at x -10, so
+    /// x -12.5 is the only clear 45 m run in here.
+    ///
+    /// Nothing on it has a collider. A stripe you can shoot is a stripe that
+    /// stops shots, and the whole purpose of the lane is to shoot down it.
+    private static void BuildRange(Transform field)
+    {
+        const float laneX = -12.5f;
+        const float firingZ = -23f;
+        const int length = 45;
+        const float laneWidth = 1.6f;
+        const float postX = laneX - laneWidth * 0.5f - 0.2f;
+
+        Material pale = MakeMaterial("RangePale", new Color(0.95f, 0.95f, 0.9f));
+        Material dark = MakeMaterial("RangeDark", new Color(0.18f, 0.2f, 0.24f));
+        Material accent = MakeMaterial("RangeAccent", new Color(0.98f, 0.76f, 0.26f));
+
+        Transform range = new GameObject("Range").transform;
+        range.SetParent(field, false);
+
+        // The firing line. Stand with your toes on it and every number down
+        // the lane is the distance from your feet -- which is not the distance
+        // from the muzzle, 0.45 m further forward and 1.6 m up. Close enough
+        // to read falloff by, and worth saying so before somebody chases the
+        // 2% difference.
+        Primitive(PrimitiveType.Cube, "Firing Line", range,
+            new Vector3(laneX, 0.01f, firingZ), new Vector3(laneWidth + 0.8f, 0.02f, 0.25f), accent);
+
+        TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath);
+
+        for (int metres = 5; metres <= length; metres += 5)
+        {
+            float z = firingZ + metres;
+            bool decade = metres % 10 == 0;
+
+            // A stripe across the lane: wide and pale at each ten, narrow and
+            // dark between, so the eye counts in tens without reading.
+            Primitive(PrimitiveType.Cube, $"Mark {metres}", range,
+                new Vector3(laneX, 0.01f, z),
+                new Vector3(laneWidth, 0.02f, decade ? 0.22f : 0.1f),
+                decade ? pale : dark);
+
+            // And a post beside it, because a mark on the floor is useless at
+            // range: at 40 m a 0.22 m stripe is two pixels, and a 2 m post is
+            // still a post.
+            float height = decade ? 2f : 1f;
+            Primitive(PrimitiveType.Cube, $"Post {metres}", range,
+                new Vector3(postX, height * 0.5f, z),
+                new Vector3(0.12f, height, 0.12f),
+                decade ? accent : dark);
+
+            // A band at exactly 1 m up each tall post. The drop figures are in
+            // metres and a body is 1.8 m, so one known height standing in the
+            // scene turns "that went low" into a number.
+            if (decade)
+            {
+                Primitive(PrimitiveType.Cube, $"Metre {metres}", range,
+                    new Vector3(postX, 1f, z), new Vector3(0.2f, 0.05f, 0.2f), pale);
+            }
+
+            if (font != null)
+                RangeLabel(range, font, metres, new Vector3(postX, height + 0.4f, z));
+        }
+
+        if (font == null)
+        {
+            Debug.LogWarning(
+                $"NetworkArenaBuilder: no font at {FontPath}, so the range lane has its marks " +
+                "but no numbers on them.");
+        }
+    }
+
+    /// The distance in metres, standing in the world and facing back down the
+    /// lane at the firing line -- which is where whoever reads it is standing.
+    ///
+    /// A 3D TextMeshPro rather than a canvas label, because the whole value of
+    /// it is being at a known distance. Two details it needs and a UI label
+    /// does not: a RectTransform has to exist before the component is added
+    /// (TMP_Text is a Graphic and requires one), and the rect is in metres
+    /// here, so TMP's default 20 x 5 would be a twenty-metre label.
+    private static void RangeLabel(Transform parent, TMP_FontAsset font, int metres, Vector3 position)
+    {
+        var rect = new GameObject($"Label {metres}", typeof(RectTransform)).GetComponent<RectTransform>();
+        rect.SetParent(parent, false);
+        rect.sizeDelta = new Vector2(3f, 1f);
+
+        TextMeshPro label = rect.gameObject.AddComponent<TextMeshPro>();
+        label.font = font;
+        label.SetText(metres.ToString());
+
+        // Roughly ten font-size units to the metre, so 5 is half-metre
+        // numerals: readable from the firing line and not a billboard at 5 m.
+        label.fontSize = 5f;
+        label.alignment = TextAlignmentOptions.Center;
+        label.color = new Color(0.99f, 0.93f, 0.78f);
+
+        // Turned to face -z. Text reads toward its own forward, and the reader
+        // is south of it.
+        rect.localPosition = position;
+        rect.localRotation = Quaternion.Euler(0f, 180f, 0f);
+    }
+
     // ---------------------------------------------------------------- scene
 
     private static void BuildScene(NetworkObject playerPrefab, Material groundMat, Material blockMat)
@@ -262,6 +388,8 @@ public static class NetworkArenaBuilder
                 Primitive(PrimitiveType.Cube, "Block", field, new Vector3(x, 0.6f, z), new Vector3(3f, 1.2f, 0.8f), blockMat, true);
         Primitive(PrimitiveType.Cube, "Step", field, new Vector3(-10f, 0.25f, 0f), new Vector3(2f, 0.5f, 2f), blockMat, true);
         Primitive(PrimitiveType.Cube, "Platform", field, new Vector3(-10f, 0.75f, 2.5f), new Vector3(2f, 1.5f, 3f), blockMat, true);
+
+        BuildRange(field);
 
         Transform spawns = new GameObject("Spawn Points").transform;
         Transform[] points =
@@ -308,6 +436,12 @@ public static class NetworkArenaBuilder
         {
             SplatManager splats = new GameObject("Splats").AddComponent<SplatManager>();
             Set(splats, "splatPrefab", splatPrefab);
+
+            // Written out rather than left to the field initialiser, because
+            // the generated scene already holds the old 0.3-0.6 and Unity
+            // keeps a serialised value over an initialiser. Same trap as
+            // hitLayers on Marker.asset.
+            Set(splats, "sizeRange", new Vector2(0.1f, 0.16f));
         }
         else
         {
@@ -341,8 +475,7 @@ public static class NetworkArenaBuilder
         // NetLobbyUI falls back to TMP's default font when this is null, so a
         // missing asset costs the look and not the lobby.
         NetLobbyUI lobby = network.AddComponent<NetLobbyUI>();
-        TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(
-            "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset");
+        TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath);
         if (font != null)
             Set(lobby, "font", font);
         else
@@ -517,6 +650,9 @@ public static class NetworkArenaBuilder
 
     private static void Set(Object target, string field, Object value)
         => Write(target, field, p => p.objectReferenceValue = value);
+
+    private static void Set(Object target, string field, Vector2 value)
+        => Write(target, field, p => p.vector2Value = value);
 
     private static void Write(Object target, string field, System.Action<SerializedProperty> write)
     {
