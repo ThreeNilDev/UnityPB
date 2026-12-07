@@ -861,6 +861,29 @@ design decisions below without asking Chris.
   `UnityEngine.Random`/coroutine timers in gameplay sim. Hotspots to migrate:
   deltaTime movement, random spread, coroutine round timers, static `EventBus`
   with GameObject refs, NavMesh run-to-cover state.
+- **`TestArena` stays un-networked, on purpose. Chris, 2026-12-07.** It is
+  where a mechanic gets proved before it is asked to survive a wire: get the
+  movement and the action right there, then upgrade it to netcode. So a
+  gameplay component must keep working with no runner in the scene, which
+  rules out simply making it a `NetworkBehaviour`.
+  **The standing obligation that comes with it**: watch for netcode
+  restrictions while building in the simple arena, because the cost of
+  ignoring them is paid at port time. The rules above are the list — no
+  `Time.deltaTime`, no `UnityEngine.Random`, no coroutine timers in anything
+  that will be simulated.
+  The shape this produces is the one `AbilityLoadout` already uses, and it is
+  worth copying rather than re-inventing per system: **a pure core that takes
+  its input and its delta as arguments, with a thin adapter on each side** —
+  `FixedUpdate` in `TestArena`, `FixedUpdateNetwork` under Fusion.
+- **Shooting is data-driven projectiles, not an object per shot. Chris,
+  2026-12-07.** Paintballs live in a `[Networked]` buffer on the shooter,
+  are simulated in `FixedUpdateNetwork`, and are drawn locally from the pool
+  that already exists. The alternatives were weighed and rejected: a
+  `NetworkObject` per paintball is the quickest to get working and a known
+  scaling trap, with the marker automatic and mobile a target; lag-compensated
+  hitscan is cheapest but throws away travel time and the arc, which is a
+  weapon-design change rather than a port. Range falloff survives all three,
+  so it was not the deciding factor.
 - **100 HP** with per-weapon damage, replacing hit-count health. **Built
   2026-12-06**; the damage section below has the shape of it. Possibly a
   slower pace for mobile.
