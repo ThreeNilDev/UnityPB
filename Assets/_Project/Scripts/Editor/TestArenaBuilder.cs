@@ -300,6 +300,15 @@ public static class TestArenaBuilder
         so.FindProperty("fullDamageRange").floatValue = 25f;
         so.FindProperty("falloffRange").floatValue = 60f;
         so.FindProperty("minimumFraction").floatValue = 0.5f;
+
+        // The shot's own size and what it may hit. These used to be on the
+        // Paintball prefab, back when the ball flew itself. They belong to the
+        // weapon now that the ball is only a view, and Default-plus-Hitbox is
+        // carried over exactly: a shot must pass through the Body layer, or it
+        // would stop on the capsule a body walks around in and never reach the
+        // hitbox that capsule encloses.
+        so.FindProperty("radius").floatValue = 0.05f;
+        so.FindProperty("hitLayers").intValue = (1 << 0) | (1 << HitboxLayer);
         so.ApplyModifiedPropertiesWithoutUndo();
         return asset;
     }
@@ -687,8 +696,6 @@ public static class TestArenaBuilder
     {
         GameObject go = Primitive(PrimitiveType.Sphere, "Paintball", null, Vector3.zero, Vector3.one * 0.1f, paint);
         Paintball ball = go.AddComponent<Paintball>();
-        Set(ball, "radius", 0.05f);
-        SetMask(ball, "hitLayers", (1 << 0) | (1 << HitboxLayer));
         return SavePrefab(go, "Paintball").GetComponent<Paintball>();
     }
 

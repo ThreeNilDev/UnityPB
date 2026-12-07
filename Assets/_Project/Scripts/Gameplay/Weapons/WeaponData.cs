@@ -19,6 +19,12 @@ public class WeaponData : ScriptableObject
     [SerializeField] private float maxLifetime = 3f;
     [SerializeField, Range(0f, 5f)] private float spreadDegrees = 1f;
 
+    [Tooltip("The shot's own size, used by the cast that moves it. Not a hitbox: it is how fat the line between one step and the next is, so a bigger ball is harder to thread through a gap.")]
+    [SerializeField] private float radius = 0.05f;
+
+    [Tooltip("What a shot can hit. Default plus Hitbox, and deliberately not Body: the capsule a body walks around in sits on Body, and a shot that stopped on it would never reach the hitbox it encloses.")]
+    [SerializeField] private LayerMask hitLayers = (1 << 0) | (1 << 9);
+
     [Header("Damage")]
     [Tooltip("Damage for a torso hit at close range, before the hit zone multiplier and before falloff. Against 100 health this is the number that says how many shots a body takes.")]
     [SerializeField] private float damage = 20f;
@@ -37,6 +43,14 @@ public class WeaponData : ScriptableObject
     public float Gravity => gravity;
     public float MaxLifetime => maxLifetime;
     public float SpreadDegrees => spreadDegrees;
+    public float Radius => radius;
+    public LayerMask HitLayers => hitLayers;
+
+    /// The fixed numbers a shot from this weapon flies by, in the form
+    /// ProjectileSim wants them. Built fresh rather than cached: it is three
+    /// field reads into a readonly struct, and a cache would be one more
+    /// thing to invalidate while tuning in the inspector.
+    public ShotRules Rules => new ShotRules(gravity, radius, hitLayers);
 
     public float Damage => damage;
     public float FullDamageRange => fullDamageRange;
