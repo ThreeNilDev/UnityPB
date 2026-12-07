@@ -50,7 +50,7 @@ public class WeaponData : ScriptableObject
     /// ProjectileSim wants them. Built fresh rather than cached: it is three
     /// field reads into a readonly struct, and a cache would be one more
     /// thing to invalidate while tuning in the inspector.
-    public ShotRules Rules => new ShotRules(gravity, radius, hitLayers);
+    public ShotRules Rules => new ShotRules(gravity, radius, hitLayers, maxLifetime);
 
     public float Damage => damage;
     public float FullDamageRange => fullDamageRange;

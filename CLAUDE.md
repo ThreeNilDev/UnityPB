@@ -167,10 +167,10 @@ pull, and nothing to land while a bot runs about.
 
 - `Gameplay/Player`: CharacterController movement, stances (stand/crouch/prone),
   cover state machine (NavMesh run-to-cover), `PlayerInputReader`, touch look.
-- `Gameplay/Weapons`: `Marker` (the shots it has in the air, as data),
-  `Shot`, `ProjectileSim` (the pure flight), `WeaponSpread` (deterministic
-  spread), `WeaponData`, and `Paintball` — which is now only the visible
-  ball. See the shooting section.
+- `Gameplay/Weapons`: `Marker` (the shots it has in the air, as trajectories),
+  `Shot`, `ProjectileSim` (the pure core), `ShotViews` (the balls),
+  `WeaponSpread` (deterministic spread), `WeaponData`, and `Paintball` —
+  which is now only the visible ball. See the shooting section.
 - `Gameplay/Combact` (sic): `Health` (100 points), `DamageSettings` (per-zone
   multipliers), hitboxes, elimination.
 - `Gameplay/Abilities`: `Essence` pool, `AbilityData` (ScriptableObject),
@@ -402,43 +402,78 @@ it.
 
 ## Shooting
 
-**A shot is a row in an array, not a GameObject.** Built 2026-12-07, in
-`TestArena`, with nothing networked — which is the workflow in the design
-decisions working as intended: the mechanic is right here first, and the
-`[Networked]` buffer is then a change of storage rather than a rewrite.
+**A shot is a trajectory in an array, not a GameObject and not a position.**
+Built 2026-12-07 in `TestArena`, with nothing networked — the workflow in the
+design decisions working as intended: get the mechanic right here, then make
+the storage networked.
 
-**Chris ran it on 2026-12-07 and five torso hits still kill.** That is the
-regression test for the whole rewrite and it covers more than it looks:
-shots fly, the sphere-cast registers, the shot reaches a `Hitbox` on layer 9
-*past* the Body capsule — so the `hitLayers` that moved to `WeaponData`
-carried over right — and 100 HP, the marker's 20, `TakeHit` and elimination
-all still run through the new path. What it does not prove is the head 2x,
-for the reason in the damage section: torso is 1x, so 20 a hit is what an
-unwired `DamageSettings` would also produce.
+**What has been verified, and what has not.** Chris ran the first version on
+2026-12-07 and five torso hits killed a bot — which proved the shot flies,
+the sphere-cast registers, and it reaches a `Hitbox` on layer 9 *past* the
+Body capsule, so the `hitLayers` that moved to `WeaponData` carried over
+right. Then the trajectory rewrite below changed how position is worked out,
+so **that run no longer covers the current code and wants repeating**. What
+it never proved either way is the head 2x: torso is 1x, so 20 a hit is also
+what an unwired `DamageSettings` produces, and only a head hit's 40 can tell
+those apart.
 
 Three pieces, and the split between them is the whole design:
 
 | | |
 | --- | --- |
-| `Shot` | One shot in flight: position, velocity, origin, time left. Numbers only, because the array of these becomes a `[Networked]` buffer and may hold nothing Fusion cannot put on a wire. `TimeLeft > 0` **is** the liveness flag; a separate bool would be a second record of one fact. |
-| `ProjectileSim.Step` | The flight, as a function. Takes its delta as an argument, reads no Unity time, allocates nothing. The pure core. |
-| `Marker` | Owns the array, the views and the adapter. `Simulate(triggerHeld, deltaTime)` is the gameplay; `FixedUpdate` is what gets deleted at port time. |
+| `Shot` | Origin, velocity, and the tick it was fired on. Numbers only, because Fusion cannot put a reference on a wire. `FireTick > 0` **is** the liveness flag; a separate bool would be a second record of one fact. |
+| `ProjectileSim` | Where a shot is, what it hits, when it may fire, what a hit is worth — all as functions of the tick. The pure core, shared by both markers. |
+| `Marker` / `NetMarker` | The adapters. Same logic, different storage and different clock: a `Shot[]` and a step counter in `TestArena`, a `NetworkArray<Shot>` and `Runner.Tick` under Fusion. |
 
-- **`Paintball` is a view and nothing else** — 23 lines, one method,
-  `MoveTo`. It used to fly itself: gravity, the sphere-cast, the falloff and
-  the damage were all in its own `Update`, one object per shot. An object
-  integrating its own `Time.deltaTime` cannot agree with another machine
-  about where a shot is, so none of that could have survived the wire.
-  Because the view is local and the shot is not, a missing or late ball
-  costs a glimpse and costs the game nothing. That is the point of the split
-  being this way round, not the other.
-- **Everyone casts; only the host believes the hit.** The sphere-cast is
-  what stops the ball at the wall, and a shot visibly carrying on through
-  one is wrong on any machine — so a client steps and casts too. What a
-  client must not do is apply the damage. Same split as `NetHealth`.
+- **Position is derived from the tick, never stored.** This is the part that
+  is easy to get wrong and I got wrong first. A shot that stores its position
+  has that position rewritten every tick — and the array is a `[Networked]`
+  buffer, so 32 slots of changing position and velocity is close to **900
+  bytes of altered state per tick per shooter**. At 50 ticks a second with
+  mobile on the list, that is not a thing to send.
+  A trajectory does not change. Origin, velocity and fire tick are written
+  once when the trigger goes and once more when the slot is freed, and never
+  in between, so delta compression has nothing to send for a shot in mid-air.
+  `ProjectileSim.PositionAt` is the closed form over those three numbers and
+  the current tick.
+  It is the same rule the round clock already follows, for the same reason:
+  **derived, never accumulated.** Nothing ticks it so nothing drifts, and a
+  re-run of a past tick gets the identical answer instead of a fresh
+  approximation of it. Deterministic spread is what made this possible — the
+  trajectory is reproducible from the tick, so it never has to be re-sent.
+- **The arc moved about 10 cm, and that is the closed form being right.**
+  Step-by-step Euler adds a whole step of gravity each time and so falls
+  faster, by `0.5 g dt t` — 2.4 cm at a quarter second, 9.8 cm at one. Arena
+  flights are about a second. The closed form is the more correct of the two.
 - **The cast is of the step, not of the position.** A ball at 60 m/s covers
-  1.2 m in a 50 Hz step, so moving it in one go could put it the far side of
-  a thin wall without ever having been inside it.
+  1.2 m in a 50 Hz tick, so testing only where it has arrived could put it
+  the far side of a thin wall without it ever having been inside one.
+  `StepHits` casts `PositionAt(tick - 1)` to `PositionAt(tick)`, and because
+  both ends come out of the same function the segments are exactly
+  contiguous — there is no seam for a shot to slip through, which an
+  incremental version can produce if the cast and the move ever disagree.
+- **Whoever simulates casts; only the state authority believes the hit.** The
+  cast is what stops the ball at the wall, and a shot visibly carrying on
+  through one is wrong on any machine, so a client predicting its own fire
+  casts too. What it must not do is apply the damage. Same split as
+  `NetHealth`.
+- **`Shot` implements `INetworkStruct`, behind `UNITYPB_FUSION`.** Fusion's
+  weaver refuses a struct in a `NetworkArray` without it — *"Structs need to
+  implement either INetworkStruct or INetworkInput"*, from
+  `Fusion.CodeGen.cs` itself. It is a bare marker with no members. The define
+  guard is there because `TestArena` has to keep compiling with the SDK
+  absent, which is what `FusionDefineToggle` arranges; both directions are
+  checked.
+- **Fire timing is an absolute time written only when a shot goes.** Not a
+  cooldown counted down per tick — that would be a float changing every tick,
+  exactly the cost the trajectory design exists to avoid.
+  And the interval is **added** rather than the time being reset to now plus
+  an interval, which is a real bug fixed rather than ported. Resetting throws
+  away however far past the deadline the tick landed, so the fire rate
+  depended on the step size: 8 shots a second came out as 72 in ten seconds
+  at 50 fps, 75 at 60, and **67 at 20**. Adding carries the remainder and
+  gives 81 at every step size tested — 80 intervals plus the shot at the
+  first tick.
 - **`radius` and `hitLayers` are on `WeaponData`**, having been on the ball
   back when the ball simulated. `hitLayers` is Default + Hitbox and
   deliberately **not** Body: a shot has to pass through the capsule a body
@@ -449,46 +484,43 @@ Three pieces, and the split between them is the whole design:
   hits anything**, and that is not a failure to leave resting on
   deserialisation behaviour.
 - **Spread is a function of a seed, not a roll.** `WeaponSpread.Rotation`
-  is pure: same seed, same shot, on every machine and on every re-run.
-  `UnityEngine.Random` could not be used for this on two counts — what it
-  returns depends on how many times anything else called it first, and
-  Fusion re-runs past ticks, so a re-run that rolled fresh numbers would
-  correct a shot into a different shot. The seed is a counter on the marker
-  here and will be the tick under Fusion.
+  is pure: same seed, same shot, on every machine and on every re-run. The
+  seed is the fire tick. `UnityEngine.Random` could not be used on two
+  counts — what it returns depends on how many times anything else called it
+  first, and Fusion re-runs past ticks, so a re-run that rolled fresh
+  numbers would correct a shot into a different shot.
   Zero is a fixed point of the hash, so seed 0 returned the exact bottom of
   the range until the seed was offset — the first shot of every life going
   to the exact corner of the cone. Found by running it over its first few
   inputs, not by reading it, which is the argument for a throwaway console
   test of anything that looks like arithmetic.
-- **The fire rate used to depend on frame rate, and no longer does.**
-  `nextFireTime = Time.time + interval` threw the overshoot away on every
-  shot: held for ten seconds at 8 shots/sec it fired 72 at 50 fps, 75 at 60
-  and **67 at 20**. The cooldown is now counted down from the step's delta
-  and the remainder is carried, which gives 80 at every step size tested.
-  The carry is floored at one interval, so one long step cannot leave the
-  marker owing a burst it then fires after the trigger is released.
-- **Shots are stepped before the trigger is read**, so a shot fired this
-  step starts moving on the next one. A part-step would make the flight
-  depend on where in the step the trigger happened to land.
+- **`Paintball` is a view and nothing else** — 23 lines, one method,
+  `MoveTo`. `ShotViews` owns one ball per slot and is shared by both markers,
+  because drawing is the half that is local on every machine. A slot with no
+  ball spare is not an error: the shot flies and is not drawn. The simulation
+  must never depend on the pool, because the pool is local and the
+  simulation is not — which is why the split is this way round and not the
+  other.
 - **`maxShotsInFlight` (32) is a ceiling, and a full buffer drops the
   shot** rather than reusing the oldest slot. Under Fusion this is the size
   of a networked array, so it has to be a number; and hitting it means the
   fire rate and the lifetime together allow more shots than the buffer
   holds, which is a number to fix rather than something to paper over by
   deleting a shot in flight.
-  It has to be at least `shotsPerSecond` x `maxLifetime`, and the marker's
-  own numbers make that close: 8 a second for 3 seconds is **24 in the air**
-  before the oldest expires. I first set it to 16, which would have dropped
-  shots 17 to 24 of any burst that hit nothing — and would never have shown
-  up in normal play, because almost every shot hits something inside a 58 m
-  arena in about a second. Firing at the sky is what finds it. `Marker`
-  warns at startup, with the numbers, if the ceiling is below what the
-  weapon can produce.
+  Peak in the air at 8 a second with a 3 second life is **25**, measured.
+  I first set the ceiling to 16, which would have dropped nine shots of any
+  burst that hit nothing — and would never have shown up in normal play,
+  because almost every shot hits something inside a 58 m arena in about a
+  second. Firing at the sky is what finds it. `Marker` warns at startup,
+  with the numbers, if the ceiling is below what the weapon can produce.
 - **The trigger is both a level and a latch.** An automatic weapon fires on
   the level, but the states set the trigger from `Update` and set it back to
   false there too, so a tap shorter than one fixed step would be dropped
   entirely. Same arrangement as `AbilityLoadout`, for the same reason, and
   it goes away with the adapter.
+- **Tick 0 is never fired on**, because `Shot` uses a `FireTick` of zero to
+  mean an empty slot. `Marker`'s stand-in counter starts at 1 for that
+  reason.
 
 ## Damage, and the 100-point body
 
