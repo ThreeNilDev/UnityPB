@@ -95,8 +95,15 @@ public static class NetworkArenaBuilder
         AddSceneToBuild();
 
         AssetDatabase.SaveAssets();
-        Debug.Log($"NetworkArenaBuilder: built {ScenePath}. Press Play, then Quick Play. " +
-                  "For a second player, make a build (File > Build And Run) and Quick Play the same session name.");
+
+        Debug.Log(
+            $"NetworkArenaBuilder: built {ScenePath}, and put it first in Build Settings so a " +
+            "build starts here rather than in TestArena.\n" +
+            "One player: press Play, then Quick Play.\n" +
+            "Two players: File > Build And Run, Quick Play in the build, then Play in the editor " +
+            "and Quick Play with the same session name. Whoever goes first hosts.\n" +
+            "Tick Development Build if you want the debug HUD in the build: it is compiled out of " +
+            "a release build by design.");
     }
 
     // ---------------------------------------------------------------- prefab
@@ -228,12 +235,27 @@ public static class NetworkArenaBuilder
         return t;
     }
 
+    /// Puts NetworkArena at index 0, not on the end.
+    ///
+    /// A build always starts at scene 0, so appending it meant Build And Run
+    /// launched TestArena: free roam, no lobby, and nothing to do with the
+    /// networking it was built to test. Testing two peers needs a build, and
+    /// a build is the only way to get a second peer, so the network arena is
+    /// the one that should boot. TestArena is tested in the editor, where
+    /// the build order does not matter.
+    ///
+    /// Any existing entry is dropped first, so rebuilding does not leave a
+    /// duplicate behind. To build the single-player arena instead, drag it
+    /// back to the top in File > Build Settings -- rebuilding the network
+    /// arena will put this in front again.
     private static void AddSceneToBuild()
     {
-        EditorBuildSettingsScene[] scenes = EditorBuildSettings.scenes;
-        if (scenes.Any(s => s.path == ScenePath))
-            return;
-        EditorBuildSettings.scenes = scenes.Append(new EditorBuildSettingsScene(ScenePath, true)).ToArray();
+        EditorBuildSettingsScene[] others =
+            EditorBuildSettings.scenes.Where(s => s.path != ScenePath).ToArray();
+
+        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) }
+            .Concat(others)
+            .ToArray();
     }
 
     // ---------------------------------------------------------------- helpers
