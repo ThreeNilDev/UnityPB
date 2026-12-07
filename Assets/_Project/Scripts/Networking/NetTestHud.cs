@@ -224,6 +224,11 @@ public class NetTestHud : MonoBehaviour
             into.Append("   ").Append(marker.HostDropped).Append(" DROPPED");
 
         into.Append('\n');
+
+        // And what it struck, which is the question "struck but did not hit"
+        // raises next. Three lines in NetMarker that would have found the KCC
+        // collider bug in ten seconds rather than three rounds of guessing.
+        into.Append("last  ").Append(marker.LastStruck).Append('\n');
     }
 
     /// Cached against the body it came from, so a respawned body picks up the

@@ -143,7 +143,38 @@ public static class NetworkArenaBuilder
             body = root.AddComponent<Rigidbody>();
         body.isKinematic = true;
 
-        root.AddComponent<SimpleKCC>();
+        // The KCC's own collider has to be on the Body layer, and this is the
+        // bug that ate three rounds of debugging.
+        //
+        // SimpleKCC does not use a collider on the prefab: it builds one at
+        // runtime, as a child called KCCCollider, on whatever layer
+        // _settings.ColliderLayer names. That default is 0 -- Default -- which
+        // is in the weapon's hitLayers. So every shot stopped on a capsule of
+        // radius 0.35 wrapped round the whole body and never reached a hitbox
+        // inside it.
+        //
+        // It was invisible because it looks exactly like working: the shot
+        // stops at the body, the splat is parented to what it struck, so paint
+        // appears on the torso -- and no damage is applied, because a
+        // KCCCollider is not an IHittable. Chris's "I can see I'm hitting the
+        // torso" and the counters' "101 struck, 0 hit" were the same event.
+        //
+        // The only part of the body that could be hit at all was the four
+        // vertical corners of the torso box, which stick out of the capsule by
+        // 1 cm: half-extents (0.3, 0.2) is 0.36 from the axis against the
+        // capsule's 0.35. That is the "certain point" that worked.
+        //
+        // root.layer = BodyLayer does not cover it, because the KCC's collider
+        // is a runtime child and not the root.
+        SimpleKCC kcc = root.AddComponent<SimpleKCC>();
+        Set(kcc, "_settings.ColliderLayer", BodyLayer);
+
+        // And the KCC still has to collide with the world and with other
+        // bodies. Its own mask was Default alone, which worked only because
+        // its collider was on Default too; on Body it needs Body in the mask
+        // or players walk through each other.
+        Set(kcc, "_settings.CollisionLayerMask", (1 << 0) | (1 << BodyLayer));
+
         NetPlayer netPlayer = root.AddComponent<NetPlayer>();
 
         // The KCC's origin is at the feet.
@@ -184,9 +215,32 @@ public static class NetworkArenaBuilder
         // their centre. The capsule is 1.8 m tall.
         Transform hitboxes = new GameObject("Hitboxes").transform;
         hitboxes.SetParent(root.transform, false);
-        HitboxBox(hitboxes, HitZone.Legs, new Vector3(0f, 0.45f, 0f), new Vector3(0.5f, 0.9f, 0.4f));
-        HitboxBox(hitboxes, HitZone.Torso, new Vector3(0f, 1.2f, 0f), new Vector3(0.6f, 0.7f, 0.4f));
-        HitboxSphere(hitboxes, HitZone.Head, new Vector3(0f, 1.65f, 0f), 0.15f);
+        // Round, because the body is round. These were boxes 0.4 m deep
+        // inside a capsule 0.7 m across, which was right from dead ahead and
+        // wrong from everywhere else -- from the flank nearly half the width
+        // you could see was not hittable, and in a fight you are at every
+        // angle in between. A capsule of the same radius has no best side.
+        //
+        //   legs    r 0.35, h 0.90, centre 0.45   y 0.00 - 0.90
+        //   torso   r 0.35, h 0.70, centre 1.15   y 0.80 - 1.50
+        //   head    r 0.22,         centre 1.60   y 1.38 - 1.82
+        //
+        // They overlap on purpose, so there is no band of body that is not
+        // some zone. Where two meet, SphereCast returns the nearer surface and
+        // the wider shape wins -- so the torso shields the head below y 1.5
+        // and a headshot means aiming at the head rather than at the chest and
+        // being lucky.
+        //
+        // The head is deliberately narrower than the silhouette (0.22 against
+        // 0.29 at that height). It is worth double damage; it should cost
+        // something to hit.
+        //
+        // A CapsuleCollider whose height is below twice its radius collapses
+        // to a sphere, so 0.70 is the floor for the torso rather than a
+        // choice.
+        HitboxCapsule(hitboxes, HitZone.Legs, new Vector3(0f, 0.45f, 0f), 0.35f, 0.9f);
+        HitboxCapsule(hitboxes, HitZone.Torso, new Vector3(0f, 1.15f, 0f), 0.35f, 0.7f);
+        HitboxSphere(hitboxes, HitZone.Head, new Vector3(0f, 1.6f, 0f), 0.22f);
         foreach (Hitbox hitbox in hitboxes.GetComponentsInChildren<Hitbox>(true))
             hitbox.gameObject.layer = HitboxLayer;
 
@@ -499,6 +553,23 @@ public static class NetworkArenaBuilder
         go.transform.SetParent(parent, false);
         go.transform.localPosition = position;
         go.AddComponent<BoxCollider>().size = size;
+        Set(go.AddComponent<Hitbox>(), "zone", (int)zone);
+    }
+
+    /// A capsule hitbox, standing up the Y axis. `height` is the whole thing
+    /// including both caps, which is Unity's convention and not the obvious
+    /// one -- a height below twice the radius is silently a sphere.
+    private static void HitboxCapsule(Transform parent, HitZone zone, Vector3 position, float radius, float height)
+    {
+        var go = new GameObject(zone.ToString());
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = position;
+
+        CapsuleCollider capsule = go.AddComponent<CapsuleCollider>();
+        capsule.radius = radius;
+        capsule.height = height;
+        capsule.direction = 1;
+
         Set(go.AddComponent<Hitbox>(), "zone", (int)zone);
     }
 

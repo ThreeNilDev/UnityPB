@@ -157,6 +157,22 @@ public class NetMarker : NetworkBehaviour
     public int LocalFired => localFired;
     public int LocalLanded => localLanded;
 
+    /// What the last shot actually struck, as a name and a layer.
+    ///
+    /// Worth its three lines many times over. "101 struck, 0 hit" says the
+    /// shots are landing on something that cannot be hurt, and says nothing
+    /// about *what* -- and the answer turned out to be the KCC's own collider,
+    /// a capsule wrapped round the whole body on the Default layer, stopping
+    /// every shot before it reached a hitbox. A splat appeared on the torso
+    /// each time, so it looked exactly like a hit that was not being counted.
+    ///
+    /// Local rather than [Networked]: it is the host's own reading, the host
+    /// is the one whose answer decides damage, and a string on the wire for a
+    /// diagnostic is not a trade worth making.
+    private string lastStruck = "-";
+
+    public string LastStruck => lastStruck;
+
     private ShotViews views;
 
     /// The pool is a scene service and this body is spawned from a prefab by
@@ -232,6 +248,7 @@ public class NetMarker : NetworkBehaviour
             if (HasStateAuthority)
             {
                 StruckCount++;
+                lastStruck = $"{hit.collider.name} L{hit.collider.gameObject.layer}{(hittable ? "" : "  NOT HITTABLE")}";
 
                 if (hittable)
                 {
@@ -379,10 +396,56 @@ public class NetMarker : NetworkBehaviour
     /// slot when a shot runs out of lifetime, but that answer takes a round
     /// trip to arrive, and a ball is not worth drawing for a round trip after
     /// it should have gone.
+    /// Has this body been checked for colliders its own weapon would stop on?
+    private bool collidersChecked;
+
+    /// Shout if anything on this body sits on a layer the weapon shoots and
+    /// is not a hitbox.
+    ///
+    /// Because that failure is both fatal and reassuring to look at. A
+    /// collider wrapped round the body stops every shot before it reaches a
+    /// hitbox, the splat is parented to what was struck so paint appears on
+    /// the torso, and no damage is ever applied -- it looks like hits that
+    /// are not being counted, which sends you to the netcode. It cost three
+    /// rounds of chasing exactly that.
+    ///
+    /// Checked here rather than in Spawned because SimpleKCC builds its
+    /// collider at runtime from _settings.ColliderLayer, and whether it
+    /// exists yet when Spawned runs is not something to depend on. By the
+    /// first Render everything is there.
+    ///
+    /// An error rather than a fix: the layer is set on the prefab and code
+    /// that silently disagreed with the inspector would be the next invisible
+    /// bug. NetworkArenaBuilder writes the right one.
+    private void CheckCollidersOnce()
+    {
+        collidersChecked = true;
+
+        int hitLayers = data.Rules.HitLayers;
+
+        foreach (Collider collider in GetComponentsInChildren<Collider>(true))
+        {
+            if ((hitLayers & (1 << collider.gameObject.layer)) == 0)
+                continue;
+
+            if (collider.GetComponent<IHittable>() != null)
+                continue;
+
+            Debug.LogError(
+                $"{name}: '{collider.name}' is on layer {collider.gameObject.layer}, which this "
+                    + "weapon shoots, and it is not a hitbox. Every shot will stop on it and no "
+                    + "damage will ever be applied. Put it on the Body layer (8).",
+                this);
+        }
+    }
+
     public override void Render()
     {
         if (data == null || views == null)
             return;
+
+        if (!collidersChecked)
+            CheckCollidersOnce();
 
         ShotRules rules = data.Rules;
         int tick = Runner.Tick;
