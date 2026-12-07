@@ -103,7 +103,3 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: be5a26cdd32420d4daaeb1d6cbebf14e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Paintball
-  radius: 0.05
-  hitLayers:
-    serializedVersion: 2
-    m_Bits: 513
