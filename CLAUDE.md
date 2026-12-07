@@ -102,33 +102,29 @@ pull, and nothing to land while a bot runs about.
 
 ### Not yet done
 
-- **PR 2 (Photon Fusion 2) is merged into `main` as of 2026-12-06, and still
-  has never been compiled against the SDK.** The merge turned out to be
-  trivial: against its merge base PR 2 is purely additive, 857 insertions and
-  nothing removed, touching no file PR 1 rewrote. The one conflict was
-  `.gitignore`, resolved by keeping main's side whole — PR 2's was the old
-  inherited one, blanket `*.meta` and all, which is what known risk 4 exists
-  to prevent.
-  Merging before the SDK is safe because every Fusion file is wrapped in
-  `#if UNITYPB_FUSION` and the define is unset, so the new code compiles to
-  nothing; both assemblies were built with all six files in the harness to
-  prove it. **The point of doing it in that order** is that when the SDK
-  lands there is one source of errors — API mismatches — rather than merge
-  artifacts tangled up with them.
-- **The SDK is the blocker, and only Chris can clear it.** Three steps, all
-  needing a Photon login, and `README.md` has them: import the **Fusion 2.1
-  SDK** `.unitypackage`, import the **Simple KCC** addon, then make a free
-  Fusion app on the Photon dashboard and paste its App ID into the Fusion
-  Hub. The download server was blocked when PR 2 was written, which is the
-  whole reason none of this is verified; whether it still is, is the first
-  thing to find out.
-  **What is known about the code's state is narrower than it looks.**
-  Compiling with the define forced on gives 62 errors, every one `CS0246`, a
-  missing type. So the syntax is sound and nothing but the SDK is absent —
-  but that says nothing about whether the API calls are *right*. Wrong member
-  names and signatures surface as `CS1061` / `CS7036` / `CS0117`, and none of
-  those can appear while the types themselves are missing. Known risk 7 lists
-  the API surface to check one call at a time.
+- **PR 2 is merged and the Fusion code now compiles. 2026-12-07.** Chris
+  imported the SDK — **Fusion 2.1.4 build 2500** and **Simple KCC 2.1.1** —
+  set the App ID, and `UNITYPB_FUSION` is live on Standalone, Android and
+  Server. So roughly 750 lines written against the docs with no SDK present
+  met a compiler for the first time, and produced **one** error:
+  `NetLauncher` had `ArraySegment<byte>` where
+  `INetworkRunnerCallbacks.OnReliableDataReceived` wants `ReadOnlySpan<byte>`,
+  which made our method an extra overload and left the real member
+  unimplemented. One parameter type, now fixed and checked against the SDK's
+  own source rather than the error text. Both assemblies build clean.
+  Simple KCC says it was last tested against Fusion 2.1.1, so it is a minor
+  version behind the SDK. Nothing has gone wrong because of that; it is
+  simply the first thing to suspect if the KCC misbehaves.
+  One warning left alone on purpose: `SimulationMessagePtr` is obsolete
+  ("Not used anymore") but is still a member of the interface, so
+  `OnUserSimulationMessage` has to keep taking it.
+- **Nothing has been run. The compile is not the test.** `NetworkArena.unity`
+  does not exist yet — build it with **Tools > UnityPB > Rebuild Network
+  Arena** — and nothing has connected, spawned or moved. What a clean compile
+  does prove is that the type names, members and signatures are right; what
+  it cannot touch is whether the host/client flow, the input packing and the
+  KCC move actually behave. Known risk 7's list is now about runtime rather
+  than about API names.
 - No buy system in `main`. The ability foundation and Teleport are in; the
   other eleven abilities, the four types and `MetatypeData` are not. Still no
   fall damage — jump and falling exist, and
@@ -763,19 +759,29 @@ Hit registration is not a worry: Chris has tested it and it behaves.
    RP; the builder uses `Standard` unless a URP asset is active.
 6. **Input**: UI needs `InputSystemUIInputModule`. Old Input Manager calls
    (`Input.GetKey`) throw with `activeInputHandler: 1`.
-7. **Fusion, once PR 2 lands.** Verify every API against the imported SDK, not
-   from memory: `INetworkRunnerCallbacks` members, `StartGameArgs` fields,
-   `SceneRef.FromIndex`, `NetworkButtons.WasPressed`, and Simple KCC's
+7. **Fusion: the API names are settled, the behaviour is not.** As of
+   2026-12-07 the SDK is imported and both assemblies compile clean, so
+   `INetworkRunnerCallbacks` members, `StartGameArgs` fields,
+   `SceneRef.FromIndex`, `NetworkButtons.WasPressed` and Simple KCC's
    `SetGravity` / `AddLookRotation` / `Move(velocity, jump)` /
    `GetLookRotation(bool, bool)` / `SetPosition` / `SetLookRotation` /
-   `TransformRotation` / `IsGrounded` — `NetPlayer` uses all of those and
-   **none of it has ever been compiled**, because it was written against the
-   docs while the download server was blocked. Also check the `NetPlayer`
-   prefab is in the Fusion prefab table. Escape hatch if the Fusion code will
-   not compile: remove the `UNITYPB_FUSION` define in Player settings, or move
-   `Assets/Photon` aside, get back to a clean compile, then fix the networking
-   errors one at a time. `Editor/FusionDefineToggle.cs` in that PR is what adds
-   and removes the define.
+   `TransformRotation` / `IsGrounded` all exist with the signatures
+   `NetPlayer` and `NetLauncher` use. One was wrong and is fixed: see the
+   current-state section.
+   **What a compile cannot tell you is whether any of it behaves**, and that
+   is the whole of what is left: the host/client flow, the input packing, the
+   KCC move. Still unchecked at runtime, in this order — `NetworkArena.unity`
+   has to be built at all (**Tools > UnityPB > Rebuild Network Arena**), the
+   `NetPlayer` prefab has to be in the Fusion prefab table, and two peers
+   have to actually see each other.
+   Simple KCC is a minor version behind the SDK — it reports last being
+   tested against Fusion 2.1.1, and this is 2.1.4 build 2500. That has caused
+   no trouble so far and is simply the first thing to suspect if the KCC
+   misbehaves rather than the networking.
+   Escape hatch if the Fusion code ever stops compiling again: remove the
+   `UNITYPB_FUSION` define in Player settings, or move `Assets/Photon` aside,
+   get back to a clean compile, then fix the networking errors one at a time.
+   `Editor/FusionDefineToggle.cs` is what adds and removes the define.
 
    **Two things to do to `NetLauncher`. One is done, one is deliberately
    not.** `Core/NetVersion.cs` was on `main` before the networking was, so
