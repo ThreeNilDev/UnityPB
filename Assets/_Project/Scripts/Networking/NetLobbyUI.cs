@@ -39,6 +39,7 @@ public class NetLobbyUI : MonoBehaviour
 
     private NetLauncher launcher;
 
+    private RectTransform panelRect;
     private RectTransform idleGroup;
     private RectTransform runningGroup;
     private TextMeshProUGUI statusLabel;
@@ -46,6 +47,7 @@ public class NetLobbyUI : MonoBehaviour
 
     private string shownStatus;
     private int shownPing = int.MinValue;
+    private int shownCount = int.MinValue;
     private bool shownRunning;
 
     private void Awake()
@@ -88,8 +90,9 @@ public class NetLobbyUI : MonoBehaviour
         RectTransform root = canvasObject.GetComponent<RectTransform>();
 
         RectTransform panel = Panel(root, "Lobby Panel", panelColour, raycast: true);
+        panelRect = panel;
         Anchor(panel, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(460f, 330f), new Vector2(32f, -32f));
+            new Vector2(460f, 380f), new Vector2(32f, -32f));
 
         // --- not connected ---
 
@@ -135,11 +138,18 @@ public class NetLobbyUI : MonoBehaviour
 
         // --- shared ---
 
-        // Outside both groups: the status line says why a start failed, and
-        // that message has to survive going back to the idle group.
-        statusLabel = Label(panel, "Status", 24f, TextAlignmentOptions.TopLeft);
-        Anchor(statusLabel.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
-            new Vector2(-48f, 86f), new Vector2(24f, -24f));
+        // Outside both groups, because a failed start has to still be
+        // readable once the idle controls come back -- "Left the session" is
+        // written as the session ends, and the idle group is what shows next.
+        //
+        // It moves rather than being two labels. Connected, the status IS the
+        // main line and belongs at the top. Idle, it is a message about what
+        // just happened and belongs under the buttons: at the top it lands on
+        // the SESSION caption, which is exactly what it did.
+        statusLabel = Label(panel, "Status", 22f, TextAlignmentOptions.TopLeft);
+        statusLabel.rectTransform.anchorMin = new Vector2(0f, 1f);
+        statusLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
+        statusLabel.rectTransform.pivot = new Vector2(0f, 1f);
         statusLabel.gameObject.SetActive(false);
     }
 
@@ -173,6 +183,11 @@ public class NetLobbyUI : MonoBehaviour
     }
 
     // -------------------------------------------------------------- the state
+    /// Where the status sits in each state. Connected it is the headline, so
+    /// it goes at the top; idle it is a note about what just happened, so it
+    /// goes below the buttons and out of the caption's way.
+    private static readonly Vector2 StatusWhenRunning = new Vector2(24f, -24f);
+    private static readonly Vector2 StatusWhenIdle = new Vector2(24f, -278f);
 
     private void Refresh(bool force)
     {
@@ -182,12 +197,21 @@ public class NetLobbyUI : MonoBehaviour
             shownRunning = running;
             idleGroup.gameObject.SetActive(!running);
             runningGroup.gameObject.SetActive(running);
+
+            RectTransform rect = statusLabel.rectTransform;
+            rect.sizeDelta = new Vector2(-48f, running ? 86f : 72f);
+            rect.anchoredPosition = running ? StatusWhenRunning : StatusWhenIdle;
+
+            // The panel is sized to whichever set of controls is showing.
+            // One height for both leaves an empty strip under LEAVE, which
+            // reads as something failing to draw rather than as spare room.
+            panelRect.sizeDelta = new Vector2(460f, running ? 300f : 380f);
         }
 
-        string status = running
-            ? $"{launcher.Status} · {launcher.PlayerCount} in"
-            : launcher.Status;
-
+        // The player count rides with the ping rather than with the status.
+        // On the status line it pushed "Hosting 'unitypb-dev' · protocol 1" past
+        // the panel and wrapped a lone "in" onto a second line.
+        string status = launcher.Status;
         if (force || status != shownStatus)
         {
             shownStatus = status;
@@ -199,11 +223,13 @@ public class NetLobbyUI : MonoBehaviour
             return;
 
         int ping = Mathf.RoundToInt(launcher.PingMilliseconds);
-        if (!force && ping == shownPing)
+        int count = launcher.PlayerCount;
+        if (!force && ping == shownPing && count == shownCount)
             return;
 
         shownPing = ping;
-        pingLabel.SetText($"Ping {ping} ms");
+        shownCount = count;
+        pingLabel.SetText($"Ping {ping} ms  ·  {count} in");
     }
 
     // ------------------------------------------------------------- the pieces
