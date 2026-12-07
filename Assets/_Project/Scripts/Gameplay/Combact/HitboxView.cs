@@ -119,11 +119,27 @@ public class HitboxView : MonoBehaviour
         GameObject mark = GameObject.CreatePrimitive(shape);
         mark.name = "Zone View";
 
-        // The mark must never be hittable itself. A collider here would sit
-        // on Default, which is in the weapon's hitLayers, and every shot
-        // would stop on the debug view instead of reaching the hitbox under
-        // it -- a debug aid that breaks the thing it is there to show.
-        Destroy(mark.GetComponent<Collider>());
+        // DestroyImmediate, and this is not a style choice.
+        //
+        // CreatePrimitive always brings a collider, and Destroy only queues
+        // one for the end of the frame -- so for the rest of that frame the
+        // zone view is a solid collider on layer 0, which is in the weapon's
+        // hitLayers. A shot in that frame stops on the debug view instead of
+        // reaching the hitbox underneath it: a debug aid that breaks the
+        // thing it is there to show, for exactly one frame, which is the
+        // worst length of time for a bug to last.
+        //
+        // NetMarker's own collider check caught this, on its first Render, in
+        // the frame the window is open. That is the check doing its job --
+        // and the reason the window has to be closed rather than the warning
+        // silenced.
+        DestroyImmediate(mark.GetComponent<Collider>());
+
+        // On the body's own layer rather than Default. Nothing hangs off this
+        // now that the collider is gone, but a renderer that stays visible
+        // when a camera culls the body it belongs to is a confusing thing to
+        // leave lying around.
+        mark.layer = gameObject.layer;
 
         mark.transform.SetParent(hitbox.transform, false);
         mark.transform.localPosition = offset;
