@@ -63,7 +63,33 @@ public static class NetworkArenaBuilder
         Material block = MakeMaterial("Bunker", new Color(0.75f, 0.7f, 0.55f));
         Material playerMat = MakeMaterial("NetPlayer", new Color(0.9f, 0.55f, 0.15f));
 
-        NetworkObject player = MakePlayerPrefab(playerMat);
+        MakePlayerPrefab(playerMat);
+
+        // Re-resolve the prefab from disk before wiring it into the scene.
+        // Two hazards here, both found the hard way in TestArenaBuilder and
+        // listed as known risk 3:
+        //
+        //  - the reference SaveAsPrefabAsset returns goes stale once the
+        //    prefab is imported, and a stale one serialises as null;
+        //  - a *component* reference taken straight from LoadAssetAtPath<T>
+        //    serialises as {fileID: 0} even when the component is there,
+        //    while the main GameObject asset resolves correctly.
+        //
+        // So Refresh first, so the new prefab is registered, then load the
+        // GameObject and take the NetworkObject off that. playerPrefab is a
+        // NetworkObject field, which is exactly the component case.
+        //
+        // Worth the care: a null playerPrefab means Spawn is never called, so
+        // nobody appears and it reads as a networking failure rather than as
+        // a missing reference.
+        AssetDatabase.SaveAssets();
+        AssetDatabase.Refresh();
+
+        GameObject playerGo = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
+        NetworkObject player = playerGo == null ? null : playerGo.GetComponent<NetworkObject>();
+        if (player == null)
+            Debug.LogError($"NetworkArenaBuilder: could not reload {PrefabPath}; the launcher will have no player prefab.");
+
         BuildScene(player, ground, block);
         AddSceneToBuild();
 
@@ -74,7 +100,7 @@ public static class NetworkArenaBuilder
 
     // ---------------------------------------------------------------- prefab
 
-    private static NetworkObject MakePlayerPrefab(Material mat)
+    private static void MakePlayerPrefab(Material mat)
     {
         var root = new GameObject("NetPlayer");
         NetworkObject networkObject = root.AddComponent<NetworkObject>();
@@ -110,9 +136,12 @@ public static class NetworkArenaBuilder
         Set(netPlayer, "viewCamera", cam);
         Set(netPlayer, "body", visual);
 
-        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
+        PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
         Object.DestroyImmediate(root);
-        return prefab.GetComponent<NetworkObject>();
+
+        // Nothing is returned: Build re-resolves it from disk, because the
+        // reference this would hand back serialises as null once the prefab
+        // is imported. See the comment in Build.
     }
 
     // ---------------------------------------------------------------- scene
