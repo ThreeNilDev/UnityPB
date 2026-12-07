@@ -73,6 +73,39 @@ public class Health : MonoBehaviour, IHittable
         isEliminated = false;
     }
 
+    // ---- the seam the networking uses, and nothing else should ----
+    //
+    // Health owns the rules; it does not insist on owning the storage. Under
+    // Fusion the host runs the rules and NetHealth copies the result into
+    // [Networked] state, which every client then copies back in here. That is
+    // the whole of the port: no rule is duplicated and no arithmetic moves.
+    //
+    // Deliberately a pair of explicit methods rather than public setters on
+    // Current and IsEliminated. Writing health without going through TakeHit,
+    // ApplyDamage or Heal is something exactly one component should ever do,
+    // and a method named WriteState is hard to call by accident while
+    // `health.Current = 50` is not.
+    //
+    // Nothing in TestArena calls either of these: with no runner in the scene
+    // `current` is simply a field, which is the point of keeping Health a
+    // plain MonoBehaviour.
+
+    /// The whole of this body's mutable state.
+    public void ReadState(out float points, out bool eliminated)
+    {
+        points = current;
+        eliminated = isEliminated;
+    }
+
+    /// Replace it wholesale, raising nothing. A client is being told what the
+    /// host already decided, so re-running the rules here would double the
+    /// damage and re-raise an elimination that has been raised once already.
+    public void WriteState(float points, bool eliminated)
+    {
+        current = points;
+        isEliminated = eliminated;
+    }
+
     /// IHittable. A hit with no zone named counts as a torso hit, which is
     /// the baseline multiplier, so an unzoned hit does exactly the weapon's
     /// damage.
