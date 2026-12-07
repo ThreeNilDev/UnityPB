@@ -162,7 +162,7 @@ public class Marker : MonoBehaviour
                 continue;
             }
 
-            if (!ProjectileSim.StepHits(shot, atTick, deltaTime, rules, out RaycastHit hit))
+            if (!ProjectileSim.StepHits(shot, atTick, deltaTime, rules, transform, out RaycastHit hit))
                 continue;
 
             PaintballHit info = ProjectileSim.Describe(shot, hit, data, owner);

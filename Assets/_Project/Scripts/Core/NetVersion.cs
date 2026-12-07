@@ -48,7 +48,13 @@
 public static class NetVersion
 {
     /// Incremented, never reused. See the rules above for when.
-    public const int Protocol = 1;
+    ///
+    /// 2: shooting. NetMarker adds a NetworkArray<Shot> and a NextFireTime
+    /// to the player, and NetButton.Fire is consumed where it previously went
+    /// nowhere. Two of the listed reasons at once -- new [Networked]
+    /// properties, and simulation both sides must agree on, since the shooter
+    /// predicts its own fire and the spread is derived from the tick.
+    public const int Protocol = 2;
 
     /// A session name nobody on another protocol can find. Keep every
     /// StartGameArgs.SessionName going through here rather than passing a

@@ -151,15 +151,16 @@ pull, and nothing to land while a bot runs about.
   `PlayerMovement.LastFallDistance` is there to tune against, but nothing is
   hurt by landing. `Health.ApplyDamage` is now the channel for it, so that is
   a small component rather than a rewrite.
-- **Shooting is half done. 2026-12-07.** The shots are data and the flight is
-  a pure function, in `TestArena`, un-networked — see the shooting section.
-  What is left is the other adapter: the array becoming a `[Networked]`
-  buffer, `Simulate` called from `FixedUpdateNetwork` with the tick's buttons
-  and `Runner.DeltaTime`, the seed becoming the tick, and only the state
-  authority acting on a hit. Nothing in `NetworkArena` shoots yet: the
-  `NetPlayer` prefab has no `Marker`, no `Health`, no hitboxes and no
-  `NetHealth` on it. `NetHealth` exists and compiles but has never had a body
-  to sit on.
+- **Shooting is written on both sides and tested on neither. 2026-12-07.**
+  The core is shared, both adapters exist, all three compile — with the SDK,
+  with it absent, and the editor assembly — and nothing has been run. The
+  shooting section has the design; what is unproven is everything about the
+  behaviour: whether two peers see each other's shots, whether damage crosses
+  the wire, whether prediction feels right, and whether `Marker` still
+  behaves after the trajectory rewrite changed how position is worked out.
+  `NetHealth` now has a body to sit on but has still never run.
+  Not in `NetworkArena` at all: stances, cover, the state machine, rounds,
+  bots, abilities, respawning, teams. A body that reaches 0 stays `OUT`.
 - `Packages/manifest.json` still lacks `com.unity.test-framework` and the IDE
   packages that PR 1 listed. Add them only if something needs them.
 
@@ -521,6 +522,77 @@ Three pieces, and the split between them is the whole design:
 - **Tick 0 is never fired on**, because `Shot` uses a `FireTick` of zero to
   mean an empty slot. `Marker`'s stand-in counter starts at 1 for that
   reason.
+
+### Over the wire
+
+`NetMarker` is the second adapter over the same core, not a second
+implementation of it — so if the two ever disagree about how a shot flies,
+the bug is in one of the two adapters and not in `ProjectileSim`.
+
+**Three roles, and the difference between them is the whole of the netcode
+here.**
+
+| | |
+| --- | --- |
+| state authority (the host) | Simulates, and is the only one that may apply damage. |
+| input authority (the shooter) | Simulates too, predicting its own fire so the gun answers the trigger without waiting for a round trip. Its hits are drawn but not believed. |
+| everyone else (a proxy) | Simulates nothing — it would be a second, disagreeing simulation of state it does not own. Reads the trajectories and draws them in `Render`. |
+
+- **Drawing is in `Render`, on every machine, proxies included.** A proxy
+  never runs `FixedUpdateNetwork` at all, so drawing there would make other
+  people's shots invisible. It is the same three lines everywhere because a
+  position is derived and not stored: there is nothing to read off the
+  simulation, so the view is computed from the trajectory whenever it is
+  wanted.
+- **Cosmetics are guarded by `Runner.IsForward`.** Fusion re-runs past ticks
+  when the host's answer arrives, and an unguarded `EventBus` raise would
+  splatter the same wall again on every correction. The damage needs no such
+  guard, because only the host applies it and the host never re-simulates.
+- **Expiry is judged locally rather than waited for.** The host clears a slot
+  when a shot outlives its lifetime, but that answer takes a round trip, and
+  a ball is not worth drawing for a round trip after it should have gone.
+- **A shot cannot hit its own shooter**, and this is not tidiness. The muzzle
+  hangs off the camera pivot, so looking down puts it inside your own body
+  and the shot would land on your own legs. `SphereCast` hides half of it by
+  design — it does not report a collider the sphere already overlaps at the
+  start, which covers the torso the muzzle is inside and not the legs below
+  it — so the bug only appears when you aim at your feet. `StepHits` takes
+  the shooter and discards a hit on it. Both markers pass it, so `TestArena`
+  is fixed too.
+- **The body is on the Body layer (8).** Without that the KCC's own collider
+  sits on Default, which is in the weapon's `hitLayers`, so every shot would
+  stop on the capsule and never reach a hitbox — the zones would silently
+  never fire and every hit would read as a torso hit.
+- **One hitbox set, not three.** `NetPlayer` has no stances, so there is
+  nothing to switch between; `TestArena`'s standing/crouched/prone sets come
+  across when stances do. Feet are at y 0 here, unlike `TestArena`'s bodies,
+  whose pivot is their centre.
+- **`NetMarker` finds the pool itself**, in `Awake`. A prefab cannot hold a
+  reference to a scene object and these bodies are spawned at runtime by
+  `NetworkRunner.Spawn`, so the per-instance wiring `TestArena` uses is not
+  available. No pool means shots fly undrawn, which is the right way round.
+- **`NetHealthReadout` is top-right, and exists so this can be checked at
+  all.** The debug HUD is a `TestArena` thing — it hangs off the roster, the
+  rounds and the bots, none of which are networked — so without it you can
+  fire, see a ball, and have no way of telling whether anything was hurt.
+  It reads **`Health`, not `NetHealth`**, and that is the point rather than a
+  shortcut: on a client `Health` holds whatever `NetHealth` last mirrored
+  into it, so a number that moves there is proof the mirror works. Wired to
+  the networked property directly it would have read correctly whether or not
+  the mirror did anything.
+- **Nothing respawns an eliminated body in `NetworkArena`.** A body that
+  reaches 0 stays `OUT`. `RoundManager` and free roam are `TestArena` only.
+- **Only the focused window sends input**, because `NetLauncher` sets
+  `inputCollector.Active = playing && Application.isFocused`. Testing two
+  peers on one machine therefore means shooting from whichever window has
+  focus and watching both readouts — which is enough, and is why
+  `runInBackground` is on.
+- **The weapon and the zone multipliers are shared assets, not copies.**
+  `Marker.asset` and `DamageSettings.asset` are loaded from
+  `_Project/Settings` by both builders, because those numbers are facts about
+  the game rather than about a scene. They are generated by
+  `TestArenaBuilder`, so a clone that has only ever built the network arena
+  will not have them — which is why both loads warn rather than assume.
 
 ## Damage, and the 100-point body
 
@@ -984,7 +1056,8 @@ design decisions below without asking Chris.
 - **Netcode: Photon Fusion 2, decided.** Host mode while developing, dedicated
   server later. Internet Quick Play/matchmaking, not LAN-by-IP. Paid tiers OK
   if it grows.
-- **Protocol version: `Core/NetVersion.cs`, `Protocol = 1`, set 2026-12-06.**
+- **Protocol version: `Core/NetVersion.cs`, now `Protocol = 2`.** Set to 1 on
+  2026-12-06, bumped to 2 on 2026-12-07 when shooting went on the wire.
   Chris asked for it up front so it would not be forgotten at merge time. It
   guards against mismatched builds misreading each other's packed input,
   which errors on neither machine and so reads as a gameplay bug. Bump it for

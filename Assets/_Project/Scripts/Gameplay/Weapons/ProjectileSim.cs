@@ -49,13 +49,27 @@ public static class ProjectileSim
         => (tick - shot.FireTick) * deltaTime >= lifetime;
 
     /// Cast the ground the shot covers between the previous tick and this
-    /// one. True if it struck something.
+    /// one. True if it struck something that is not the shooter.
     ///
     /// The cast is of the step rather than of the position, because a ball at
     /// 60 m/s covers 1.2 m in a 50 Hz tick: testing only where it has arrived
     /// could put it the far side of a thin wall without it ever having been
     /// inside one.
-    public static bool StepHits(in Shot shot, int tick, float deltaTime, in ShotRules rules, out RaycastHit hit)
+    ///
+    /// `shooter` is the body that fired, and a hit on it is discarded rather
+    /// than acted on. This is not hypothetical tidiness: the muzzle hangs off
+    /// the camera pivot, so looking down puts it inside your own body, and
+    /// the shot would otherwise land on your own legs. SphereCast hides half
+    /// of that by design -- it does not report a collider the sphere already
+    /// overlaps at the start, which covers the torso the muzzle is inside and
+    /// not the legs below it, so the bug only appears when you aim at your
+    /// feet.
+    ///
+    /// Discarding rather than casting again means a shot cannot hit something
+    /// standing inside your own body in the same tick. That is a better trade
+    /// than a second cast per tick per shot: the shot carries on, and the next
+    /// tick starts clear of you.
+    public static bool StepHits(in Shot shot, int tick, float deltaTime, in ShotRules rules, Transform shooter, out RaycastHit hit)
     {
         hit = default;
 
@@ -70,14 +84,23 @@ public static class ProjectileSim
         if (distance <= 0f)
             return false;
 
-        return Physics.SphereCast(
-            from,
-            rules.Radius,
-            step / distance,
-            out hit,
-            distance,
-            rules.HitLayers,
-            QueryTriggerInteraction.Ignore);
+        if (!Physics.SphereCast(
+                from,
+                rules.Radius,
+                step / distance,
+                out hit,
+                distance,
+                rules.HitLayers,
+                QueryTriggerInteraction.Ignore))
+            return false;
+
+        if (shooter != null && hit.collider.transform.IsChildOf(shooter))
+        {
+            hit = default;
+            return false;
+        }
+
+        return true;
     }
 
     /// A shot leaving the muzzle. The spread comes from the tick, so the same
