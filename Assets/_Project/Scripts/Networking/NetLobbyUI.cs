@@ -44,11 +44,13 @@ public class NetLobbyUI : MonoBehaviour
     private RectTransform runningGroup;
     private TextMeshProUGUI statusLabel;
     private TextMeshProUGUI pingLabel;
+    private TextMeshProUGUI hintLabel;
 
     private string shownStatus;
     private int shownPing = int.MinValue;
     private int shownCount = int.MinValue;
     private bool shownRunning;
+    private bool shownMenuOpen;
 
     private void Awake()
     {
@@ -122,6 +124,14 @@ public class NetLobbyUI : MonoBehaviour
             new Vector2(-32f, 56f), new Vector2(8f, -206f));
         join.onClick.AddListener(launcher.JoinOnly);
 
+        // The way out of a standalone build. LEAVE only returns you here, and
+        // from here there was nothing at all to press, which is the other
+        // half of why alt+F4 was the only exit.
+        Button quit = MakeButton(idleGroup, "Quit", "QUIT", buttonColour, textColour);
+        Anchor(quit.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+            new Vector2(-48f, 48f), new Vector2(24f, -274f));
+        quit.onClick.AddListener(launcher.Quit);
+
         // --- connected ---
 
         runningGroup = Panel(panel, "Running", Color.clear, raycast: false);
@@ -135,6 +145,15 @@ public class NetLobbyUI : MonoBehaviour
         Anchor(leave.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
             new Vector2(-48f, 64f), new Vector2(24f, -206f));
         leave.onClick.AddListener(launcher.Leave);
+
+        // The discoverable half of the fix. This panel is on screen the whole
+        // time you are playing, so it is where somebody finds out that Escape
+        // is what hands the cursor back -- otherwise the LEAVE button goes on
+        // looking broken rather than unreachable.
+        hintLabel = Label(runningGroup, "Hint", 20f, TextAlignmentOptions.TopLeft);
+        hintLabel.color = new Color(textColour.r, textColour.g, textColour.b, 0.62f);
+        Anchor(hintLabel.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+            new Vector2(-48f, 48f), new Vector2(24f, -282f));
 
         // --- shared ---
 
@@ -187,7 +206,7 @@ public class NetLobbyUI : MonoBehaviour
     /// it goes at the top; idle it is a note about what just happened, so it
     /// goes below the buttons and out of the caption's way.
     private static readonly Vector2 StatusWhenRunning = new Vector2(24f, -24f);
-    private static readonly Vector2 StatusWhenIdle = new Vector2(24f, -278f);
+    private static readonly Vector2 StatusWhenIdle = new Vector2(24f, -338f);
 
     private void Refresh(bool force)
     {
@@ -205,7 +224,7 @@ public class NetLobbyUI : MonoBehaviour
             // The panel is sized to whichever set of controls is showing.
             // One height for both leaves an empty strip under LEAVE, which
             // reads as something failing to draw rather than as spare room.
-            panelRect.sizeDelta = new Vector2(460f, running ? 300f : 380f);
+            panelRect.sizeDelta = new Vector2(460f, running ? 352f : 440f);
         }
 
         // The player count rides with the ping rather than with the status.
@@ -222,6 +241,15 @@ public class NetLobbyUI : MonoBehaviour
         if (!running)
             return;
 
+        // Before the ping, because the ping block returns early when nothing
+        // about it has changed -- and the menu opens without the ping moving.
+        bool menuOpen = launcher.MenuOpen;
+        if (force || menuOpen != shownMenuOpen)
+        {
+            shownMenuOpen = menuOpen;
+            hintLabel.SetText(HintFor(menuOpen));
+        }
+
         int ping = Mathf.RoundToInt(launcher.PingMilliseconds);
         int count = launcher.PlayerCount;
         if (!force && ping == shownPing && count == shownCount)
@@ -232,6 +260,22 @@ public class NetLobbyUI : MonoBehaviour
         pingLabel.SetText($"Ping {ping} ms  ·  {count} in");
     }
 
+
+    /// What to tell the player about getting out.
+    ///
+    /// On touch there is no Escape key and the cursor is never locked, so the
+    /// buttons are live the whole time and naming a key would name a control
+    /// the player has not got -- the same reason AbilitySlotTile hides its
+    /// digit on a phone.
+    private static string HintFor(bool menuOpen)
+    {
+        if (UnityEngine.Device.Application.isMobilePlatform)
+            return "LEAVE ends the session";
+
+        return menuOpen
+            ? "ESC to go back to the game"
+            : "ESC for the cursor, then LEAVE";
+    }
     // ------------------------------------------------------------- the pieces
 
     private static RectTransform Panel(RectTransform parent, string name, Color colour, bool raycast)

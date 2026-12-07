@@ -5,6 +5,7 @@ using System.Linq;
 using Fusion;
 using Fusion.Sockets;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
 /*
@@ -94,16 +95,85 @@ public class NetLauncher : MonoBehaviour, INetworkRunnerCallbacks
         Debug.LogWarning($"NetLauncher: StartGame failed: {result.ShutdownReason} {result.ErrorMessage}");
     }
 
+    /// Whether the player has stepped out of the game to the lobby.
+    ///
+    /// This exists because there was no way out of a running session at all.
+    /// The LEAVE button has been on screen the whole time and could not be
+    /// clicked: mouse look holds the cursor locked, and a locked cursor
+    /// cannot press a uGUI button. In the editor that is annoying; in a build
+    /// it means alt+F4 is the only exit, which is how Chris found it.
+    ///
+    /// So it is the same bargain BuyMenu already strikes in TestArena --
+    /// opening the menu takes the input away and gives the cursor back -- and
+    /// for the same reason: a menu you cannot point at is a menu you cannot
+    /// use. Nothing is paused, because nothing here can be: the simulation is
+    /// the host's and a client stepping out does not stop the world.
+    public bool MenuOpen { get; private set; }
+
     private void Update()
     {
         bool playing = NetPlayer.Local != null;
-        inputCollector.Active = playing && Application.isFocused;
+
+        if (playing && PausePressed())
+            MenuOpen = !MenuOpen;
+
+        // Reset rather than remember, so arriving in a fresh session always
+        // starts in control of the body.
+        if (!playing)
+            MenuOpen = false;
+
+        bool controlling = playing && !MenuOpen;
+
+        // Input off while the menu is up, so the click that presses LEAVE is
+        // not also a shot, and look does not swing the view behind the panel.
+        inputCollector.Active = controlling && Application.isFocused;
 
         if (lobbyCamera != null)
             lobbyCamera.gameObject.SetActive(!playing);
 
-        if (playing && !UnityEngine.Device.Application.isMobilePlatform)
-            Cursor.lockState = CursorLockMode.Locked;
+        // Set both ways round now, not only to Locked. Leaving it alone when
+        // not playing was what stranded the cursor: once locked it stayed
+        // locked, and only OnShutdown ever released it -- which you needed
+        // the cursor to reach.
+        //
+        // Mobile is excluded entirely: there is no cursor to lock, and no
+        // Escape key either, which is fine because a touch build never locks
+        // it and so can tap LEAVE at any time.
+        if (!UnityEngine.Device.Application.isMobilePlatform)
+            Cursor.lockState = controlling ? CursorLockMode.Locked : CursorLockMode.None;
+    }
+
+    /// Escape, or Start on a pad. Read as a press edge rather than a level,
+    /// because this toggles.
+    ///
+    /// Read here rather than through NetInputCollector's actions on purpose:
+    /// the collector is switched off while the menu is up, so an action it
+    /// owned could open the menu and then never close it again.
+    private static bool PausePressed()
+    {
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
+            return true;
+
+        Gamepad pad = Gamepad.current;
+        return pad != null && pad.startButton.wasPressedThisFrame;
+    }
+
+    /// Out of the game entirely. The lobby needs this because LEAVE only
+    /// returns you to the lobby, and from there a standalone build had
+    /// nothing to press either.
+    public void Quit()
+    {
+        // Politeness rather than necessity: the process is about to go, and
+        // the other peer would time the session out anyway. Asking for a
+        // shutdown first gives it a reason instead.
+        Leave();
+
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
     }
 
     // ---- what the lobby reads ----
