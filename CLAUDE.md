@@ -151,31 +151,21 @@ pull, and nothing to land while a bot runs about.
   `PlayerMovement.LastFallDistance` is there to tune against, but nothing is
   hurt by landing. `Health.ApplyDamage` is now the channel for it, so that is
   a small component rather than a rewrite.
-- **Shooting works on both sides; some shots still go missing, and the next
-  move is to read the counters. 2026-12-07.** `TestArena` is verified after
-  the trajectory rewrite — five torso hits still kill. `NetworkArena`
-  connects, spawns, fires and does damage, and has been through three
-  reported faults. The first two are fixed and confirmed fixed: "a lot of the
-  bullets aren't registering" (the camera-pivot pitch bug) and then
-  client-to-host much worse (the accumulated look-delta drift, plus no
-  crosshair against a weapon that drops 0.55 m over 20 m).
-  **The third is open**: client-to-host registers now but not every shot —
-  Chris's words, "the first two worked well but then after that it took a lot
-  of shots to take it down to zero", with both peers standing still and paint
-  visibly on the torso. Standing still rules out most of what would otherwise
-  be suspected: with the aim absolute, the position identical, the tick
-  identical and the spread derived from the tick, the two trajectories *must*
-  agree, so the host either is not firing every shot or is not casting it
-  where the shooter did. Reading the whole chain found nothing, which is why
-  `NetMarker` now counts instead — see the counters under "Over the wire".
-  **Read them before theorising again.**
-  Two suspects reading found and cleared, both worth not re-checking: the
-  `Splat` prefab has no collider, so paint cannot block later shots; and the
-  `Paintball` prefab has none either, so shots cannot hit each other's balls.
-  One candidate reading *did* turn up, and it is geometry rather than
-  netcode: the torso hitbox is 0.4 m deep inside a 0.7 m capsule, so from the
-  flank nearly half the visible width is not hittable. `HitboxView` exists to
-  make that visible. See the damage section.
+- **Shooting: the long-running "some shots don't register" is diagnosed and
+  fixed, and the fix is untested. 2026-12-07.** `TestArena` is verified after
+  the trajectory rewrite — five torso hits still kill. `NetworkArena` went
+  through four reported faults; the first three are fixed and confirmed:
+  the camera-pivot pitch bug, the accumulated look-delta drift, and no
+  crosshair against a weapon that drops 0.55 m over 20 m.
+  **The fourth was never netcode at all**: `SimpleKCC`'s runtime collider was
+  on Default, in the weapon's `hitLayers`, so every shot stopped on the body
+  capsule before it reached a hitbox. See "Over the wire" for the whole of
+  it. The counters are what found it — "101 fired, 101 struck, 0 hit" with
+  the local and host numbers **agreeing exactly**, which clears the wire in
+  one reading. Fixed and not yet played.
+  Two suspects reading cleared, worth not re-checking: neither the `Splat`
+  prefab nor the `Paintball` prefab has a collider, so paint cannot block
+  later shots and shots cannot hit each other's balls.
   Not in `NetworkArena` at all: stances, cover, the state machine, rounds,
   bots, abilities, respawning, teams. A body that reaches 0 stays `OUT`, and
   a proxy sees no splats from shots it did not simulate.
@@ -707,22 +697,62 @@ here.**
   cost two rounds of fixes. They cost nothing per tick — they change when
   the trigger goes or a shot lands and at no other time, which is the same
   argument the trajectory design rests on.
-- **The hittable body is smaller than the visible one, and this is not
-  settled.** `HitboxView` draws a body's hitboxes coloured by zone, reading
-  the colliders so it cannot drift out of step with them, and what it shows
-  is a mismatch: a standing body is drawn as a capsule **0.7 m across in
-  both directions** and its torso hitbox is a box **0.6 m wide and 0.4 m
-  deep**. Shot from the front that costs 0.05 m each side; **shot from the
-  flank it costs 0.15 m each side, nearly half the width you can see.** So a
-  shot can pass through the silhouette and hit nothing. The geometry has
-  deliberately **not** been changed — matching the two is a combat decision
-  for Chris, and the obvious fix (capsule colliders at radius 0.35 for legs
-  and torso) makes the game easier to hit. Both arenas share these numbers,
-  so it is one change in two builders when he decides.
-  The view is on in `NetworkArena`, off in `TestArena` (tick it in the
-  Hierarchy; no rebuild needed), and off on your own body — the hitboxes are
-  not children of the visual, so hiding the body left them behind, and your
-  own torso box sits 0.4 m in front of your own eyes.
+- **The body's own collider must not be on a layer the weapon shoots, and
+  `SimpleKCC`'s was.** This is the bug that ate three rounds of debugging,
+  found 2026-12-07 by the counters. The KCC does **not** keep a collider on
+  the prefab: it builds one at runtime, as a child called `KCCCollider`, on
+  whatever layer `_settings.ColliderLayer` names — and that default is **0,
+  Default**, which is in the weapon's `hitLayers` of 513. So a capsule of
+  radius 0.35 was wrapped round the whole body and **stopped every shot
+  before it reached a hitbox**. `root.layer = BodyLayer` never covered it,
+  because the collider is a runtime child and not the root.
+  **It was invisible because it looks exactly like working.** The shot stops
+  at the body; the splat is parented to whatever was struck, so paint appears
+  on the torso; and no damage is applied, because a `KCCCollider` is not an
+  `IHittable`. "I can see I'm hitting the torso" and "0 hit" were the same
+  event, which is why it read for weeks as the netcode losing hits.
+  It also explains the one spot that worked: the only geometry outside the
+  capsule was the four vertical corners of the torso box — half-extents
+  (0.3, 0.2) is 0.36 from the axis against the capsule's 0.35 — so a **1 cm
+  sliver at each corner was the entire hittable surface of a player**.
+  `NetworkArenaBuilder` now writes `ColliderLayer` to Body (8) and adds Body
+  to `CollisionLayerMask` so players still block each other. **The general
+  rule: any collider an addon or a component creates for itself has to be
+  checked for its layer, because nothing on the prefab shows it.**
+- **`NetMarker` says what the last shot struck**, name and layer, on
+  `NetTestHud`. The three lines that would have found the above in ten
+  seconds: once the counters say "struck but did not hit", the only question
+  left is *what*. It also logs an **error** at the first `Render` if anything
+  on the body sits on a layer the weapon shoots and is not a hitbox — an
+  error rather than a silent fix, because code quietly disagreeing with the
+  inspector is how the next invisible bug starts.
+- **`NetworkArena`'s hitboxes are capsules the width of the body.** Changed
+  2026-12-07 at Chris's request, with the shape read off `HitboxView`: legs
+  r 0.35 h 0.9 at y 0.45, torso r 0.35 h 0.7 at y 1.15, head a 0.22 sphere at
+  y 1.6. They were boxes 0.4 m deep inside a 0.7 m capsule, which is right
+  from dead ahead and wrong from every other angle — from the flank nearly
+  half the visible width was not hittable, and in a fight you are at every
+  angle in between. A capsule of the same radius has no best side.
+  They overlap on purpose so no band of body belongs to no zone; where two
+  meet, `SphereCast` returns the nearer surface and the wider shape wins, so
+  the torso shields the head below y 1.5 and a headshot means aiming at the
+  head. **The head stays narrower than the silhouette** (0.22 against 0.29 at
+  that height) because it is worth double and should cost something to hit.
+  A `CapsuleCollider` whose height is below twice its radius collapses to a
+  sphere, so 0.7 is the torso's floor rather than a choice.
+  **`TestArena` still has the old boxes**, per stance, and the same flank gap
+  in its standing set. It works — five torso hits kill — because a
+  `CharacterController`'s collider is on the root and therefore on layer 8,
+  so nothing there ever shielded the hitboxes. Bringing its standing set
+  across is a small job nobody has asked for yet.
+- **`HitboxView` draws a body's hitboxes coloured by zone**, reading the
+  colliders rather than being told their sizes so it cannot drift out of step
+  with them. Transparent, because an opaque box answers "where are the
+  hitboxes" and the question is "how much of what I can see can I hit". On in
+  `NetworkArena`, off in `TestArena` (tick it in the Hierarchy; no rebuild
+  needed), and off on your own body — the hitboxes are not children of the
+  visual, so hiding the body left them behind and your own torso sits in
+  front of your own eyes.
 - **Splats are the size of the ball, not the size of the body.** 0.1 to
   0.16 m as of 2026-12-07, down from 0.3 to 0.6, which was wider than the
   torso hitbox they were usually drawn on. A splat that covers the body can
@@ -1192,6 +1222,22 @@ Hit registration is not a worry: Chris has tested it and it behaves.
    This is the same rule PR 2's `NetButton` needs for the wire format (risk 7),
    for the same underlying reason, and the local version is the one that can
    bite today.
+9. **A collider you did not create is still a collider in the way, and
+   nothing on the prefab shows it.** `SimpleKCC` builds its own capsule at
+   runtime, as a child called `KCCCollider`, on whatever layer
+   `_settings.ColliderLayer` names — default 0, Default, which is in the
+   weapon's `hitLayers`. The result was that **every shot in `NetworkArena`
+   stopped on the body capsule and never reached a hitbox**, for three
+   rounds of debugging, while looking exactly like working: the splat is
+   parented to whatever was struck, so paint landed on the torso and no
+   damage was ever applied. The whole fault reads as the netcode losing
+   hits, which is where the time went.
+   So: when anything can be shot, walked into or cast against, **list its
+   colliders at runtime and check their layers** rather than reading the
+   prefab. `NetMarker.CheckCollidersOnce` does exactly that on the first
+   `Render` and logs an error, which is the cheap permanent version of this
+   warning. And when a cast "hits but does nothing", **ask what it hit**
+   before asking anything else — `NetTestHud`'s `last` line is there for it.
 
 ## House rules
 
