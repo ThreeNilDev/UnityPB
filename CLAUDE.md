@@ -1139,7 +1139,7 @@ one of the two adapters and **not** in the ability. Read them side by side.
   no stances. Read off the tick's input rather than kept as state, so a
   re-run answers the same. Both answers come back narrower here than in
   `TestArena` — no prone, no cover — and no ability has to know that.
-- **`NetAbilityHud` binds to whichever body is local.** The widgets are the
+- **`NetPlayerHud` binds to whichever body is local.** The widgets are the
   real `EssenceMeter` and `AbilitySlotTile` with one `Bind` method each, so
   the pips, the two price rows and the "cannot afford that" colour come
   across rather than being approximated. It builds itself because these

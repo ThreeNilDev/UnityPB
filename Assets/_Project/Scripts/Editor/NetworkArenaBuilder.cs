@@ -612,9 +612,9 @@ public static class NetworkArenaBuilder
         // It binds to whichever body is local rather than being wired to one,
         // because these bodies are spawned at runtime and a scene object
         // cannot hold a reference to one.
-        NetAbilityHud abilityHud = network.AddComponent<NetAbilityHud>();
+        NetPlayerHud playerHud = network.AddComponent<NetPlayerHud>();
         if (font != null)
-            Set(abilityHud, "font", font);
+            Set(playerHud, "font", font);
 
         EditorSceneManager.SaveScene(SceneManager.GetActiveScene(), ScenePath);
     }

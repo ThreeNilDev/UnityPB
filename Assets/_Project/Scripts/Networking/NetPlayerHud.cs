@@ -4,7 +4,14 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /*
- * The essence meter and the four ability tiles, for NetworkArena.
+ * The local player's HUD for NetworkArena: the health bar, the essence meter
+ * and the four ability tiles.
+ *
+ * It was NetAbilityHud until it grew the health bar, which made the name
+ * narrower than the file. Renamed 2026-12-13 rather than left to set, because
+ * CLAUDE.md already records what happened the last time a name stopped
+ * describing the thing: the paintball vocabulary now has GUIDs and serialised
+ * field names hanging off it.
  *
  * TestArenaBuilder lays these out into its scene and wires each one to the
  * player it also built. Nothing can do that here: these bodies come out of
@@ -36,7 +43,7 @@ using UnityEngine.UI;
  * fire, jump and crouch. The button carries no tint, so it is pure input and
  * does not fight the tile for the colour.
  */
-public class NetAbilityHud : MonoBehaviour
+public class NetPlayerHud : MonoBehaviour
 {
     [Tooltip("Optional. Labels fall back to TextMesh Pro's default font without it.")]
     [SerializeField] private TMP_FontAsset font;
@@ -113,7 +120,7 @@ public class NetAbilityHud : MonoBehaviour
 
         reported = true;
         Debug.Log(
-            $"NetAbilityHud: body {local.name}, "
+            $"NetPlayerHud: body {local.name}, "
             + $"meter {(meter != null ? "built" : "MISSING")}, "
             + $"tiles {(tiles != null ? tiles.Length : 0)}, "
             + $"pool {(local.GetComponent<Essence>() != null ? "found" : "MISSING")}, "

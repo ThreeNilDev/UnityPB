@@ -36,8 +36,8 @@ public class NetInputCollector : MonoBehaviour
     [Tooltip("Optional. The on-screen control overlay. Found at Start if left empty.")]
     [SerializeField] private NetTouchHud touchHud;
 
-    [Tooltip("Optional. Found at Start if left empty. On touch its tiles are the ability buttons.")]
-    [SerializeField] private NetAbilityHud abilityHud;
+    [Tooltip("Optional. Found at Start if left empty. On touch its ability tiles are the ability buttons.")]
+    [SerializeField] private NetPlayerHud playerHud;
 
     private TouchControls touchControls;
     private TouchMoveStick touchMove;
@@ -85,12 +85,12 @@ public class NetInputCollector : MonoBehaviour
         // Resolved before the early return below, because the ability tiles
         // are a separate HUD and one can exist without the other.
         //
-        // Its buttons are deliberately *not* cached here. NetAbilityHud builds
+        // Its buttons are deliberately *not* cached here. NetPlayerHud builds
         // them in its own Start, and the order two components' Starts run in is
         // undefined, so a cache taken here could be a cache of nothing. The
         // property is read per frame instead.
-        if (abilityHud == null)
-            abilityHud = FindAnyObjectByType<NetAbilityHud>();
+        if (playerHud == null)
+            playerHud = FindAnyObjectByType<NetPlayerHud>();
 
         if (touchHud == null)
             return;
@@ -172,7 +172,7 @@ public class NetInputCollector : MonoBehaviour
             // wants and is a no-op here -- the networked loadout is driven
             // from the tick and its FixedUpdate never runs. So the press
             // travels as a button on the input instead, like every other.
-            TouchHoldButton[] slots = abilityHud != null ? abilityHud.Buttons : null;
+            TouchHoldButton[] slots = playerHud != null ? playerHud.Buttons : null;
             if (slots != null)
             {
                 if (slots.Length > 0 && slots[0] != null) ability1 |= slots[0].Held;
