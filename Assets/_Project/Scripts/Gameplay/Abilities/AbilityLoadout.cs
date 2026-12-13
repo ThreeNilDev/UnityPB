@@ -10,17 +10,25 @@ using UnityEngine;
  *   its input and its delta as arguments, touches no Unity time, allocates
  *   nothing, and is the only thing that changes state. Under Fusion this is
  *   called from FixedUpdateNetwork with the tick's buttons and
- *   Runner.DeltaTime, and the fields below become [Networked] properties.
+ *   Runner.DeltaTime by NetAbilityLoadout, which also mirrors the state it
+ *   leaves behind across the wire.
  *
- *   FixedUpdate and Update are the adapter that feeds it today. FixedUpdate
- *   hands it the latched presses; Update only writes the HUD. When the netcode
- *   lands, FixedUpdate is what gets deleted, and nothing above this line
- *   changes.
+ *   FixedUpdate and Update are the adapter that feeds it in TestArena.
+ *   FixedUpdate hands it the latched presses; Update only writes the HUD.
+ *   A networked body disables this component so FixedUpdate does not run, and
+ *   calls Simulate from the tick instead -- the component stays a plain
+ *   MonoBehaviour because TestArena has no runner in it, which is Chris's
+ *   standing decision about where a mechanic gets proved.
  *
  * That is why presses are latched rather than read. The press lands in Update,
  * which does not line up with the fixed step, so a tap between two steps would
- * otherwise be dropped. Fusion will deliver the same bits in its tick input,
- * so the latch goes away with the adapter.
+ * otherwise be dropped. Fusion delivers the same bits in its tick input, so
+ * over there the latch is NetInputCollector's rather than this one's.
+ *
+ * It knows nothing about what kind of body it is on. Everything it needs from
+ * one is behind IAbilityBody, which is what lets the same loadout and the same
+ * ability assets drive a CharacterController in TestArena and a Simple KCC
+ * over the wire.
  *
  * The number of slots is the length of the array and nothing else — no
  * constant, no enum. The original gave three; the design here calls for four;
@@ -35,20 +43,7 @@ public class AbilityLoadout : MonoBehaviour
     [SerializeField, Required]
     private Essence essence;
 
-    [SerializeField]
-    private PlayerMovement movement;
-
-    [SerializeField]
-    private PlayerStance stance;
-
-    [Tooltip("Optional. Used only to refuse abilities while in or running to cover, where something else owns the body's position.")]
-    [SerializeField]
-    private PlayerStateMachine stateMachine;
-
-    [SerializeField, Required]
-    private Combatant combatant;
-
-    private CharacterController controller;
+    private IAbilityBody body;
     private bool[] active;
 
     /// Seconds left on each running timed ability, or 0 for one that runs
@@ -71,9 +66,17 @@ public class AbilityLoadout : MonoBehaviour
     public bool IsActive(int index) =>
         active != null && index >= 0 && index < active.Length && active[index];
 
+    /// Seconds left on a running timed ability, 0 for a toggle or an idle
+    /// slot. Read by NetAbilityLoadout to publish it, and by the HUD.
+    public float Remaining(int index) =>
+        remaining != null && index >= 0 && index < remaining.Length ? remaining[index] : 0f;
+
     private void Awake()
     {
-        controller = GetComponent<CharacterController>();
+        body = GetComponent<IAbilityBody>();
+        if (body == null)
+            Debug.LogError($"{name}: AbilityLoadout has no IAbilityBody beside it, so nothing can be cast.", this);
+
         EnsureSlotState();
     }
 
@@ -112,7 +115,7 @@ public class AbilityLoadout : MonoBehaviour
     /// for this step.
     public void Simulate(int presses, Vector2 move, float deltaTime)
     {
-        if (essence == null)
+        if (essence == null || body == null)
             return;
 
         // Resized here as well as in Awake because the slot array is an
@@ -127,12 +130,11 @@ public class AbilityLoadout : MonoBehaviour
         // Back to neutral before the passives re-apply. Everything an
         // ability can scale is derived from what is assigned *this* tick,
         // so unassigning one simply stops it and nothing has to be undone.
-        if (movement != null)
-            movement.ResetAbilityScales();
+        body.ResetAbilityScales();
 
         // A body that is out stops everything it was running and takes no new
         // orders, but its pool keeps filling, so it comes back ready.
-        if (!CanAct())
+        if (!body.CanAct)
         {
             StopEverything();
             PushReserves();
@@ -292,36 +294,17 @@ public class AbilityLoadout : MonoBehaviour
     private AbilityContext BuildContext(Vector2 move, float deltaTime) =>
         new AbilityContext
         {
-            Body = transform,
-            Controller = controller,
-            Movement = movement,
-            Stance = stance,
-            Combatant = combatant,
+            Body = body,
             Essence = essence,
             MoveInput = move,
             DeltaTime = deltaTime,
         };
 
-    /// Abilities are refused in cover and on the way to it, because those
-    /// states drive the body's position themselves and would fight anything
-    /// that moves it. Leaving cover first is a fair price and keeps one owner
-    /// of the body's position at a time.
-    private bool CanAct()
-    {
-        if (combatant != null && combatant.IsEliminated)
-            return false;
-
-        if (stateMachine != null && (stateMachine.InCover || stateMachine.MovingToCover))
-            return false;
-
-        return true;
-    }
-
     private void StopEverything()
     {
         // A disabled or eliminated body must not keep a passive running.
-        if (movement != null)
-            movement.ResetAbilityScales();
+        if (body != null)
+            body.ResetAbilityScales();
 
         if (active == null)
             return;
@@ -329,6 +312,38 @@ public class AbilityLoadout : MonoBehaviour
         AbilityContext context = BuildContext(Vector2.zero, 0f);
         for (int i = 0; i < active.Length; i++)
             Deactivate(i, ref context);
+    }
+
+    /// Host only, and only over the wire: put the per-slot state where the
+    /// host says it is. The rules have already run there, so nothing is
+    /// re-run here -- this is the same arrangement Health and NetHealth use,
+    /// and for the same reason.
+    ///
+    /// Deactivate is deliberately not called for a slot the host has switched
+    /// off. Deactivate undoes what Activate did to the world, and on a client
+    /// the world was never changed: only the host ran Activate.
+    public void WriteSlotState(int activeMask, float remainingSeconds, int index)
+    {
+        EnsureSlotState();
+
+        if (index < 0 || index >= active.Length)
+            return;
+
+        active[index] = (activeMask & (1 << index)) != 0;
+        remaining[index] = remainingSeconds;
+    }
+
+    /// The running slots as a bitmask, for whoever has to put it on a wire.
+    public int ActiveMask()
+    {
+        int mask = 0;
+        for (int i = 0; i < SlotCount; i++)
+        {
+            if (IsActive(i))
+                mask |= 1 << i;
+        }
+
+        return mask;
     }
 
     /// Round start is already "health back, components back on, everyone on

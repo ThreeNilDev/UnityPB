@@ -10,6 +10,11 @@ using UnityEngine;
  * acts on it, and is done. Anything that has to persist belongs to the
  * loadout, which has one per body.
  *
+ * Body is an IAbilityBody rather than the handful of components it used to
+ * be. It carried a Transform, a CharacterController, a PlayerMovement and a
+ * PlayerStance, and the networked body has not one of the four: PR 2 replaced
+ * PlayerMovement with Simple KCC rather than porting it. See IAbilityBody.
+ *
  * MoveInput rather than a velocity on purpose. "The direction you are moving"
  * is the tick's input, which is the same number on the host and on every
  * client; a measured velocity is a frame-rate-dependent after-effect of it and
@@ -17,11 +22,7 @@ using UnityEngine;
  */
 public struct AbilityContext
 {
-    public Transform Body;
-    public CharacterController Controller;
-    public PlayerMovement Movement;
-    public PlayerStance Stance;
-    public Combatant Combatant;
+    public IAbilityBody Body;
     public Essence Essence;
 
     /// This tick's movement input, as the player pressed it: x is strafe, y is
@@ -38,12 +39,16 @@ public struct AbilityContext
     {
         get
         {
-            Vector3 world = Body.right * MoveInput.x + Body.forward * MoveInput.y;
+            if (Body == null)
+                return Vector3.forward;
+
+            Quaternion facing = Body.Rotation;
+            Vector3 world = facing * new Vector3(MoveInput.x, 0f, MoveInput.y);
             world.y = 0f;
 
             if (world.sqrMagnitude < 0.0001f)
             {
-                world = Body.forward;
+                world = facing * Vector3.forward;
                 world.y = 0f;
             }
 

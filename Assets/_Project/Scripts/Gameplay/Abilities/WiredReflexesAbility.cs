@@ -126,26 +126,22 @@ public class WiredReflexesAbility : AbilityData
     ///
     /// Nothing has to react if this kills. CanAct() goes false next tick,
     /// which calls StopEverything: the surge ends, the lock is released and
-    /// the scales reset. ApplyDamage's return is ignored for that reason.
+    /// the scales reset. TakeSelfDamage reports nothing back, for that reason.
     public override bool Activate(ref AbilityContext context)
     {
-        if (surgeHealthCost <= 0f || context.Combatant == null)
-            return true;
-
-        Health health = context.Combatant.Health;
-        if (health != null)
-            health.ApplyDamage(surgeHealthCost, context.Combatant.gameObject);
+        if (surgeHealthCost > 0f && context.Body != null)
+            context.Body.TakeSelfDamage(surgeHealthCost);
 
         return true;
     }
 
     public override void WhileAssigned(ref AbilityContext context)
     {
-        if (context.Movement == null)
+        if (context.Body == null)
             return;
 
-        context.Movement.ScaleAbilitySpeed(passiveSpeedScale);
-        context.Movement.ScaleAbilityJump(passiveJumpScale);
+        context.Body.ScaleAbilitySpeed(passiveSpeedScale);
+        context.Body.ScaleAbilityJump(passiveJumpScale);
     }
 
     /// Stacks on top of WhileAssigned, which has already run this tick — so
@@ -154,10 +150,10 @@ public class WiredReflexesAbility : AbilityData
     /// is what stops it.
     public override void Sustain(ref AbilityContext context)
     {
-        if (context.Movement == null)
+        if (context.Body == null)
             return;
 
-        context.Movement.ScaleAbilitySpeed(surgeSpeedScale);
-        context.Movement.ScaleAbilityJump(surgeJumpScale);
+        context.Body.ScaleAbilitySpeed(surgeSpeedScale);
+        context.Body.ScaleAbilityJump(surgeJumpScale);
     }
 }

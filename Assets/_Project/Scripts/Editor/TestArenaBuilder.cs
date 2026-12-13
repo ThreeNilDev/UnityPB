@@ -816,12 +816,18 @@ public static class TestArenaBuilder
         // rebuilding the prefab. What is in the slots is the caller's call.
         Essence essence = root.AddComponent<Essence>();
 
+        // The adapter between the abilities and this kind of body. Every
+        // reference the loadout used to hold now hangs off here, which is
+        // what lets the loadout and the ability assets be the same on the
+        // networked body, where not one of these four components exists.
+        PlayerAbilityBody abilityBody = root.AddComponent<PlayerAbilityBody>();
+        Set(abilityBody, "movement", movement);
+        Set(abilityBody, "stance", stance);
+        Set(abilityBody, "stateMachine", machine);
+        Set(abilityBody, "combatant", combatant);
+
         AbilityLoadout loadout = root.AddComponent<AbilityLoadout>();
         Set(loadout, "essence", essence);
-        Set(loadout, "movement", movement);
-        Set(loadout, "stance", stance);
-        Set(loadout, "stateMachine", machine);
-        Set(loadout, "combatant", combatant);
         SetArray(loadout, "slots", abilities);
 
         EliminationHandler elimination = root.AddComponent<EliminationHandler>();

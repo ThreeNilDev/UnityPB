@@ -19,6 +19,11 @@ using UnityEngine;
  * and the loadout hands the essence back, because a one-metre shuffle is not
  * what was paid for.
  *
+ * It asks the body whether it fits and tells the body to move, rather than
+ * driving a CharacterController itself, which is what lets the same asset
+ * work on the networked body: there the move is Simple KCC's SetPosition and
+ * the probe measures the KCC's own capsule. See IAbilityBody.
+ *
  * Deterministic: the destination is a function of position, facing and this
  * tick's input, plus physics queries against geometry that every machine
  * shares. Nothing is read off the frame.
@@ -49,45 +54,25 @@ public class TeleportAbility : AbilityData
 
     public override bool Activate(ref AbilityContext context)
     {
-        Transform body = context.Body;
-        CharacterController controller = context.Controller;
-
-        if (body == null || controller == null)
+        IAbilityBody body = context.Body;
+        if (body == null)
             return false;
 
         Vector3 direction = Direction(ref context);
 
-        // Off for the probe as well as the move: the controller is a collider
-        // like any other, and a destination that overlaps where we started
-        // would otherwise be blocked by the body doing the teleporting.
-        bool wasEnabled = controller.enabled;
-        controller.enabled = false;
-
-        bool moved = false;
         for (float d = distance; d >= minimumDistance; d -= stepBack)
         {
-            Vector3 candidate = body.position + direction * d;
-            if (Occupied(candidate, body, controller))
+            Vector3 candidate = body.Position + direction * d;
+            if (!body.Fits(candidate, blockers, probeShrink))
                 continue;
 
-            body.position = candidate;
-            moved = true;
-            break;
+            // MoveTo forgets the fall as well as moving, so a teleport is
+            // also a way to survive a drop.
+            body.MoveTo(candidate);
+            return true;
         }
 
-        if (wasEnabled)
-            controller.enabled = true;
-
-        if (!moved)
-            return false;
-
-        // The arrival is not the end of a fall, however far down it went, and
-        // the speed built up on the way must not carry into it.
-        // Not ?. on purpose: a UnityEngine.Object that has been destroyed is
-        // not null to the null-conditional operator, only to Unity's own ==
-        if (context.Movement != null)
-            context.Movement.CancelFall();
-        return true;
+        return false;
     }
 
     /// Up while airborne, down while crouched or prone, and otherwise the way
@@ -96,30 +81,12 @@ public class TeleportAbility : AbilityData
     /// you are falling toward.
     private Vector3 Direction(ref AbilityContext context)
     {
-        PlayerMovement movement = context.Movement;
-        if (movement != null && !movement.IsGrounded)
+        if (!context.Body.IsGrounded)
             return Vector3.up;
 
-        PlayerStance stance = context.Stance;
-        if (stance != null && stance.Current != Stance.Standing)
+        if (context.Body.IsCrouched)
             return Vector3.down;
 
         return context.MoveDirection;
-    }
-
-    /// Would the body fit here? The capsule is the controller's own, shrunk a
-    /// little, so the answer matches the shape that will have to live there.
-    private bool Occupied(Vector3 position, Transform body, CharacterController controller)
-    {
-        float radius = controller.radius * probeShrink;
-        Vector3 centre = position + body.rotation * controller.center;
-        float half = Mathf.Max(0f, controller.height * 0.5f - radius);
-
-        return Physics.CheckCapsule(
-            centre - Vector3.up * half,
-            centre + Vector3.up * half,
-            radius,
-            blockers,
-            QueryTriggerInteraction.Ignore);
     }
 }
