@@ -30,12 +30,43 @@ public class NetPlayer : NetworkBehaviour
     [SerializeField] private GameObject body;
 
     private SimpleKCC kcc;
+    private NetAbilityLoadout abilities;
+
+    /// Abilities get their own multiplier channel, kept apart from the crouch
+    /// multiplier so that both can apply at once rather than the last writer
+    /// winning. Plain fields rather than [Networked] on purpose: they are
+    /// rebuilt from scratch every tick by whatever is assigned, so they are
+    /// derived state and a re-run of the same tick produces the same pair.
+    /// That is the same rule the round clock and the shot trajectories follow.
+    private float abilitySpeedScale = 1f;
+    private float abilityJumpScale = 1f;
+
+    /// Whether the crouch button was held on the tick being simulated. Read
+    /// by NetAbilityBody: this body has no stances, so the button is as close
+    /// as an ability can get to asking whether it is crouched.
+    private bool crouching;
+
+    public bool IsCrouching => crouching;
+
+    public void ResetAbilityScales()
+    {
+        abilitySpeedScale = 1f;
+        abilityJumpScale = 1f;
+    }
+
+    public void ScaleAbilitySpeed(float scale) => abilitySpeedScale *= scale;
+
+    public void ScaleAbilityJump(float scale) => abilityJumpScale *= scale;
 
     [Networked] private NetworkButtons PreviousButtons { get; set; }
 
     public static NetPlayer Local { get; private set; }
 
-    private void Awake() => kcc = GetComponent<SimpleKCC>();
+    private void Awake()
+    {
+        kcc = GetComponent<SimpleKCC>();
+        abilities = GetComponent<NetAbilityLoadout>();
+    }
 
     public override void Spawned()
     {
@@ -79,15 +110,30 @@ public class NetPlayer : NetworkBehaviour
 
         kcc.AddLookRotation(input.LookDelta);
 
-        float speed = moveSpeed;
-        if (input.Buttons.IsSet(NetButton.Crouch))
+        // Read off the tick's input rather than kept as state, so a re-run of
+        // the same tick gets the same answer.
+        crouching = input.Buttons.IsSet(NetButton.Crouch);
+
+        // Abilities run before the move, and that order is why this is a call
+        // from here rather than a FixedUpdateNetwork of its own. A passive
+        // that scales speed has to scale the speed *this* tick uses; applied
+        // after the move it would land a tick late, and on the tick a surge
+        // ended it would not land at all. The order two NetworkBehaviours'
+        // callbacks run in is a property of component order rather than of
+        // anything written down, so the one that owns the move owns the
+        // order. Simulate resets the scales to neutral itself.
+        if (abilities != null)
+            abilities.Simulate(ref input, PreviousButtons);
+
+        float speed = moveSpeed * abilitySpeedScale;
+        if (crouching)
             speed *= crouchSpeedMultiplier;
 
         Vector3 velocity = kcc.TransformRotation * new Vector3(input.Move.x, 0f, input.Move.y) * speed;
 
         float jump = 0f;
         if (input.Buttons.WasPressed(PreviousButtons, NetButton.Jump) && kcc.IsGrounded)
-            jump = jumpImpulse;
+            jump = jumpImpulse * abilityJumpScale;
 
         kcc.Move(velocity, jump);
 

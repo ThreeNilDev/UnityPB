@@ -111,6 +111,48 @@ public class AbilityLoadout : MonoBehaviour
 
     // ---------------------------------------------------------- simulation
 
+    /// Re-apply this tick's passives and nothing else: no regeneration, no
+    /// spending, no expiry, no activation. Safe on a machine that is not
+    /// simulating, which over the wire is every client for every body.
+    ///
+    /// It exists because the passives scale *movement*, and a client predicts
+    /// the movement of the body it owns. If only the host applied them, a body
+    /// carrying Wired Reflexes would move at 1.15x on the host and 1x on the
+    /// client predicting it, and the two would disagree about where it is on
+    /// every tick for as long as it was carried.
+    ///
+    /// It is safe precisely because passives are re-applied rather than
+    /// remembered. WhileAssigned is a function of what is in the slots, which
+    /// is on the prefab and identical everywhere, and Sustain is a function of
+    /// which slots are running, which a client is told. An ability whose
+    /// WhileAssigned did something to the world rather than scaling a value
+    /// would break this -- which is one more reason not to write one.
+    public void ApplyScales(Vector2 move, float deltaTime)
+    {
+        if (body == null)
+            return;
+
+        EnsureSlotState();
+
+        AbilityContext context = BuildContext(move, deltaTime);
+        body.ResetAbilityScales();
+
+        if (!body.CanAct)
+            return;
+
+        for (int i = 0; i < SlotCount; i++)
+        {
+            if (slots[i] != null)
+                slots[i].WhileAssigned(ref context);
+        }
+
+        for (int i = 0; i < SlotCount; i++)
+        {
+            if (IsActive(i) && slots[i] != null)
+                slots[i].Sustain(ref context);
+        }
+    }
+
     /// One step. `presses` is a bitmask, one bit per slot, of the slots asked
     /// for this step.
     public void Simulate(int presses, Vector2 move, float deltaTime)
@@ -314,23 +356,29 @@ public class AbilityLoadout : MonoBehaviour
             Deactivate(i, ref context);
     }
 
-    /// Host only, and only over the wire: put the per-slot state where the
-    /// host says it is. The rules have already run there, so nothing is
-    /// re-run here -- this is the same arrangement Health and NetHealth use,
-    /// and for the same reason.
+    /// Client side: adopt the host's view of which slots are running, and
+    /// work out what that reserves. The rules have already run on the host,
+    /// so nothing is re-run here -- the same arrangement Health and NetHealth
+    /// use, and for the same reason.
     ///
     /// Deactivate is deliberately not called for a slot the host has switched
-    /// off. Deactivate undoes what Activate did to the world, and on a client
-    /// the world was never changed: only the host ran Activate.
-    public void WriteSlotState(int activeMask, float remainingSeconds, int index)
+    /// off. Deactivate undoes what Activate did to the *world*, and on a
+    /// client the world was never changed: only the host ran Activate.
+    ///
+    /// Only the mask travels. Everything else the HUD wants -- what is
+    /// locked, what is invested, how fast the pool refills -- is a function
+    /// of the mask and of what is in the slots, and the slots are on the
+    /// prefab and therefore identical on every machine. So the client works
+    /// them out rather than being told, which keeps three floats a tick off
+    /// the wire for no loss at all.
+    public void WriteActiveMask(int mask)
     {
         EnsureSlotState();
 
-        if (index < 0 || index >= active.Length)
-            return;
+        for (int i = 0; i < active.Length; i++)
+            active[i] = (mask & (1 << i)) != 0;
 
-        active[index] = (activeMask & (1 << index)) != 0;
-        remaining[index] = remainingSeconds;
+        PushReserves();
     }
 
     /// The running slots as a bitmask, for whoever has to put it on a wire.

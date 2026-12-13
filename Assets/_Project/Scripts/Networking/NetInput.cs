@@ -9,7 +9,15 @@ public enum NetButton
     Fire = 0,
     Crouch = 1,
     Jump = 2,
-    Ability = 3,
+    // Slot 1 keeps bit 3, which is where the single generic "Ability" button
+    // sat before there were four of them. Renaming a bit is free; renumbering
+    // one is not, so the other three were appended rather than the set being
+    // tidied up from 0. Nothing consumed bit 3 before this, so the rename
+    // cost nothing either.
+    Ability1 = 3,
+    Ability2 = 4,
+    Ability3 = 5,
+    Ability4 = 6,
 }
 
 /*

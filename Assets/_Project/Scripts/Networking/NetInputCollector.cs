@@ -122,7 +122,20 @@ public class NetInputCollector : MonoBehaviour
         Keyboard keyboard = Keyboard.current;
         Gamepad pad = Gamepad.current;
         bool jump = (keyboard != null && keyboard.spaceKey.isPressed) || (pad != null && pad.buttonSouth.isPressed);
-        bool ability = (keyboard != null && keyboard.qKey.isPressed) || (pad != null && pad.leftShoulder.isPressed);
+
+        // Four slots, bound the same way TestArena's desktop scheme binds
+        // them: the digits, and on a pad right shoulder / X / Y / d-pad up.
+        // The keys are bound to a *slot* and never to a particular ability --
+        // the loadout decides what each one is.
+        //
+        // Read straight off the devices, as the jump above already is, rather
+        // than through four more InputActionReferences: these bodies are
+        // spawned at runtime, so every serialised reference is one more thing
+        // a builder has to wire and can silently fail to.
+        bool ability1 = (keyboard != null && keyboard.digit1Key.isPressed) || (pad != null && pad.rightShoulder.isPressed);
+        bool ability2 = (keyboard != null && keyboard.digit2Key.isPressed) || (pad != null && pad.buttonWest.isPressed);
+        bool ability3 = (keyboard != null && keyboard.digit3Key.isPressed) || (pad != null && pad.buttonNorth.isPressed);
+        bool ability4 = (keyboard != null && keyboard.digit4Key.isPressed) || (pad != null && pad.dpad.up.isPressed);
 
         // The on-screen buttons report Held rather than a press edge, unlike
         // PlayerInputReader's reading of them. That is not an oversight: the
@@ -145,7 +158,10 @@ public class NetInputCollector : MonoBehaviour
         Hold(NetButton.Fire, fire);
         Hold(NetButton.Crouch, crouch);
         Hold(NetButton.Jump, jump);
-        Hold(NetButton.Ability, ability);
+        Hold(NetButton.Ability1, ability1);
+        Hold(NetButton.Ability2, ability2);
+        Hold(NetButton.Ability3, ability3);
+        Hold(NetButton.Ability4, ability4);
     }
 
     /// Called by the launcher from OnInput, once per tick.

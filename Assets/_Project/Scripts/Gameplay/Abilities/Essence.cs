@@ -118,6 +118,15 @@ public class Essence : MonoBehaviour
     /// something that visibly did not happen is the worst version of this.
     public void Refund(float amount) => available = Mathf.Min(Ceiling, available + amount);
 
+    /// Client side: the host's figure for what is in the pool.
+    ///
+    /// Clamped to this body's own ceiling rather than trusted outright. The
+    /// client works the ceiling out for itself from what is assigned and
+    /// running -- see AbilityLoadout.WriteActiveMask -- so the two agree, and
+    /// if they ever disagree the local ceiling is the one the local HUD is
+    /// drawing against.
+    public void WriteAvailable(float amount) => available = Mathf.Clamp(amount, 0f, Ceiling);
+
     public void Regenerate(float deltaTime)
     {
         if (available >= Ceiling)

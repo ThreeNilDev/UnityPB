@@ -71,7 +71,13 @@ public static class NetVersion
     /// simulation both machines run -- the shooter predicts its own fire --
     /// so a peer on protocol 4 would predict a second shot the host never
     /// took.
-    public const int Protocol = 5;
+    ///
+    /// 6: abilities. NetButton gains three new bits for the extra ability
+    /// slots (and bit 3, the old single "Ability", is now slot 1), and
+    /// NetAbilityLoadout adds two [Networked] values per body. Both halves
+    /// of that are a changed wire format: a peer on 5 would neither send
+    /// the new button bits nor find the new state where this one looks.
+    public const int Protocol = 6;
 
     /// A session name nobody on another protocol can find. Keep every
     /// StartGameArgs.SessionName going through here rather than passing a
