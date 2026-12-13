@@ -560,6 +560,10 @@ GameObject:
   - component: {fileID: 63325888270794671}
   - component: {fileID: 3123792527977335769}
   - component: {fileID: 7577412024973062298}
+  - component: {fileID: 6999380519826223240}
+  - component: {fileID: 7884707522659743670}
+  - component: {fileID: 8247688807975325747}
+  - component: {fileID: 6695049504929186401}
   m_Layer: 8
   m_Name: NetPlayer
   m_TagString: Untagged
@@ -607,6 +611,7 @@ MonoBehaviour:
   - {fileID: 8043426535763834220}
   - {fileID: 3123792527977335769}
   - {fileID: 7577412024973062298}
+  - {fileID: 6695049504929186401}
   ForceRemoteRenderTimeframe: 0
 --- !u!54 &2149077685375744925
 Rigidbody:
@@ -751,6 +756,62 @@ MonoBehaviour:
   eyeHeight: 1.6
   muzzleOffset: {x: 0, y: -0.1, z: 0.45}
   pool: {fileID: 0}
+--- !u!114 &6999380519826223240
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8187140276180790584}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4b62f8a3d07c91e5fa38b240c6e71d93, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Essence
+  capacity: 100
+  regenPerSecond: 12
+--- !u!114 &7884707522659743670
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8187140276180790584}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9fb7600e33041f840b0903d3fc16152e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::NetAbilityBody
+--- !u!114 &8247688807975325747
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8187140276180790584}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e05a3b97c62d418fb73e09a5d4c82f16, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AbilityLoadout
+  slots:
+  - {fileID: 11400000, guid: d3591085174e2054f839b0d07dcb3acb, type: 2}
+  - {fileID: 11400000, guid: 1f29448e66914c546a9f3855aad08d5c, type: 2}
+  - {fileID: 0}
+  - {fileID: 0}
+  essence: {fileID: 6999380519826223240}
+--- !u!114 &6695049504929186401
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8187140276180790584}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e9d27eff6d3da6e49bb0a82930e391b6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::NetAbilityLoadout
 --- !u!1 &8798194182140991066
 GameObject:
   m_ObjectHideFlags: 0
