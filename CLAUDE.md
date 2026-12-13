@@ -171,8 +171,16 @@ pull, and nothing to land while a bot runs about.
   prefab nor the `Paintball` prefab has a collider, so paint cannot block
   later shots and shots cannot hit each other's balls.
   Not in `NetworkArena` at all: stances, cover, the state machine, rounds,
-  bots, abilities, respawning, teams. A body that reaches 0 stays `OUT`, and
-  a proxy sees no splats from shots it did not simulate.
+  bots, respawning, teams. A body that reaches 0 stays `OUT`, and a proxy
+  sees no splats from shots it did not simulate.
+- **Abilities run in `NetworkArena`. 2026-12-13.** Essence, the loadout,
+  Teleport and Wired Reflexes, with the essence meter and the four tiles on
+  screen and the tiles tappable on touch. Protocol 6. The whole of it,
+  including why only the host simulates and what a client has to do anyway,
+  is in "Abilities over the wire" in the Abilities section. **Both scenes
+  need rebuilding for it** — `TestArena` because the loadout's component
+  references moved onto a new `PlayerAbilityBody`, `NetworkArena` for
+  everything above.
 - `Packages/manifest.json` still lacks `com.unity.test-framework` and the IDE
   packages that PR 1 listed. Add them only if something needs them.
 
@@ -188,7 +196,10 @@ pull, and nothing to land while a bot runs about.
   multipliers), hitboxes, elimination, and `HitboxView` — the debug draw of
   the zones, which is how the hitbox-versus-silhouette gap became visible.
 - `Gameplay/Abilities`: `Essence` pool, `AbilityData` (ScriptableObject),
-  `AbilityLoadout` (slots + the tick loop), `TeleportAbility`.
+  `AbilityLoadout` (slots + the tick loop), `TeleportAbility`,
+  `WiredReflexesAbility`, and `IAbilityBody` — the seam between an ability
+  and the kind of body it is on, with `PlayerAbilityBody` and
+  `NetAbilityBody` as the two adapters.
 - `Gameplay/Match`: Red/Blue teams, `RoundManager`, `MatchManager`, spawns.
 - `Gameplay/Bots`: utility-AI bots (vision, hearing, cover, peek, advance).
 - `Gameplay/Catalogue`: `GameCatalogue` (the asset) and `CatalogueEntry`:
@@ -303,6 +314,29 @@ into the tick's input.
   this, because `AddComponent` in edit mode runs no `Awake` at all and the
   values are serialised before play. `NetTouchHud` builds the whole subtree
   **deactivated**, wires it, and switches it on once.
+  The wiring itself goes through `RuntimeWire.Set`, shared by both runtime
+  HUDs. Reflection, which known risk 2 forbids in *editor* code — and the
+  half of that rule which still applies here is the important half:
+  **fields only, never properties**. There is no `SerializedObject` at
+  runtime and nothing built this way is ever serialised, so the rest of
+  risk 2 does not reach.
+- **A touch widget belongs to one finger, and none of them did.** Found
+  2026-12-13, from Chris seeing the body move suddenly fast on a phone once
+  and never on PC — a mouse is a single pointer, so none of this is
+  reachable on a desktop. uGUI delivers pointer events **once per pointer**,
+  and all three widgets treated every pointer as the same gesture:
+  `TouchMoveStick` replanted its origin under a second touch while the first
+  was still held, so the first thumb's next drag was measured from the new
+  origin and the value could snap from a gentle deflection to full tilt in
+  one frame with the thumb never having moved — and the stick's rect is the
+  whole left half of the screen, so a palm or a missed reach for crouch is
+  enough. `TouchLookArea` summed every dragging pointer, so two fingers on
+  the right half turned at double rate. `TouchHoldButton` released on any
+  pointer up, so a second finger landing on fire and lifting dropped the
+  trigger. Each now claims the first pointer to land on it and ignores the
+  rest until that one lifts. **The general rule: any `IPointerDownHandler`,
+  `IDragHandler` or `IPointerUpHandler` has to decide whose finger it is
+  acting on**, because the handler is called for all of them.
 
 Canvas child order on the HUD is load-bearing. In order: stick, look area,
 **cover markers**, fire, crouch, jump, essence meter, ability tiles, round
@@ -1002,55 +1036,131 @@ to persist belongs in the loadout, which is per body.
 back. Teleport uses this when there is nowhere to land. Charging for a cast
 that visibly did nothing is the worst way to lose a pool.
 
-**The netcode seam is already cut.** `AbilityLoadout.Simulate(presses,
-move, deltaTime)` is the whole of the gameplay: it takes its input and its
-delta as arguments, reads no Unity time, allocates nothing, and is the only
-thing that mutates state. `FixedUpdate` and `Update` around it are the
-adapter — `FixedUpdate` feeds it latched presses, `Update` only writes the
-HUD. When Fusion lands, `Simulate` is called from `FixedUpdateNetwork` with
-the tick's buttons and `Runner.DeltaTime`, the fields become `[Networked]`,
-and `FixedUpdate` is deleted. Keep new ability code on the right side of
-that line: no `Time.deltaTime`, no `UnityEngine.Random`, no coroutines.
+**The netcode seam was cut first and then used, which is the point.**
+`AbilityLoadout.Simulate(presses, move, deltaTime)` is the whole of the
+gameplay: it takes its input and its delta as arguments, reads no Unity time,
+allocates nothing, and is the only thing that mutates state. `FixedUpdate`
+and `Update` around it are `TestArena`'s adapter — `FixedUpdate` feeds it
+latched presses, `Update` only writes the debug HUD. Over the wire
+`NetAbilityLoadout` calls the same method from the tick with the tick's
+buttons and `Runner.DeltaTime`, and **the component stays a plain
+MonoBehaviour**: a networked body simply disables it so its `FixedUpdate`
+does not also run. Keep new ability code on the right side of that line: no
+`Time.deltaTime`, no `UnityEngine.Random`, no coroutines.
 
 Presses are latched rather than read because input lands in `Update`, which
 does not line up with the fixed step; a tap between two steps would
-otherwise be dropped. Fusion delivers the same bits in its tick input, so
-the latch goes with the adapter. PR 2's `NetInputCollector` already does the
-same thing by hand — "a button counts as held if it was held in any of
-[the frames]" — which is the same latch on the other side of the seam.
+otherwise be dropped. Over the wire the latch is `NetInputCollector`'s
+instead — "a button counts as held if it was held in any of [the frames]" —
+which is the same latch on the other side of the seam.
 
-**What PR 2 means for anything that moves the body** (Chris, 2026-12-06:
-read [PR 2](https://github.com/ThreeNilDev/UnityPB/pull/2) before touching
-movement). Its `NetPlayer` does not use `CharacterController` at all: it
-uses Fusion's **Simple KCC**, and movement is one `kcc.Move(velocity, jump)`
-per tick with `jump` as an impulse. So `PlayerMovement` is not ported, it is
-*replaced*, and every piece of ability code that reaches into it has a
-different landing place:
+### Abilities over the wire
 
-- `ResetAbilityScales` / `ScaleAbilitySpeed` / `ScaleAbilityJump` are the
-  passive channel, and they belong on whatever owns the networked move. The
-  derived-not-accumulated rule is unaffected and is the reason this is
-  cheap: reset, then let each assigned ability scale in, every tick.
-- **Teleport already has its answer there.** `NetPlayer.Teleport` is
-  `kcc.SetPosition` plus `kcc.SetLookRotation`, which is the KCC way of
-  moving a body without it sliding. That replaces the current
-  disable-the-controller-and-probe dance, and `CancelFall` goes away with
-  it, because the KCC's own velocity is what has to be cleared.
-- **Jump's coyote and buffer windows are measured in `Time.time` today and
-  cannot stay that way.** They have to be counted in ticks from
-  `[Networked]` state. PR 2's jump is a bare `IsGrounded` test with neither
-  window, so this is a thing the merge *loses* and has to put back — the
-  windows are there because `isGrounded` flickers on ramps, and that does
-  not stop being true over a network.
-- Stances, cover and the whole `PlayerStateMachine` are absent from PR 2
-  entirely. It is a movement spike, not a port.
+**Built 2026-12-13.** Essence, the loadout, Teleport and Wired Reflexes all
+run in `NetworkArena`. What follows is what had to change and why; the
+`CharacterController`-shaped plan that used to be in this section is done.
 
-**One trap worth not learning twice.** PR 2's `NetButton` enum has a single
+**An ability talks to a body, not to components.** `IAbilityBody` is the
+seam, and it is the shape `ProjectileSim` already uses for shooting: one
+piece of logic, an adapter either side. An ability reached straight into
+`CharacterController`, `PlayerMovement`, `PlayerStance` and `Combatant`, and
+the networked body has **not one of the four** — PR 2 replaced
+`PlayerMovement` rather than porting it. So Teleport could not have moved a
+networked body whatever was wired into its slots.
+
+| | |
+| --- | --- |
+| `IAbilityBody` | Where the body is, whether it fits somewhere, whether it is grounded, crouched or out; move it, scale it, hurt it. Narrow on purpose, and nothing on it hands back a component — handing back a `CharacterController` is how we got here. |
+| `PlayerAbilityBody` | `TestArena`'s adapter. Holds every reference the loadout used to carry, the cover refusal included. |
+| `NetAbilityBody` | `NetworkArena`'s. `kcc.SetPosition` where the other moves a transform, `kcc.ResetVelocity` where it calls `CancelFall`, and the KCC's own `Collider` for the "would I fit" probe. |
+
+If teleport ever behaves differently on the two bodies, the difference is in
+one of the two adapters and **not** in the ability. Read them side by side.
+
+- **Only the state authority simulates, which is the `NetHealth` bargain.**
+  The loadout's state — which slots are running, what is left on each, what
+  is in the pool — lives in plain fields that know nothing about rollback,
+  and Fusion re-runs past ticks on whoever predicts. A client predicting its
+  own casts would re-spend essence on every re-simulation and never put it
+  back. The host never re-simulates, so running it only there is correct
+  with no rollback support at all. The cost is a round trip before your own
+  teleport moves you — the position itself is the KCC's, which *is*
+  reconciled, so the body arrives smoothly, just late. Predicting the cast
+  locally needs the loadout's state `[Networked]` and rollback-aware, which
+  is a real job and should be done on purpose.
+- **But a client must apply the passives anyway, and that took a second
+  pass to see.** Wired Reflexes gives 1.15x speed while merely carried, and
+  movement *is* predicted — so if only the host applied it, the two would
+  disagree about where the body is on every tick for as long as it was
+  carried. `AbilityLoadout.ApplyScales` re-applies the passives and nothing
+  else. It is safe precisely because **passives are re-applied, never
+  remembered**: `WhileAssigned` is a function of what is in the slots, which
+  is on the prefab and identical everywhere, and `Sustain` of which slots are
+  running, which a client is told. An ability whose `WhileAssigned` touched
+  the world rather than scaling a value would break this.
+- **Two values travel and no more**: `Available`, and a bitmask of which
+  slots are running. What is locked, what is invested and how fast the pool
+  refills are all functions of that mask plus what is in the slots, so a
+  client **works them out** rather than being told — three floats a tick off
+  the wire for no loss. Per-slot countdowns are not sent at all, because
+  nothing draws them: a tile says running or not, not how many seconds.
+- **`NetPlayer` calls the loadout from inside its own tick** rather than
+  letting it have a `FixedUpdateNetwork`. A passive that scales speed has to
+  scale the speed *that* tick uses; applied after the move it lands a tick
+  late, and on the tick a surge ends it does not land at all. The order two
+  `NetworkBehaviour` callbacks run in is a property of component order rather
+  than of anything written down, so **the one that owns the move owns the
+  order**.
+- **The ability speed and jump scales are plain fields, not `[Networked]`.**
+  They are rebuilt from scratch every tick by whatever is assigned, so they
+  are derived state and a re-run of the same tick produces the same pair —
+  the same rule the round clock and the shot trajectories follow.
+- **`IsCrouched` is the crouch button, not a stance**, because this body has
+  no stances. Read off the tick's input rather than kept as state, so a
+  re-run answers the same. Both answers come back narrower here than in
+  `TestArena` — no prone, no cover — and no ability has to know that.
+- **`NetAbilityHud` binds to whichever body is local.** The widgets are the
+  real `EssenceMeter` and `AbilitySlotTile` with one `Bind` method each, so
+  the pips, the two price rows and the "cannot afford that" colour come
+  across rather than being approximated. It builds itself because these
+  bodies come out of `NetworkRunner.Spawn` and a scene object cannot hold a
+  reference to one — the same reason `NetMarker` finds the splat pool itself.
+  It builds in **`Start`, not `Awake`**: `AbilitySlotTile` reads
+  `TouchControls` in its own `Awake`, and the controls do not exist until
+  `NetTouchHud`'s `Awake` has run, in an order Unity does not define.
+- **On touch the tile is the button, and the press goes on the wire as a
+  button.** `AbilitySlotTile.OnPointerDown` latches into `AbilityLoadout`,
+  which is right in `TestArena` and does nothing here — the networked
+  loadout is driven from the tick and its `FixedUpdate` never runs. So each
+  tile also carries a `TouchHoldButton` that `NetInputCollector` reads into
+  `Ability1..4`, like every other on-screen button. It carries no `tint`, so
+  it is pure input and does not fight the tile for the colour.
+  `RequestActivate` now **refuses on a disabled loadout** rather than
+  latching a press nobody will ever read.
+- **Still missing over there, and all of it `TestArena`'s:** stances, cover,
+  the state machine, rounds, bots, respawning, teams. A teleport downward
+  has nowhere to go in a single-storey arena, so crouch-casting it refuses
+  and refunds, correctly.
+
+**What is still outstanding from PR 2's movement spike:**
+
+- **Jump's coyote and buffer windows are measured in `Time.time` in
+  `TestArena` and cannot stay that way.** They have to be counted in ticks
+  from `[Networked]` state. PR 2's jump is a bare `IsGrounded` test with
+  neither window, so this is a thing the merge *loses* and has to put back —
+  the windows are there because `isGrounded` flickers on ramps, and that does
+  not stop being true over a network. **This is the same networked fall state
+  that fall damage needs, so the two are one job.**
+- Stances, cover and the whole `PlayerStateMachine` are absent from
+  `NetworkArena` entirely.
+
+**The `NetButton` trap, and how it was taken.** The enum had a single
 `Ability` at bit 3, and its own comment says values are bit positions so new
 ones must be *appended* — renumbering breaks clients on an older build. The
-loadout needs four, so they go in as new values after the existing ones, and
-`Ability` is never renumbered to make the set look tidy.
-
+loadout needs four. Bit 3 is now **slot 1** and the other three were appended
+at 4, 5 and 6 rather than the set being tidied up from zero: renaming a bit
+is free, renumbering one is not. Nothing consumed bit 3 before this, so even
+the rename cost nothing.
 
 **Teleport** is 8 m in the direction you are *moving* (the tick's input, not
 the camera, and not a measured velocity — two machines must agree), through
@@ -1339,12 +1449,13 @@ design decisions below without asking Chris.
 - **Netcode: Photon Fusion 2, decided.** Host mode while developing, dedicated
   server later. Internet Quick Play/matchmaking, not LAN-by-IP. Paid tiers OK
   if it grows.
-- **Protocol version: `Core/NetVersion.cs`, now `Protocol = 5`.** Set to 1 on
+- **Protocol version: `Core/NetVersion.cs`, now `Protocol = 6`.** Set to 1 on
   2026-12-06; 2 when shooting went on the wire, 3 when the aim did, 4 when
   `NetMarker` grew its shot counters and 5 when the trigger stopped doubling
-  the first shot of a burst, all four on 2026-12-07. That last one changed no
-  wire layout at all, and still needed a bump: the shooter predicts its own
-  fire, so a peer on 4 would predict a second shot the host never took.
+  the first shot of a burst, all four on 2026-12-07; 6 when the abilities
+  went over on 2026-12-13. The 5 changed no wire layout at all and still
+  needed a bump: the shooter predicts its own fire, so a peer on 4 would
+  predict a second shot the host never took.
   Chris asked for it up front so it would not be forgotten at merge time. It
   guards against mismatched builds misreading each other's packed input,
   which errors on neither machine and so reads as a gameplay bug. Bump it for
