@@ -1601,7 +1601,16 @@ public static class TestArenaBuilder
         EditorUtility.SetDirty(surface);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
-        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+
+        // Add ourselves to the build without disturbing what is already
+        // there. This used to assign over the whole list, which silently
+        // dropped NetworkArena — and with it the lobby a build boots into,
+        // since that scene is index 0. Appending rather than leading is the
+        // other half of that: NetworkArena keeps the front.
+        if (EditorBuildSettings.scenes.All(s => s.path != ScenePath))
+            EditorBuildSettings.scenes = EditorBuildSettings.scenes
+                .Append(new EditorBuildSettingsScene(ScenePath, true))
+                .ToArray();
     }
 
     private static GameObject Body(GameObject prefab, string name, TeamId team, Vector3 position, Material colour, PaintballPool pool, Transform parent)
