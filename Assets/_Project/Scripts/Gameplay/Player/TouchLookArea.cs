@@ -25,18 +25,43 @@ using UnityEngine.EventSystems;
  * That is what lets PlayerInputReader add it beside the mouse and
  * NetInputCollector flip it into NetInput's (pitch, yaw) without either of
  * them knowing about the other.
+ *
+ * One finger aims, and the others are ignored. uGUI calls OnDrag once per
+ * dragging pointer, so summing them all turns the body at a multiple of the
+ * intended rate -- two thumbs on this surface is double speed, which is a real
+ * thing to do by accident on a phone and impossible to do with a mouse.
  */
-public class TouchLookArea : MonoBehaviour, IDragHandler
+public class TouchLookArea : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
 {
     [Tooltip("Degrees of rotation for a drag the full height of the screen. Resolution-independent on purpose: the same swipe turns the same amount on any phone.")]
     [SerializeField] private float degreesPerScreenHeight = 180f;
 
     private Vector2 pending;
     private int lastDragFrame = -1;
+    private int pointer = NoPointer;
+
+    // No real pointer id can collide with this. Mouse buttons are negative
+    // and touches count up from zero.
+    private const int NoPointer = int.MinValue;
+
+    /// The surface claims the first finger to land on it and keeps it until
+    /// that finger lifts, so a second touch neither steals the aim nor adds
+    /// its own movement to it.
+    public void OnPointerDown(PointerEventData eventData)
+    {
+        if (pointer == NoPointer)
+            pointer = eventData.pointerId;
+    }
+
+    public void OnPointerUp(PointerEventData eventData)
+    {
+        if (eventData.pointerId == pointer)
+            pointer = NoPointer;
+    }
 
     public void OnDrag(PointerEventData eventData)
     {
-        if (Screen.height <= 0)
+        if (Screen.height <= 0 || eventData.pointerId != pointer)
             return;
 
         // A drag after a gap starts clean. Anything still sitting here was not
@@ -68,5 +93,6 @@ public class TouchLookArea : MonoBehaviour, IDragHandler
     {
         pending = Vector2.zero;
         lastDragFrame = -1;
+        pointer = NoPointer;
     }
 }
