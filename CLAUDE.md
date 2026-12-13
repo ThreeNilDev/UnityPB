@@ -81,10 +81,13 @@ What is in place now:
 **Chris called the health work done on 2026-12-06.** Two gaps are left in it
 on purpose, and both are cheap to know about:
 
-- **`HitZone.Arm` was untestable on the capsule body**, which had no arms.
-  The humanoid body (see "Characters and animation") has arm hitboxes, so
-  an arm hit of 15 is now the number that proves them, as 40 proves the
-  head. **Not yet run in the editor** as of the PR that added it.
+- **`HitZone.Arm` is reachable now, and still unread.** The capsule body had
+  no arms; the humanoid body has one on each upper arm, forearm and hand.
+  **An arm hit is 15**, and that is the number that proves them, the way 40
+  proves the head — 20 would be a torso hit and tells you nothing. Chris ran
+  the rebuilt arena on 2026-12-13 and the bodies and their hitboxes behave,
+  but nobody has read a 15 off the Players panel yet. One shot at an
+  outstretched arm is the whole test.
 - **Distance in this arena comes from the diagonal, not from any one axis.**
   Worth writing down because it is easy to measure wrong — the spawns are
   42 m apart, but the ground runs x -15..15 and z -25..25, so corner to
@@ -224,8 +227,10 @@ failure still reports one readable line.
 ## Characters and animation
 
 Full guide: `docs/characters-and-animation.md`; recording your own clips:
-`docs/kinect-mocap.md`. Added 2026-12-06, compile-checked against Unity
-reference assemblies but **not yet run in the editor**.
+`docs/kinect-mocap.md`. Written 2026-12-06, merged and **run in the editor on
+2026-12-13**: the mannequins build, play and are hittable in `TestArena`.
+What that does not yet cover is the per-zone numbers — see `HitZone.Arm` in
+the current-state section.
 
 - **Every body is a generated jointed mannequin** with a real humanoid
   Avatar (`CharacterBuilder`), so any humanoid clip — Mixamo, Kinect,
