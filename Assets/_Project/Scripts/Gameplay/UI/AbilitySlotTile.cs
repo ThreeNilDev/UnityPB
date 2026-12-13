@@ -134,6 +134,11 @@ public class AbilitySlotTile : MonoBehaviour, IPointerDownHandler
     private AbilityData labelled;
     private bool labelWritten;
 
+    /// Point the tile at a different body's slots, for a scene where the body
+    /// is spawned at runtime. The twin of EssenceMeter.Bind, and like it,
+    /// unused in TestArena.
+    public void Bind(AbilityLoadout owner) => loadout = owner;
+
     private void Awake()
     {
         // The key number is a keyboard's business. On touch the tile is the

@@ -603,6 +603,19 @@ public static class NetworkArenaBuilder
         // making a build; that takes effect on the next Play, no rebuild.
         network.AddComponent<NetTouchHud>();
 
+        // The essence meter and the four ability tiles. It builds itself in
+        // Start rather than Awake, and that is not a free choice: its tiles
+        // read TouchControls to decide whether to show a key digit, and the
+        // controls above do not exist until NetTouchHud's Awake has run, in
+        // an order Unity does not define.
+        //
+        // It binds to whichever body is local rather than being wired to one,
+        // because these bodies are spawned at runtime and a scene object
+        // cannot hold a reference to one.
+        NetAbilityHud abilityHud = network.AddComponent<NetAbilityHud>();
+        if (font != null)
+            Set(abilityHud, "font", font);
+
         EditorSceneManager.SaveScene(SceneManager.GetActiveScene(), ScenePath);
     }
 

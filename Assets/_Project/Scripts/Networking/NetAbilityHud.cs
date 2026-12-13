@@ -1,0 +1,306 @@
+#if UNITYPB_FUSION
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+/*
+ * The essence meter and the four ability tiles, for NetworkArena.
+ *
+ * TestArenaBuilder lays these out into its scene and wires each one to the
+ * player it also built. Nothing can do that here: these bodies come out of
+ * NetworkRunner.Spawn at runtime, so a scene object cannot hold a reference to
+ * the loadout or the pool. The HUD therefore builds itself and rebinds when a
+ * local body appears -- the same arrangement NetTouchHud uses, and the same
+ * reason NetMarker finds the splat pool for itself.
+ *
+ * The widgets are the real ones. EssenceMeter and AbilitySlotTile are the
+ * components from TestArena with one new method each, so the pips, the two
+ * price rows and the colour for "cannot afford that" come across rather than
+ * being approximated. What is different is only who tells them what to draw.
+ *
+ * **It builds in Start, not Awake, and that is load-bearing.** AbilitySlotTile
+ * reads TouchControls in its own Awake to decide whether to show the key
+ * digit, and TouchControls does not exist until NetTouchHud has built it --
+ * also in Awake, in an order Unity does not define. Start runs after every
+ * Awake, so by then the answer exists. Inside Build the subtree is assembled
+ * deactivated, wired, and switched on once, because AddComponent on an active
+ * object runs Awake immediately and a field set afterwards is set too late.
+ * That trap is written up in full on NetTouchHud.
+ *
+ * **On touch the tile is the button, and the press goes on the wire as a
+ * button rather than into the loadout.** AbilitySlotTile.OnPointerDown
+ * latches into AbilityLoadout, which is right in TestArena and does nothing
+ * here: the networked loadout is driven from the tick and its FixedUpdate
+ * never runs. So each tile also carries a TouchHoldButton that
+ * NetInputCollector reads into NetButton.Ability1..4, exactly as it reads
+ * fire, jump and crouch. The button carries no tint, so it is pure input and
+ * does not fight the tile for the colour.
+ */
+public class NetAbilityHud : MonoBehaviour
+{
+    [Tooltip("Optional. Labels fall back to TextMesh Pro's default font without it.")]
+    [SerializeField] private TMP_FontAsset font;
+
+    [Tooltip("Optional. Found at Start if left empty; only used to hide the HUD while the lobby has control.")]
+    [SerializeField] private NetLauncher launcher;
+
+    /// Ten pips against a 100 pool, so one pip is ten essence: Teleport costs
+    /// two and Wired Reflexes locks two and a half.
+    private const int PipCount = 10;
+
+    private GameObject canvasObject;
+    private EssenceMeter meter;
+    private AbilitySlotTile[] tiles;
+    private TouchHoldButton[] buttons;
+    private NetPlayer bound;
+
+    /// The four tile buttons, in slot order, for NetInputCollector. Null
+    /// until Start has built them.
+    public TouchHoldButton[] Buttons => buttons;
+
+    private void Start()
+    {
+        if (launcher == null)
+            launcher = FindAnyObjectByType<NetLauncher>();
+
+        UIInputBootstrap.EnsureEventSystem();
+        Build();
+        Refresh();
+    }
+
+    private void Update() => Refresh();
+
+    /// Follows whichever body is local, and hides the lot when there is none.
+    ///
+    /// Rebinding is done on change rather than every frame because Bind is a
+    /// write and the common case is that nothing has changed. Hiding while the
+    /// menu is open matters on touch for the same reason NetTouchHud's
+    /// controls do: the lobby's LEAVE button is the only way out of a session
+    /// and a tile over it would swallow the tap.
+    private void Refresh()
+    {
+        if (canvasObject == null)
+            return;
+
+        NetPlayer local = NetPlayer.Local;
+        bool playing = local != null && (launcher == null || !launcher.MenuOpen);
+
+        if (local != bound)
+        {
+            bound = local;
+            Rebind(local);
+        }
+
+        if (canvasObject.activeSelf != playing)
+            canvasObject.SetActive(playing);
+    }
+
+    private void Rebind(NetPlayer local)
+    {
+        AbilityLoadout loadout = local != null ? local.GetComponent<AbilityLoadout>() : null;
+        Essence pool = local != null ? local.GetComponent<Essence>() : null;
+
+        if (meter != null)
+            meter.Bind(pool);
+
+        if (tiles == null)
+            return;
+
+        for (int i = 0; i < tiles.Length; i++)
+        {
+            if (tiles[i] != null)
+                tiles[i].Bind(loadout);
+        }
+    }
+
+    // ------------------------------------------------------------- building
+
+    private void Build()
+    {
+        canvasObject = new GameObject("Ability Canvas");
+        canvasObject.transform.SetParent(transform, false);
+
+        // Deactivated for the whole of this method. See the header.
+        canvasObject.SetActive(false);
+
+        Canvas canvas = canvasObject.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+
+        // Above the touch surfaces at 300, so a tile takes the tap rather than
+        // the look area under it; below the readout at 400 and the lobby at
+        // 500. That ordering is the runtime version of TestArena's
+        // load-bearing canvas child order.
+        canvas.sortingOrder = 350;
+
+        CanvasScaler scaler = canvasObject.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+
+        canvasObject.AddComponent<GraphicRaycaster>();
+
+        RectTransform root = (RectTransform)canvasObject.transform;
+
+        TouchControls controls = FindAnyObjectByType<NetTouchHud>()?.Controls;
+
+        meter = BuildMeter(root);
+
+        tiles = new AbilitySlotTile[4];
+        buttons = new TouchHoldButton[4];
+        for (int i = 0; i < tiles.Length; i++)
+            tiles[i] = BuildTile(root, i, controls, out buttons[i]);
+
+        canvasObject.SetActive(true);
+    }
+
+    /// Top-left, matching TestArena. Not the source's bottom-left, which on
+    /// touch is the stick and crouch.
+    private EssenceMeter BuildMeter(RectTransform parent)
+    {
+        RectTransform rect = Rect("Essence Meter", parent,
+            new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(26f, 270f), new Vector2(44f, -44f));
+
+        Image[] pips = new Image[PipCount];
+        for (int i = 0; i < PipCount; i++)
+        {
+            RectTransform pip = new GameObject($"Pip {i + 1}", typeof(RectTransform))
+                .GetComponent<RectTransform>();
+            pip.SetParent(rect, false);
+
+            // Anchored by fraction of the column, so the meter keeps its
+            // proportions at any size or aspect. Index 0 is the bottom, which
+            // is the order EssenceMeter fills them in.
+            pip.anchorMin = new Vector2(0f, i / (float)PipCount);
+            pip.anchorMax = new Vector2(1f, (i + 1) / (float)PipCount);
+            pip.offsetMin = new Vector2(0f, 3f);
+            pip.offsetMax = new Vector2(0f, -3f);
+
+            Image image = pip.gameObject.AddComponent<Image>();
+            image.raycastTarget = false;
+            pips[i] = image;
+        }
+
+        EssenceMeter built = rect.gameObject.AddComponent<EssenceMeter>();
+        RuntimeWire.Set(built, "pips", pips);
+        return built;
+    }
+
+    /// A column up the right edge above jump, clearing NetTouchHud's jump
+    /// button, whose top edge is around y 265.
+    private AbilitySlotTile BuildTile(RectTransform parent, int index, TouchControls controls, out TouchHoldButton button)
+    {
+        RectTransform rect = Rect($"Ability Slot {index + 1}", parent,
+            new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+            new Vector2(84f, 84f), new Vector2(-72f, 350f + index * 96f));
+
+        Image face = rect.gameObject.AddComponent<Image>();
+
+        // The bracket, outside the face on the left so it does not eat into
+        // the tap target. Tinted with the tile by AbilitySlotTile.
+        RectTransform frameRect = Rect("Bracket", rect,
+            new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 0.5f),
+            new Vector2(7f, 0f), new Vector2(-6f, 0f));
+        Image frame = frameRect.gameObject.AddComponent<Image>();
+        frame.raycastTarget = false;
+
+        // Which key this slot answers to. AbilitySlotTile hides it on touch,
+        // where the tile is the button and a digit would name a control the
+        // player has not got.
+        TextMeshProUGUI key = Label(rect, "Key", 15f, TextAlignmentOptions.TopLeft,
+            new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(22f, 22f), new Vector2(6f, -4f));
+        key.color = new Color(1f, 1f, 1f, 0.55f);
+        key.SetText((index + 1).ToString());
+
+        // The ability name, out to the left and right-aligned, so every name
+        // ends at the same place however long it is.
+        TextMeshProUGUI label = Label(rect, "Name", 19f, TextAlignmentOptions.MidlineRight,
+            new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(1f, 0.5f),
+            new Vector2(260f, 30f), new Vector2(-18f, 0f));
+
+        Image[] costPips = PipRow(rect, "Cost", 14f);
+        Image[] reservePips = PipRow(rect, "Reserve", 25f);
+
+        // On only while a sustained ability is running. Never a raycast
+        // target: it sits over the tile and would eat the tap meant for it.
+        RectTransform markRect = Rect("Running", rect,
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(24f, 24f), new Vector2(0f, 6f));
+        Image mark = markRect.gameObject.AddComponent<Image>();
+        mark.color = new Color(1f, 0.95f, 0.85f, 0.95f);
+        mark.raycastTarget = false;
+
+        // Input, and nothing else. No tint is wired, so it does not fight
+        // AbilitySlotTile for the face's colour.
+        button = rect.gameObject.AddComponent<TouchHoldButton>();
+
+        AbilitySlotTile tile = rect.gameObject.AddComponent<AbilitySlotTile>();
+        RuntimeWire.Set(tile, "slotIndex", index);
+        RuntimeWire.Set(tile, "tile", face);
+        RuntimeWire.Set(tile, "frame", frame);
+        RuntimeWire.Set(tile, "runningMark", mark);
+        RuntimeWire.Set(tile, "meter", meter);
+        RuntimeWire.Set(tile, "costPips", costPips);
+        RuntimeWire.Set(tile, "reservePips", reservePips);
+        RuntimeWire.Set(tile, "keyLabel", key);
+        RuntimeWire.Set(tile, "nameLabel", label);
+        RuntimeWire.Set(tile, "touchControls", controls);
+        return tile;
+    }
+
+    private static Image[] PipRow(RectTransform parent, string name, float fromBottom)
+    {
+        Image[] pips = new Image[4];
+        for (int i = 0; i < pips.Length; i++)
+        {
+            RectTransform rect = Rect($"{name} {i + 1}", parent,
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(7f, 7f), new Vector2(9f + i * 10f, fromBottom));
+
+            Image image = rect.gameObject.AddComponent<Image>();
+            image.raycastTarget = false;
+            image.enabled = false;
+            pips[i] = image;
+        }
+
+        return pips;
+    }
+
+    private TextMeshProUGUI Label(
+        RectTransform parent, string name, float size, TextAlignmentOptions align,
+        Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot,
+        Vector2 sizeDelta, Vector2 position)
+    {
+        RectTransform rect = Rect(name, parent, anchorMin, anchorMax, pivot, sizeDelta, position);
+
+        TextMeshProUGUI text = rect.gameObject.AddComponent<TextMeshProUGUI>();
+        if (font != null)
+            text.font = font;
+        text.fontSize = size;
+        text.alignment = align;
+        text.textWrappingMode = TextWrappingModes.NoWrap;
+
+        // Never a raycast target. An ability name is a wide invisible
+        // rectangle lying across the touch look area, and it would swallow
+        // the drag that turns the body.
+        text.raycastTarget = false;
+        return text;
+    }
+
+    private static RectTransform Rect(
+        string name, RectTransform parent,
+        Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot,
+        Vector2 sizeDelta, Vector2 position)
+    {
+        RectTransform rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+        rect.SetParent(parent, false);
+        rect.anchorMin = anchorMin;
+        rect.anchorMax = anchorMax;
+        rect.pivot = pivot;
+        rect.sizeDelta = sizeDelta;
+        rect.anchoredPosition = position;
+        return rect;
+    }
+}
+#endif

@@ -94,6 +94,14 @@ public class AbilityLoadout : MonoBehaviour
     /// a press between two fixed steps is not thrown away.
     public void RequestActivate(int index)
     {
+        // A disabled loadout is one something else is driving from a tick, and
+        // its FixedUpdate is not running to consume this. Latching a press
+        // nobody reads would leave the bit set for ever and fire the moment
+        // the component was ever enabled. Over the wire the press travels as
+        // a button on the tick's input instead -- see NetAbilityLoadout.
+        if (!enabled)
+            return;
+
         if (index >= 0 && index < SlotCount)
             pressed |= 1 << index;
     }

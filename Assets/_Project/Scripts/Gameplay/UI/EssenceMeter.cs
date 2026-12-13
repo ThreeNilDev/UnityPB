@@ -55,6 +55,12 @@ public class EssenceMeter : MonoBehaviour
     /// How much essence each pip is worth. Public because the ability tiles
     /// draw costs in the same unit, and the two must agree or the comparison
     /// the pips exist for is a lie.
+    /// Point the meter at a different pool, for a scene where the body is
+    /// spawned at runtime and no scene object can hold a reference to it.
+    /// NetworkArena is that scene; TestArena wires this in the inspector and
+    /// never calls it.
+    public void Bind(Essence pool) => essence = pool;
+
     public float PerPip =>
         essence != null && pips != null && pips.Length > 0
             ? essence.Capacity / pips.Length

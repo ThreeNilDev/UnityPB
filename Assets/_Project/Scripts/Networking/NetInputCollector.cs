@@ -36,6 +36,9 @@ public class NetInputCollector : MonoBehaviour
     [Tooltip("Optional. The on-screen control overlay. Found at Start if left empty.")]
     [SerializeField] private NetTouchHud touchHud;
 
+    [Tooltip("Optional. Found at Start if left empty. On touch its tiles are the ability buttons.")]
+    [SerializeField] private NetAbilityHud abilityHud;
+
     private TouchControls touchControls;
     private TouchMoveStick touchMove;
     private TouchLookArea touchLook;
@@ -78,6 +81,16 @@ public class NetInputCollector : MonoBehaviour
     {
         if (touchHud == null)
             touchHud = FindAnyObjectByType<NetTouchHud>();
+
+        // Resolved before the early return below, because the ability tiles
+        // are a separate HUD and one can exist without the other.
+        //
+        // Its buttons are deliberately *not* cached here. NetAbilityHud builds
+        // them in its own Start, and the order two components' Starts run in is
+        // undefined, so a cache taken here could be a cache of nothing. The
+        // property is read per frame instead.
+        if (abilityHud == null)
+            abilityHud = FindAnyObjectByType<NetAbilityHud>();
 
         if (touchHud == null)
             return;
@@ -153,6 +166,20 @@ public class NetInputCollector : MonoBehaviour
 
             if (touchCrouch != null)
                 crouch |= touchCrouch.Held;
+
+            // On touch the ability tile is the button. AbilitySlotTile also
+            // latches the press into the loadout, which is what TestArena
+            // wants and is a no-op here -- the networked loadout is driven
+            // from the tick and its FixedUpdate never runs. So the press
+            // travels as a button on the input instead, like every other.
+            TouchHoldButton[] slots = abilityHud != null ? abilityHud.Buttons : null;
+            if (slots != null)
+            {
+                if (slots.Length > 0 && slots[0] != null) ability1 |= slots[0].Held;
+                if (slots.Length > 1 && slots[1] != null) ability2 |= slots[1].Held;
+                if (slots.Length > 2 && slots[2] != null) ability3 |= slots[2].Held;
+                if (slots.Length > 3 && slots[3] != null) ability4 |= slots[3].Held;
+            }
         }
 
         Hold(NetButton.Fire, fire);

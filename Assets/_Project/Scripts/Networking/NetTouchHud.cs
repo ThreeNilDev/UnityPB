@@ -144,8 +144,8 @@ public class NetTouchHud : MonoBehaviour
         Crouch = BuildButton(root, "Crouch Button", new Vector2(0f, 0.5f), new Vector2(120f, 120f), new Vector2(40f, 0f));
 
         Controls = canvasObject.AddComponent<TouchControls>();
-        Set(Controls, "mode", mode);
-        Set(Controls, "controls", new[]
+        RuntimeWire.Set(Controls, "mode", mode);
+        RuntimeWire.Set(Controls, "controls", new[]
         {
             LookArea.gameObject,
             Stick.gameObject,
@@ -168,7 +168,7 @@ public class NetTouchHud : MonoBehaviour
     {
         RectTransform rect = Surface(parent, "Touch Look Area", new Vector2(0.5f, 0f), Vector2.one);
         TouchLookArea area = rect.gameObject.AddComponent<TouchLookArea>();
-        Set(area, "degreesPerScreenHeight", lookDegreesPerScreenHeight);
+        RuntimeWire.Set(area, "degreesPerScreenHeight", lookDegreesPerScreenHeight);
         return area;
     }
 
@@ -196,7 +196,7 @@ public class NetTouchHud : MonoBehaviour
         handle.gameObject.SetActive(false);
 
         TouchMoveStick stick = rect.gameObject.AddComponent<TouchMoveStick>();
-        Set(stick, "handle", handle);
+        RuntimeWire.Set(stick, "handle", handle);
         return stick;
     }
 
@@ -231,38 +231,8 @@ public class NetTouchHud : MonoBehaviour
         image.raycastTarget = true;
 
         TouchHoldButton button = rect.gameObject.AddComponent<TouchHoldButton>();
-        Set(button, "tint", image);
+        RuntimeWire.Set(button, "tint", image);
         return button;
-    }
-
-    /// Writes a private serialised field on a component this has just created,
-    /// before that component's Awake has had a chance to read it.
-    ///
-    /// Reflection, which the house rules forbid in *editor* code -- known risk
-    /// 2, where a SerializedObject is both available and the only safe way,
-    /// and where setting a C# property by reflection once broke a builder
-    /// outright. None of that applies here: there is no SerializedObject at
-    /// runtime, nothing built here is ever serialised, and the alternative is
-    /// a public setter on four widgets for the benefit of one caller.
-    ///
-    /// Fields only, never properties, which is the half of risk 2 that does
-    /// still apply.
-    private static void Set(Object target, string field, object value)
-    {
-        var info = target.GetType().GetField(field,
-            System.Reflection.BindingFlags.Instance
-            | System.Reflection.BindingFlags.Public
-            | System.Reflection.BindingFlags.NonPublic);
-
-        if (info == null)
-        {
-            Debug.LogError($"NetTouchHud: {target.GetType().Name} has no field '{field}', so it is "
-                + "left at its default and this control will misbehave. A rename needs following "
-                + "through to here.", target);
-            return;
-        }
-
-        info.SetValue(target, value);
     }
 }
 #endif
