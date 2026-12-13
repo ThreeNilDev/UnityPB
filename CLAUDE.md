@@ -171,7 +171,8 @@ pull, and nothing to land while a bot runs about.
   prefab nor the `Paintball` prefab has a collider, so paint cannot block
   later shots and shots cannot hit each other's balls.
   Not in `NetworkArena` at all: stances, cover, the state machine, rounds,
-  bots, respawning, teams. A body that reaches 0 stays `OUT`, and a proxy
+  bots, respawning, teams. The health bar and the essence meter are in, as
+  of 2026-12-13. A body that reaches 0 stays `OUT`, and a proxy
   sees no splats from shots it did not simulate.
 - **Abilities run in `NetworkArena`. 2026-12-13.** Essence, the loadout,
   Teleport and Wired Reflexes, with the essence meter and the four tiles on
@@ -794,7 +795,26 @@ here.**
   now set both ways round rather than only to `Locked`, which is what
   stranded it. Touch never locks the cursor and has no Escape key, so its
   hint says something else.
-- **Ask the counters before theorising about a missed shot.** `NetMarker`
+  **And the panel is no longer on screen while you play. 2026-12-13.** It
+  used to be, deliberately, so that somebody would discover Escape hands the
+  cursor back — and it cost far more than it bought. The panel is 460 x 352
+  anchored **top-left**, which is exactly where the essence meter sits at
+  (44, −44), and the lobby canvas is 150 sorting orders above the ability
+  HUD. So the meter was drawn and then painted over. Chris found it from the
+  front: *"the magic might be showing but its behind the leave UI element"*.
+  Now the panel is up only when the menu is, and playing shows a 74 x 36
+  chip plus one dim line of ping and player count. The chip goes exactly
+  where `TestArena`'s `GEAR` button goes, beside exactly the same meter,
+  because that corner is already proven clear.
+  **The chip is not the same control on the two devices**, and this is the
+  shape to copy rather than argue with: on touch it is a *button* that opens
+  the menu, because there is no Escape key and it is the only way out; on
+  desktop the cursor is locked while you play so nothing there can be
+  clicked, and it is a *hint* that names the key. One rect, two captions,
+  which is what `HintFor` was already doing for the text.
+  Ping and the count stay visible rather than going behind the menu with
+  everything else — they are what tells a broken connection from a
+  mismatched build, and `N in` is how you know anybody else is there.
   keeps four `[Networked]` ints written by the state authority — fired,
   struck, landed, dropped — and the shooter keeps its own fired/landed pair
   locally, prediction included and never corrected. `NetTestHud` shows two

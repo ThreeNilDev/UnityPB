@@ -70,6 +70,12 @@ public class HealthBar : MonoBehaviour
 
     private readonly StringBuilder text = new StringBuilder(4);
 
+    /// Point the bar at a different body, for a scene where the body is
+    /// spawned at runtime and no scene object can hold a reference to it.
+    /// NetworkArena is that scene; TestArena wires this in the inspector and
+    /// never calls it. The twin of EssenceMeter.Bind.
+    public void Bind(Health body) => health = body;
+
     private void Update()
     {
         if (health == null || fill == null)

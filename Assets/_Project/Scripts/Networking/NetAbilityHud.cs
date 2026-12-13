@@ -51,6 +51,7 @@ public class NetAbilityHud : MonoBehaviour
     private GameObject canvasObject;
     private EssenceMeter meter;
     private AbilitySlotTile[] tiles;
+    private HealthBar healthBar;
     private TouchHoldButton[] buttons;
     private NetPlayer bound;
     private bool reported;
@@ -117,6 +118,7 @@ public class NetAbilityHud : MonoBehaviour
             + $"tiles {(tiles != null ? tiles.Length : 0)}, "
             + $"pool {(local.GetComponent<Essence>() != null ? "found" : "MISSING")}, "
             + $"loadout {(local.GetComponent<AbilityLoadout>() != null ? "found" : "MISSING")}, "
+            + $"health bar {(healthBar != null ? "built" : "MISSING")}, "
             + $"menu {(launcher != null && launcher.MenuOpen)}.", this);
     }
 
@@ -127,6 +129,9 @@ public class NetAbilityHud : MonoBehaviour
 
         if (meter != null)
             meter.Bind(pool);
+
+        if (healthBar != null)
+            healthBar.Bind(local != null ? local.GetComponent<Health>() : null);
 
         if (tiles == null)
             return;
@@ -175,6 +180,7 @@ public class NetAbilityHud : MonoBehaviour
         TouchControls controls = FindAnyObjectByType<NetTouchHud>()?.Controls;
 
         meter = BuildMeter(root);
+        healthBar = BuildHealthBar(root);
 
         tiles = new AbilitySlotTile[4];
         buttons = new TouchHoldButton[4];
@@ -182,6 +188,73 @@ public class NetAbilityHud : MonoBehaviour
             tiles[i] = BuildTile(root, i, controls, out buttons[i]);
 
         canvasObject.SetActive(true);
+    }
+
+    /// Bottom-centre, which is TestArena's geometry to the pixel: 360 x 18 at
+    /// y 44, a track with a fill over it, quarter marks, and the number to the
+    /// right.
+    ///
+    /// Bottom-centre and not bottom-right, where the source puts it and where
+    /// hud-reference.md element 9 says it belongs, because on touch
+    /// bottom-right is fire and jump. **Bottom-centre is empty on both
+    /// devices, so one layout serves both** -- which is the whole reason it
+    /// can be copied across unchanged.
+    ///
+    /// Nothing here is a raycast target. The bar's left half lies over the
+    /// touch stick's rect, and this canvas is above the controls, so a bar
+    /// that took raycasts would eat the thumb that drives the body.
+    private HealthBar BuildHealthBar(RectTransform parent)
+    {
+        RectTransform rect = Rect("Health Bar", parent,
+            new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(360f, 18f), new Vector2(0f, 44f));
+
+        // The track: what is left of you is drawn over this, so the track
+        // showing through *is* the damage taken. One image rather than a
+        // second driven fill.
+        Image track = rect.gameObject.AddComponent<Image>();
+        track.color = new Color(0.5f, 0.12f, 0.12f, 0.45f);
+        track.raycastTarget = false;
+
+        RectTransform fill = Rect("Fill", rect,
+            Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+        fill.offsetMin = Vector2.zero;
+        fill.offsetMax = Vector2.zero;
+        Image fillImage = fill.gameObject.AddComponent<Image>();
+        fillImage.raycastTarget = false;
+
+        // Quarter marks, over the fill so they stay readable at any health.
+        // They turn "about half" into "two more of those", which is what a bar
+        // cannot say on its own. Parented after the fill because uGUI draws
+        // later siblings on top.
+        for (int i = 1; i < 4; i++)
+        {
+            RectTransform tick = new GameObject($"Tick {i}", typeof(RectTransform))
+                .GetComponent<RectTransform>();
+            tick.SetParent(rect, false);
+            tick.anchorMin = new Vector2(i / 4f, 0f);
+            tick.anchorMax = new Vector2(i / 4f, 1f);
+            tick.pivot = new Vector2(0.5f, 0.5f);
+            tick.sizeDelta = new Vector2(2f, -6f);
+            tick.anchoredPosition = Vector2.zero;
+
+            Image tickImage = tick.gameObject.AddComponent<Image>();
+            tickImage.color = new Color(0f, 0f, 0f, 0.35f);
+            tickImage.raycastTarget = false;
+        }
+
+        // The number, to the right of the bar rather than on it: a label over
+        // a bar that changes colour under it is the one place this HUD would
+        // have to fight itself for contrast.
+        TextMeshProUGUI points = Label(rect, "Points", 22f, TextAlignmentOptions.MidlineLeft,
+            new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0f, 0.5f),
+            new Vector2(70f, 28f), new Vector2(12f, 0f));
+
+        HealthBar built = rect.gameObject.AddComponent<HealthBar>();
+        RuntimeWire.Set(built, "fill", fill);
+        RuntimeWire.Set(built, "fillImage", fillImage);
+        RuntimeWire.Set(built, "label", points);
+        return built;
     }
 
     /// Top-left, matching TestArena. Not the source's bottom-left, which on

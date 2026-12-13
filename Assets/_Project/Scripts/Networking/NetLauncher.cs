@@ -110,6 +110,18 @@ public class NetLauncher : MonoBehaviour, INetworkRunnerCallbacks
     /// the host's and a client stepping out does not stop the world.
     public bool MenuOpen { get; private set; }
 
+    /// Open the menu from the on-screen button, which on touch is the only way
+    /// in: there is no Escape key on a phone and the cursor is never locked.
+    ///
+    /// Deliberately not a toggle. The button that opens it is hidden while the
+    /// panel is up — the panel has its own way out — and a toggle driven from a
+    /// control that is not on screen is a way to get stuck.
+    public void OpenMenu()
+    {
+        if (NetPlayer.Local != null)
+            MenuOpen = true;
+    }
+
     private void Update()
     {
         bool playing = NetPlayer.Local != null;

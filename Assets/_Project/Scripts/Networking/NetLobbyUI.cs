@@ -45,12 +45,15 @@ public class NetLobbyUI : MonoBehaviour
     private TextMeshProUGUI statusLabel;
     private TextMeshProUGUI pingLabel;
     private TextMeshProUGUI hintLabel;
+    private RectTransform menuChip;
+    private TextMeshProUGUI stripLabel;
 
     private string shownStatus;
     private int shownPing = int.MinValue;
     private int shownCount = int.MinValue;
     private bool shownRunning;
     private bool shownMenuOpen;
+    private bool shownPanel;
 
     private void Awake()
     {
@@ -170,6 +173,50 @@ public class NetLobbyUI : MonoBehaviour
         statusLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
         statusLabel.rectTransform.pivot = new Vector2(0f, 1f);
         statusLabel.gameObject.SetActive(false);
+
+        BuildPlayingChrome(root);
+    }
+
+    /// What is on screen while you are actually playing: a chip and one line
+    /// of session state, and nothing else.
+    ///
+    /// What used to be here was the whole 460 x 352 panel, up for the entire
+    /// session so that somebody would discover Escape hands the cursor back.
+    /// It cost far more than it was worth. Anchored top-left it covers the
+    /// essence meter at (44, -44) outright, and this canvas is 150 sorting
+    /// orders above the ability HUD, so the meter was drawn and then painted
+    /// over -- which is how Chris found it: "the magic might be showing but
+    /// its behind the leave UI element".
+    ///
+    /// The chip sits where TestArena already proved the corner is clear: its
+    /// GEAR button is at exactly this spot, beside exactly this meter.
+    ///
+    /// **It has to work on both devices and it is not the same control on
+    /// each.** On touch it is the only way in -- there is no Escape key and
+    /// the cursor is never locked -- so it is a button that opens the menu.
+    /// On desktop the cursor is locked while you play, so nothing there can
+    /// be clicked and the chip is a *hint*: it names the key. Same rect,
+    /// different caption, which is the arrangement HintFor already uses.
+    private void BuildPlayingChrome(RectTransform root)
+    {
+        Button open = MakeButton(root, "Menu Chip", string.Empty, buttonColour, textColour);
+        menuChip = open.GetComponent<RectTransform>();
+        Anchor(menuChip, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(74f, 36f), new Vector2(84f, -12f));
+        open.onClick.AddListener(launcher.OpenMenu);
+
+        TextMeshProUGUI caption = menuChip.GetComponentInChildren<TextMeshProUGUI>();
+        caption.fontSize = 16f;
+        caption.SetText(UnityEngine.Device.Application.isMobilePlatform ? "MENU" : "ESC");
+
+        // Ping and the player count stay on screen rather than going behind
+        // the chip with everything else. They are what you read to tell a
+        // broken connection from a broken build, and "N in" is how you know
+        // anybody else is there at all -- worth one dim line.
+        stripLabel = Label(root, "Session Strip", 20f, TextAlignmentOptions.MidlineLeft);
+        stripLabel.color = new Color(textColour.r, textColour.g, textColour.b, 0.7f);
+        Anchor(stripLabel.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(320f, 36f), new Vector2(168f, -12f));
     }
 
     private void BuildSessionField(RectTransform parent)
@@ -227,6 +274,18 @@ public class NetLobbyUI : MonoBehaviour
             panelRect.sizeDelta = new Vector2(460f, running ? 352f : 440f);
         }
 
+        // The panel is for the lobby and for the menu, never for playing.
+        // See BuildPlayingChrome for what it was doing to the essence meter.
+        bool menuUp = running && launcher.MenuOpen;
+        bool panelUp = !running || menuUp;
+        if (force || panelUp != shownPanel)
+        {
+            shownPanel = panelUp;
+            panelRect.gameObject.SetActive(panelUp);
+            menuChip.gameObject.SetActive(!panelUp);
+            stripLabel.gameObject.SetActive(!panelUp);
+        }
+
         // The player count rides with the ping rather than with the status.
         // On the status line it pushed "Hosting 'unitypb-dev' · protocol 1" past
         // the panel and wrapped a lone "in" onto a second line.
@@ -257,7 +316,9 @@ public class NetLobbyUI : MonoBehaviour
 
         shownPing = ping;
         shownCount = count;
-        pingLabel.SetText($"Ping {ping} ms  ·  {count} in");
+        string line = $"Ping {ping} ms  ·  {count} in";
+        pingLabel.SetText(line);
+        stripLabel.SetText(line);
     }
 
 
