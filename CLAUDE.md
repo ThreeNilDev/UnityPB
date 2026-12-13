@@ -86,8 +86,10 @@ on purpose, and both are cheap to know about:
   **An arm hit is 15**, and that is the number that proves them, the way 40
   proves the head — 20 would be a torso hit and tells you nothing. Chris ran
   the rebuilt arena on 2026-12-13 and the bodies and their hitboxes behave,
-  but nobody has read a 15 off the Players panel yet. One shot at an
-  outstretched arm is the whole test.
+  but nobody has read a 15 yet. **The range room is now the place to read
+  it**: the dummy stands in a T-pose with its arms clear of its torso, and
+  the board names the zone and the number for every shot, so this is one
+  trigger pull rather than a hunt.
 - **Distance in this arena comes from the diagonal, not from any one axis.**
   Worth writing down because it is easy to measure wrong — the spawns are
   42 m apart, but the ground runs x -15..15 and z -25..25, so corner to
@@ -209,6 +211,11 @@ pull, and nothing to land while a bot runs about.
 - `Gameplay/Bots`: utility-AI bots (vision, hearing, cover, peek, advance).
 - `Gameplay/Catalogue`: `GameCatalogue` (the asset) and `CatalogueEntry`:
   every weapon, magic, tech and type the game is meant to have, built or not.
+- `Gameplay/Testing`: the range room's furniture — `TargetDummy` (the body
+  that records what hit it), `ShootingRange` (the lane, and where on it the
+  target stands), `RangePlate` (a plate you shoot to work the range) and
+  `RangeBoard` (the two readouts). Test instruments, not gameplay: they read
+  `Time.deltaTime` and are not meant to survive a port to Fusion.
 - `Gameplay/UI`: `EssenceMeter`, `AbilitySlotTile`, `RoundTimer`, `BuyMenu`,
   `ClickRelay`. Touch controls live in `Gameplay/Player` instead, with the
   reader that consumes them.
@@ -948,16 +955,88 @@ here.**
   saying *where*. Written into both builders explicitly rather than left to
   the field initialiser, because the committed scenes hold the old value and
   a serialised value beats an initialiser — the same trap as `hitLayers`.
-- **There is a 45 m range lane down the west side.** Marked every 5 m with a
-  numbered post, tall at each ten, with a band at exactly 1 m up each tall
-  post to read drop against. Chris asked for it and the arc is why: 0.14 m of
-  drop at 10 m against 2.18 m at 40 m, and falloff full to 25 m and half past
-  60, none of which can be checked by eye in an empty field. At x -12.5
-  because the middle is full — blocks at x -8, 0, 8 and the step and platform
-  at x -10. Nothing on it has a collider: a stripe you can shoot is a stripe
-  that stops shots. The numbers are the distance from your **feet** on the
-  firing line, not from the muzzle, which is 0.45 m further forward and
-  1.6 m up.
+- **The 45 m range lane is in `TestArena`'s range room**, not in
+  `NetworkArena` where it was first built. Marked every 5 m with a numbered
+  post, tall at each ten, with a band at exactly 1 m up each tall post to read
+  drop against. Chris asked for it and the arc is why: 0.14 m of drop at 10 m
+  against 2.18 m at 40 m, and falloff full to 25 m and half past 60, none of
+  which can be checked by eye in an empty field. Nothing on it has a collider:
+  a stripe you can shoot is a stripe that stops shots. The numbers are the
+  distance from your **feet** on the firing line, not from the muzzle, which
+  is 0.45 m further forward and 1.6 m up — about 4% at the 10 m mark, so read
+  falloff by it and do not go hunting the difference. It moved because a
+  weapon gets proved in `TestArena` first and only then asked to survive a
+  wire, and in `NetworkArena` the lane competed with the cover for floor
+  space. See the range room section.
+
+## The range room
+
+Built 2026-12-13, at Chris's request: a 12 x 54 m hall west of the field with
+a 45 m lane down it, a target that can be put anywhere on that lane, and a
+screen that says what the last shot hit. Reached by walking out through the
+opened west wall and along a corridor — the mirror of the building to the
+east, and a child of `Field` for the same reason: that `NavMeshSurface`
+collects its children, so one bake covers field, corridor and hall.
+
+**Why a room rather than a corner of the field.** Every weapon number worth
+knowing is a function of range — falloff is full to 25 m and half past 60,
+and level aim drops 0.14 m at 10 m against 2.18 m at 40 m — and reading one
+off means putting the target at a known distance rather than pacing it out.
+A bot that shoots back is noise when the thing being measured is a number.
+
+- **The target is a body on `TeamId.None`, and that is the whole trick.**
+  `Team.AreEnemies` treats `None` as hostile to both sides, so every shot
+  lands; `RoundManager` skips `None` when it builds a roster and ignores an
+  elimination from outside it. So the dummy never ends a round, never breaks
+  free roam, and needs no flag of its own. The plan had said this would need
+  a dummy flag or its own scene. It needed neither, and that is worth
+  remembering before adding a flag to something else: **check what the team
+  rules already say about `None`.**
+- **It is a T-pose on purpose.** The dummy gets the mannequin with its
+  `Animator` switched off, which leaves it in the pose its hitboxes were
+  fitted in. Arms straight out are clear of the torso, so `HitZone.Arm` is
+  reachable by aiming at an arm — which is the first time anything in the
+  project could produce an arm hit. A test instrument that moved would be
+  measuring itself.
+- **The board does not work out the damage.** Both markers call
+  `IHittable.TakeHit` *before* they raise `PaintballHit`, so by the time
+  `TargetDummy` hears the event `Health` has already settled the number, and
+  the drop in `Health.Current` **is** the damage that was applied — falloff,
+  zone multiplier and all. Recomputing it from `DamageSettings` would be a
+  second opinion that could disagree with the body's own, which is the one
+  thing a test instrument must never do. The zone comes off the `Hitbox` that
+  was struck, which is exactly what the cast reported as its target.
+- **Two readouts, because one cannot be in both places.** The board is at the
+  firing line, where the shooter stands and can read small text: zone, damage,
+  distance, health, and the per-zone tally. The far label is one word in 1.8 m
+  letters on the wall behind the target, readable at 45 m, where a line of
+  statistics would be a grey smudge. Zone colours match `HitboxView`'s, so
+  with the zone draw on, the box that lit up and the word on the board confirm
+  each other instead of having to be cross-read.
+- **You work the range by shooting it.** Nine distance plates, plus `CLR` and
+  `UP`, on the east wall at the firing line. Not buttons: mouse look captures
+  the cursor while you play and a captured cursor cannot press a uGUI
+  control — that is exactly the bug that left `NetworkArena`'s `LEAVE` button
+  unclickable, and a world-space canvas in here would have inherited it. A
+  plate needs no input code at all, and behaves the same on a phone as on a
+  desktop because the trigger is the trigger on both. They sit where you have
+  to turn right to hit them, well clear of anything downrange.
+- **The dummy stands itself back up** three seconds after being put down, and
+  keeps its tally through it, because how many shots it took is usually the
+  measurement. `CLR` clears the tally; a round start heals it, as it heals
+  every body.
+- **Distances are from the firing line to the target's feet**, which is what
+  the posts say — not the distance the shot flies. The muzzle is 0.45 m
+  forward of your toes and 1.6 m up, so a shot at the 10 m mark travels about
+  9.6 m to a torso. About 4%: read falloff by it, don't go hunting it.
+- **Turn bots on and they will shoot the dummy too**, `None` being an enemy of
+  both sides. Bots are off by default and the dummy is behind a wall out of
+  the corridor's sightline, so this has to be gone looking for — but it is why
+  the room exists, and if a tally climbs on its own that is what happened.
+- The floor runs unbroken from the field to the hall. An earlier version of
+  the corridor stopped 0.75 m short and left a hole across the doorway, which
+  with no kill floor is not a cosmetic gap but an `OutOfBounds` elimination
+  for walking to the range.
 
 ## Damage, and the 100-point body
 
@@ -1393,12 +1472,12 @@ throw away and regenerate when the design moves.
     no kill floor, and `OutOfBounds` has replaced it as the mechanism. The
     heights are belt-and-braces now and could come down if the 3 m roof
     parapet gets in the way of shooting off the back of the building.
-- **A weapons and magic room, with a standing dummy.** For damage numbers,
-  falloff, per-zone multipliers and ability effects, where a bot that shoots
-  back is noise rather than signal. A dummy on the enemy team would take the
-  round out of free roam, so it needs either a "dummy" flag that keeps a body
-  targetable without counting toward a team, or its own scene with free roam
-  forced on.
+- **A weapons room with a standing dummy — built 2026-12-13.** West of the
+  field, through the opened west wall. See "The range room" above for what is
+  in it. The design worry recorded here before it was built — that a dummy on
+  the enemy team would take the round out of free roam — turned out to need no
+  new flag and no second scene: `TeamId.None` already means hostile to
+  everyone and in nobody's roster, which is a dummy exactly.
 
 Hit registration is not a worry: Chris has tested it and it behaves.
 

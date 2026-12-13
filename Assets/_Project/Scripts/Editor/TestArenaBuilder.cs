@@ -60,6 +60,9 @@ public static class TestArenaBuilder
     private const string BotsMenu = "Tools/UnityPB/Spawn Bots";
     private const string BotsPref = "UnityPB.SpawnBots";
 
+    private const string FontPath =
+        "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset";
+
     private static bool SpawnBots => EditorPrefs.GetBool(BotsPref, false);
 
     // Humanoid bodies on by default: a jointed mannequin with hitboxes on its
@@ -222,7 +225,7 @@ public static class TestArenaBuilder
             return;
         }
 
-        BuildScene(playerPrefab, botPrefab, ballPrefab, splatPrefab, markerPrefab, rules, catalogue, red, blue, ground, bunker);
+        BuildScene(playerPrefab, botPrefab, ballPrefab, splatPrefab, markerPrefab, rules, catalogue, damage, red, blue, ground, bunker);
         CheckSceneReferences();
 
         AssetDatabase.SaveAssets();
@@ -1009,7 +1012,8 @@ public static class TestArenaBuilder
 
     private static void BuildScene(
         GameObject playerPrefab, GameObject botPrefab, Paintball ballPrefab, GameObject splatPrefab, Button markerPrefab,
-        MatchRules rules, GameCatalogue catalogue, Material red, Material blue, Material groundMat, Material bunkerMat)
+        MatchRules rules, GameCatalogue catalogue, DamageSettings damage,
+        Material red, Material blue, Material groundMat, Material bunkerMat)
     {
         Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
@@ -1027,7 +1031,11 @@ public static class TestArenaBuilder
         // wall, and there is no kill floor to recover anyone who leaves: they
         // fall for ever. Four metres is out of reach of anything that can be
         // stood on in here.
-        Wall(field.transform, new Vector3(-15.5f, 2f, 0f), new Vector3(1f, 4f, 50f), bunkerMat);
+        // The west wall opens the same way the east one does, onto the range
+        // room. Mirrored rather than a doorway so one NavMesh still spans both
+        // and the opening cannot be the thing that makes the range unreachable.
+        Wall(field.transform, new Vector3(-15.5f, 2f, -16.7f), new Vector3(1f, 4f, 16.6f), bunkerMat);
+        Wall(field.transform, new Vector3(-15.5f, 2f, 16.7f), new Vector3(1f, 4f, 16.6f), bunkerMat);
         Wall(field.transform, new Vector3(0f, 2f, -25.5f), new Vector3(32f, 4f, 1f), bunkerMat);
         Wall(field.transform, new Vector3(0f, 2f, 25.5f), new Vector3(32f, 4f, 1f), bunkerMat);
 
@@ -1068,6 +1076,11 @@ public static class TestArenaBuilder
         Bunker(cover, $"Tower {++n}", new Vector3(11f, 0f, 2.5f), 1.5f, 2.4f, Stance.Standing, bunkerMat);
 
         Building(field.transform, new Vector3(26f, 0f, 0f), bunkerMat, groundMat);
+
+        // West, mirroring the building to the east. A child of Field for the
+        // same reason: that NavMeshSurface collects its children, so one bake
+        // covers the field, the corridor and the range hall.
+        RangeRoom(field.transform, bunkerMat, groundMat, damage);
 
         NavMeshSurface surface = field.AddComponent<NavMeshSurface>();
         surface.collectObjects = CollectObjects.Children;
@@ -1344,8 +1357,7 @@ public static class TestArenaBuilder
         // anyone running the import menu item first. Non-fatal if it is
         // missing: Label leaves the font unset and TMP falls back to the one
         // in its settings, which costs the look and not the scene.
-        TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(
-            "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset");
+        TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath);
         if (font == null)
         {
             Debug.LogWarning(
@@ -1758,6 +1770,324 @@ public static class TestArenaBuilder
         // would be a step onto the parapet and out of the world; here the
         // 3.7 m of headroom means the top of it leads nowhere.
         Bunker(inside, "Floor 1 Tower", origin + new Vector3(-6f, 4f, -6f), 1.5f, 2.4f, Stance.Standing, wallMat);
+    }
+
+    /// The weapons room: a 12 x 54 m hall west of the field with a 45 m lane
+    /// down it, a target that can be put anywhere on that lane, and a screen
+    /// that says what the last shot hit and what it cost.
+    ///
+    /// Why a room of its own, from the test-scene plan: every weapon number is
+    /// a function of range, and a bot that shoots back is noise rather than
+    /// signal when the thing being measured is a number. The lane used to be
+    /// in NetworkArena, which was the wrong home for it — a weapon gets proved
+    /// here first and only then asked to survive a wire, and over there the
+    /// lane competed with the cover for floor space.
+    ///
+    /// The target is a body on TeamId.None, which is all a dummy needs to be:
+    /// the team rules already treat None as hostile to both sides, so every
+    /// shot lands, and RoundManager already skips None when it builds a roster
+    /// and ignores eliminations from outside it. So it never ends a round,
+    /// never breaks free roam, and needs no flag of its own.
+    private static void RangeRoom(Transform parent, Material wallMat, Material floorMat, DamageSettings damage)
+    {
+        const float laneX = -30f;
+        const float firingZ = -24f;
+        const int length = 45;
+        const float laneWidth = 1.6f;
+        const float postX = laneX - laneWidth * 0.5f - 0.2f;
+        const float wallY = 2.5f;
+        const float wallH = 5f;
+
+        Material pale = MakeMaterial("RangePale", new Color(0.95f, 0.95f, 0.9f));
+        Material dark = MakeMaterial("RangeDark", new Color(0.18f, 0.2f, 0.24f));
+        Material accent = MakeMaterial("RangeAccent", new Color(0.98f, 0.76f, 0.26f));
+        Material plateMat = MakeMaterial("RangePlate", new Color(0.3f, 0.34f, 0.4f));
+
+        Transform room = Child("Range Room", parent, Vector3.zero);
+
+        // The hall. Open topped: a roof would need its own lights, and four
+        // 5 m walls already stop anything that can be jumped onto from
+        // leaving. OutOfBounds is what catches anyone who manages it anyway.
+        Box(room, "Floor", new Vector3(laneX, -0.15f, 0f), new Vector3(12f, 0.3f, 54f), floorMat);
+        Wall(room, new Vector3(-36f, wallY, 0f), new Vector3(0.5f, wallH, 54f), wallMat);
+        Wall(room, new Vector3(laneX, wallY, -27f), new Vector3(12.5f, wallH, 0.5f), wallMat);
+        Wall(room, new Vector3(laneX, wallY, 27f), new Vector3(12.5f, wallH, 0.5f), wallMat);
+
+        // East wall, split for the corridor in from the field at z -8.6..8.6.
+        Wall(room, new Vector3(-24f, wallY, -17.8f), new Vector3(0.5f, wallH, 18.4f), wallMat);
+        Wall(room, new Vector3(-24f, wallY, 17.8f), new Vector3(0.5f, wallH, 18.4f), wallMat);
+
+        // The corridor itself, from the field's west wall to the hall's east.
+        // Reaching from x -24.25 to -15, so it meets the field ground exactly
+        // where that ends. An earlier version stopped at -15.75 and left a
+        // 0.75 m hole across the doorway -- which with no kill floor is not a
+        // cosmetic gap but an OutOfBounds elimination for walking to the range.
+        Box(room, "Corridor", new Vector3(-19.6f, -0.15f, 0f), new Vector3(9.3f, 0.3f, 16.8f), floorMat);
+        Wall(room, new Vector3(-19.6f, wallY, -8.6f), new Vector3(9.3f, wallH, 0.4f), wallMat);
+        Wall(room, new Vector3(-19.6f, wallY, 8.6f), new Vector3(9.3f, wallH, 0.4f), wallMat);
+
+        TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontPath);
+        if (font == null)
+        {
+            Debug.LogWarning(
+                $"Test arena: no font at {FontPath}, so the range has its marks and its board " +
+                "but no numbers or words on either.");
+        }
+
+        // The firing line. Stand with your toes on it and every number down
+        // the lane is the distance from your feet, which is not the distance
+        // from the muzzle -- 0.45 m further forward and 1.6 m up. Close enough
+        // to read falloff by, and worth saying before somebody chases the 4%.
+        Transform lane = Child("Lane", room, Vector3.zero);
+        Primitive(PrimitiveType.Cube, "Firing Line", lane,
+            new Vector3(laneX, 0.01f, firingZ), new Vector3(laneWidth + 0.8f, 0.02f, 0.25f), accent);
+        Transform firingMark = Child("Firing Mark", lane, new Vector3(laneX, 0f, firingZ));
+
+        for (int metres = 5; metres <= length; metres += 5)
+        {
+            float z = firingZ + metres;
+            bool decade = metres % 10 == 0;
+
+            // A stripe across the lane, wide and pale at each ten and narrow
+            // and dark between, so the eye counts in tens without reading.
+            Primitive(PrimitiveType.Cube, $"Mark {metres}", lane,
+                new Vector3(laneX, 0.01f, z),
+                new Vector3(laneWidth, 0.02f, decade ? 0.22f : 0.1f),
+                decade ? pale : dark);
+
+            // And a post beside it, because a mark on the floor is useless at
+            // range: at 40 m a 0.22 m stripe is two pixels, and a 2 m post is
+            // still a post.
+            float height = decade ? 2f : 1f;
+            Primitive(PrimitiveType.Cube, $"Post {metres}", lane,
+                new Vector3(postX, height * 0.5f, z), new Vector3(0.12f, height, 0.12f),
+                decade ? accent : dark);
+
+            // A band at exactly 1 m up each tall post. The drop figures are in
+            // metres and a body is 1.8 m, so one known height standing in the
+            // scene turns "that went low" into a number.
+            if (decade)
+            {
+                Primitive(PrimitiveType.Cube, $"Metre {metres}", lane,
+                    new Vector3(postX, 1f, z), new Vector3(0.2f, 0.05f, 0.2f), pale);
+            }
+
+            if (font != null)
+            {
+                // Identity rotation, not turned to "face" the reader. A TMP
+                // mesh reads along its own +x and it is the camera looking
+                // along its +z that sees it the right way round, so a reader
+                // on the firing line looking north wants exactly identity --
+                // 180 degrees mirrors every digit and 10 comes out as a
+                // backwards 01.
+                WorldLabel(lane, $"Label {metres}", font, metres.ToString(), 5f,
+                    new Vector3(postX, height + 0.4f, z), Quaternion.identity,
+                    new Color(0.99f, 0.93f, 0.78f));
+            }
+        }
+
+        GameObject target = MakeDummy(room, damage, new Vector3(laneX, 0f, firingZ + 10f));
+        TargetDummy dummy = target.GetComponent<TargetDummy>();
+
+        ShootingRange range = room.gameObject.AddComponent<ShootingRange>();
+        Set(range, "dummy", target.transform);
+        Set(range, "firingLine", firingMark);
+        Set(range, "direction", Vector3.forward);
+        Set(range, "distance", 10f);
+
+        RangeBoard board = BuildBoard(room, font, dummy, range, laneX, firingZ);
+        BuildPlates(room, font, plateMat, dummy, range, firingZ);
+
+        if (board == null)
+            Debug.LogWarning("Test arena: the range board was not built, so hits will not be reported in the room.");
+    }
+
+    /// The target: a body with hitboxes and health and nothing else. No
+    /// movement, no input, no AI, no EliminationHandler — a test instrument
+    /// that moved or shot back would be measuring itself.
+    ///
+    /// On the humanoid body the Animator is switched off deliberately, which
+    /// leaves the mannequin in the T-pose its hitboxes were fitted in. That is
+    /// not a limitation, it is the point: arms straight out are clear of the
+    /// torso, so HitZone.Arm is reachable by aiming at an arm, and the 0.75
+    /// multiplier can finally be read rather than assumed.
+    private static GameObject MakeDummy(Transform parent, DamageSettings damage, Vector3 position)
+    {
+        bool humanoid = HumanoidBodies && mannequinAvatar != null;
+
+        GameObject root = new GameObject("Target Dummy");
+        root.transform.SetParent(parent, false);
+
+        // A capsule body's pivot is its centre with feet at y -1; the
+        // mannequin's origin is its feet. Same floor, two different offsets.
+        root.transform.localPosition = position + (humanoid ? Vector3.zero : Vector3.up);
+        root.transform.localRotation = Quaternion.LookRotation(Vector3.back);
+
+        GameObject model;
+        if (humanoid)
+        {
+            model = CharacterBuilder.MakeMannequin(
+                root.transform, mannequinMaterial, jointMaterial, false, HitboxLayer,
+                mannequinAvatar, characterClips);
+
+            Animator animator = model.GetComponent<Animator>();
+            if (animator != null)
+                animator.enabled = false;
+        }
+        else
+        {
+            model = Child("Body", root.transform, Vector3.zero).gameObject;
+            Primitive(PrimitiveType.Capsule, "Visual", model.transform, Vector3.zero, Vector3.one, null);
+            HitboxBox(model.transform, HitZone.Legs, new Vector3(0f, -0.55f, 0f), new Vector3(0.5f, 0.9f, 0.4f));
+            HitboxBox(model.transform, HitZone.Torso, new Vector3(0f, 0.25f, 0f), new Vector3(0.6f, 0.7f, 0.4f));
+            HitboxSphere(model.transform, HitZone.Head, new Vector3(0f, 0.75f, 0f), 0.15f);
+        }
+
+        Combatant combatant = root.AddComponent<Combatant>(); // adds Health and Team
+        Set(combatant, "hitboxRoot", model);
+        Set(combatant, "visual", model);
+
+        // TeamId.None is the whole trick. Hostile to both sides, so every shot
+        // lands; outside every roster, so no round ever waits on it.
+        Set(root.GetComponent<Team>(), "id", (int)TeamId.None);
+
+        Health health = root.GetComponent<Health>();
+        Set(health, "maxHealth", 100f);
+
+        // Without the shared DamageSettings every zone counts the same, and
+        // the board would read 20 for a head shot and look like the zones were
+        // broken when it is the wiring that is.
+        Set(health, "damage", damage);
+
+        root.AddComponent<TargetDummy>();
+
+        // The zone draw is on here, unlike on the field's bodies. "How much of
+        // what I can see can I hit" is the question this room exists to
+        // answer, so the answer should be visible without ticking anything.
+        root.AddComponent<HitboxView>();
+        return root;
+    }
+
+    /// The screen at the firing line, plus the one word on the far wall.
+    private static RangeBoard BuildBoard(
+        Transform room, TMP_FontAsset font, TargetDummy dummy, ShootingRange range, float laneX, float firingZ)
+    {
+        Material panelMat = MakeMaterial("RangeBoardPanel", new Color(0.08f, 0.09f, 0.11f));
+
+        Vector3 boardAt = new Vector3(laneX - 3.6f, 2f, firingZ + 2.5f);
+        Vector3 eye = new Vector3(laneX, 1.6f, firingZ);
+
+        // Turned to face whoever is standing on the firing line. Built from
+        // the two positions rather than a hand-written angle, so moving either
+        // keeps the board readable.
+        Transform holder = Child("Board", room, boardAt);
+        holder.localRotation = Quaternion.LookRotation((boardAt - eye).normalized, Vector3.up);
+
+        // The panel sits behind the text from the reader's side: a TMP mesh is
+        // read from its -z face, so +z is away from the reader.
+        Primitive(PrimitiveType.Cube, "Panel", holder, new Vector3(0f, 0f, 0.08f),
+            new Vector3(3.6f, 2.4f, 0.12f), panelMat);
+
+        RangeBoard board = room.gameObject.AddComponent<RangeBoard>();
+        Set(board, "dummy", dummy);
+        Set(board, "range", range);
+
+        if (font == null)
+            return board;
+
+        Set(board, "zoneLabel", WorldLabel(holder, "Zone", font, "NO HITS", 7.5f,
+            new Vector3(0f, 0.68f, 0f), Quaternion.identity, Color.white, new Vector2(3.4f, 1f)));
+        Set(board, "shotLabel", WorldLabel(holder, "Shot", font, string.Empty, 3f,
+            new Vector3(0f, 0.04f, 0f), Quaternion.identity, new Color(0.9f, 0.92f, 0.95f), new Vector2(3.4f, 0.5f)));
+        Set(board, "healthLabel", WorldLabel(holder, "Health", font, string.Empty, 3f,
+            new Vector3(0f, -0.38f, 0f), Quaternion.identity, Color.white, new Vector2(3.4f, 0.5f)));
+        Set(board, "tallyLabel", WorldLabel(holder, "Tally", font, string.Empty, 2.1f,
+            new Vector3(0f, -0.88f, 0f), Quaternion.identity, new Color(0.62f, 0.66f, 0.72f), new Vector2(3.4f, 0.8f)));
+
+        // One word, 1.8 m tall, on the wall behind the target. A line of
+        // statistics at 45 m is a grey smudge; "HEAD" is not. Identity
+        // rotation for the same reason the lane numbers use it.
+        Set(board, "farLabel", WorldLabel(room, "Far Zone", font, "READY", 18f,
+            new Vector3(laneX, 3.4f, 26.6f), Quaternion.identity, Color.white, new Vector2(11f, 2.4f)));
+
+        return board;
+    }
+
+    /// The controls: plates you shoot. On the east wall at the firing line, so
+    /// working the range means turning right and shooting, well clear of
+    /// anything downrange.
+    private static void BuildPlates(
+        Transform room, TMP_FontAsset font, Material plateMat, TargetDummy dummy, ShootingRange range, float firingZ)
+    {
+        Transform bank = Child("Plates", room, Vector3.zero);
+
+        // Facing west into the room: a label is read from its -z side, so +z
+        // points east, away from the reader standing on the lane.
+        Quaternion facing = Quaternion.LookRotation(Vector3.right, Vector3.up);
+
+        int[] metres = { 5, 10, 15, 20, 25, 30, 35, 40, 45 };
+        for (int i = 0; i < metres.Length; i++)
+        {
+            float z = firingZ - 2.6f + i * 0.72f;
+            Plate(bank, font, plateMat, $"Set {metres[i]} m", metres[i].ToString(), new Vector3(-24.3f, 1.45f, z),
+                facing, range, dummy, RangePlate.Action.SetDistance, metres[i]);
+        }
+
+        Plate(bank, font, plateMat, "Reset Tally", "CLR", new Vector3(-24.3f, 2.3f, firingZ - 1.2f),
+            facing, range, dummy, RangePlate.Action.ResetTally, 0f);
+        Plate(bank, font, plateMat, "Stand Up", "UP", new Vector3(-24.3f, 2.3f, firingZ - 0.2f),
+            facing, range, dummy, RangePlate.Action.Stand, 0f);
+    }
+
+    private static void Plate(
+        Transform parent, TMP_FontAsset font, Material mat, string name, string caption, Vector3 position,
+        Quaternion facing, ShootingRange range, TargetDummy dummy, RangePlate.Action action, float metres)
+    {
+        GameObject go = Primitive(PrimitiveType.Cube, name, parent, position,
+            new Vector3(0.1f, 0.62f, 0.62f), mat, keepCollider: true);
+
+        RangePlate plate = go.AddComponent<RangePlate>();
+        Set(plate, "range", range);
+        Set(plate, "dummy", dummy);
+        Set(plate, "action", (int)action);
+        Set(plate, "metres", metres);
+
+        if (font != null)
+        {
+            WorldLabel(parent, $"{name} Label", font, caption, 3.4f,
+                position + new Vector3(-0.1f, 0f, 0f), facing, new Color(0.95f, 0.95f, 0.92f),
+                new Vector2(1f, 0.6f));
+        }
+    }
+
+    /// A TextMeshPro standing in the world rather than on a canvas, because
+    /// the whole value of these is being at a known place in the room.
+    ///
+    /// Two details it needs that a UI label does not: the RectTransform has to
+    /// exist before the component is added, TMP_Text being a Graphic that
+    /// requires one; and the rect is in metres here, so TMP's default 20 x 5
+    /// would be a twenty-metre label.
+    private static TextMeshPro WorldLabel(
+        Transform parent, string name, TMP_FontAsset font, string text, float size,
+        Vector3 localPosition, Quaternion localRotation, Color colour, Vector2 rect = default)
+    {
+        var holder = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+        holder.SetParent(parent, false);
+        holder.sizeDelta = rect == default ? new Vector2(3f, 1f) : rect;
+
+        TextMeshPro label = holder.gameObject.AddComponent<TextMeshPro>();
+        label.font = font;
+        label.SetText(text);
+
+        // Roughly ten font-size units to the metre, so 5 is half-metre
+        // numerals and 18 is a word readable from the far end of the lane.
+        label.fontSize = size;
+        label.alignment = TextAlignmentOptions.Center;
+        label.color = colour;
+
+        holder.localPosition = localPosition;
+        holder.localRotation = localRotation;
+        return label;
     }
 
     private static GameObject Box(Transform parent, string name, Vector3 centre, Vector3 size, Material mat) =>
