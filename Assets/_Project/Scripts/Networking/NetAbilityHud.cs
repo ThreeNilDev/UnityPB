@@ -53,6 +53,7 @@ public class NetAbilityHud : MonoBehaviour
     private AbilitySlotTile[] tiles;
     private TouchHoldButton[] buttons;
     private NetPlayer bound;
+    private bool reported;
 
     /// The four tile buttons, in slot order, for NetInputCollector. Null
     /// until Start has built them.
@@ -89,10 +90,34 @@ public class NetAbilityHud : MonoBehaviour
         {
             bound = local;
             Rebind(local);
+            ReportOnce(local);
         }
 
         if (canvasObject.activeSelf != playing)
             canvasObject.SetActive(playing);
+    }
+
+    /// Says once, the first time there is a body to draw for, what it found.
+    ///
+    /// Here because "the HUD is not showing" has at least four causes that
+    /// look identical from in front of the screen -- it was never built, it
+    /// was built and hidden, it was built and bound to nothing, or the body
+    /// has no pool to bind to -- and guessing between them cost a round
+    /// already. Same argument as NetMarker's shot counters: a fix for
+    /// something invisible should leave behind a way to see it.
+    private void ReportOnce(NetPlayer local)
+    {
+        if (reported || local == null)
+            return;
+
+        reported = true;
+        Debug.Log(
+            $"NetAbilityHud: body {local.name}, "
+            + $"meter {(meter != null ? "built" : "MISSING")}, "
+            + $"tiles {(tiles != null ? tiles.Length : 0)}, "
+            + $"pool {(local.GetComponent<Essence>() != null ? "found" : "MISSING")}, "
+            + $"loadout {(local.GetComponent<AbilityLoadout>() != null ? "found" : "MISSING")}, "
+            + $"menu {(launcher != null && launcher.MenuOpen)}.", this);
     }
 
     private void Rebind(NetPlayer local)
@@ -117,7 +142,13 @@ public class NetAbilityHud : MonoBehaviour
 
     private void Build()
     {
-        canvasObject = new GameObject("Ability Canvas");
+        // Created *with* a RectTransform, as both the other runtime HUDs in
+        // this scene are. Canvas carries RequireComponent(RectTransform), so
+        // AddComponent would bring one along -- but then the root has to be
+        // got at by casting transform, and a cast that depends on a
+        // RequireComponent having already fired is a worse way to say the
+        // same thing. Ask for it up front and there is nothing to cast.
+        canvasObject = new GameObject("Ability Canvas", typeof(RectTransform));
         canvasObject.transform.SetParent(transform, false);
 
         // Deactivated for the whole of this method. See the header.
@@ -139,7 +170,7 @@ public class NetAbilityHud : MonoBehaviour
 
         canvasObject.AddComponent<GraphicRaycaster>();
 
-        RectTransform root = (RectTransform)canvasObject.transform;
+        RectTransform root = canvasObject.GetComponent<RectTransform>();
 
         TouchControls controls = FindAnyObjectByType<NetTouchHud>()?.Controls;
 
