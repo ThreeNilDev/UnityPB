@@ -206,12 +206,29 @@ public static class CharacterBuilder
             BoneHitboxFitter.Fit(model.transform, r => byRole.TryGetValue(r, out Transform t) ? t : null, hitboxLayer);
         }
 
-        // Meshes: boxes for the trunk, capsules for limbs, a sphere head.
-        // Sized a little inside the hitboxes, so what you aim at is never
-        // smaller than what you see.
-        Limb(b["Hips"], b["Spine"], 0.32f, 0.2f, bodyMat, PrimitiveType.Cube, -0.1f);
-        Limb(b["Spine"], b["Chest"], 0.3f, 0.18f, bodyMat, PrimitiveType.Cube);
-        Limb(b["Chest"], b["Neck"], 0.36f, 0.21f, bodyMat, PrimitiveType.Cube);
+        // Meshes: capsules throughout, a sphere head, boxes only where a box
+        // is the right shape -- the feet and the visor. Sized a little inside
+        // the hitboxes, so what you aim at is never smaller than what you see.
+        //
+        // The trunk was three CUBES until 2026-12-29. Chris: "get away from
+        // the blocky look". A capsule scaled (width, length, depth) is an
+        // elliptical cross-section with domed ends, which is a torso's shape
+        // rather than a crate's, and it costs the same one primitive.
+        //
+        // The domes are the better half of this and are easy to miss: a box
+        // segment ends flat at the bone, so the waist and the shoulders were
+        // seams you could see. Capsule ends overlap into each other instead,
+        // so the trunk reads as one piece.
+        //
+        // The hips segment is shorter than it is wide, so its capsule is
+        // mostly dome -- which is a pelvis, and is why it is not a problem.
+        //
+        // The hitboxes are unaffected: they were fitted above, from the bone
+        // POSITIONS, before any of this is hung on. Keeping the same widths
+        // is what keeps the silhouette inside them.
+        Limb(b["Hips"], b["Spine"], 0.32f, 0.2f, bodyMat, PrimitiveType.Capsule, -0.1f);
+        Limb(b["Spine"], b["Chest"], 0.3f, 0.18f, bodyMat, PrimitiveType.Capsule);
+        Limb(b["Chest"], b["Neck"], 0.36f, 0.21f, bodyMat, PrimitiveType.Capsule);
         Limb(b["Neck"], b["Head"], 0.08f, 0.08f, jointMat, PrimitiveType.Capsule);
         Ball(b["Head"], new Vector3(0f, 0.09f, 0f), 0.24f, bodyMat);
         // A visor, so which way the body is facing reads at a distance.
@@ -225,6 +242,25 @@ public static class CharacterBuilder
             Limb(b[side + "UpperLeg"], b[side + "LowerLeg"], 0.15f, 0.15f, bodyMat, PrimitiveType.Capsule);
             Limb(b[side + "LowerLeg"], b[side + "Foot"], 0.12f, 0.12f, bodyMat, PrimitiveType.Capsule);
             Box(b[side + "Foot"], new Vector3(0f, -0.04f, 0.06f), new Vector3(0.1f, 0.08f, 0.24f), jointMat);
+
+            // Joints, at the bone origins, slightly wider than the limbs
+            // either side of them.
+            //
+            // A capsule has domed ends, so two of them meeting at a straight
+            // joint already look continuous -- it is the BENT joint that
+            // gives the game away, where the two domes pull apart and leave a
+            // notch on the outside of the elbow. A ball at the pivot fills
+            // that at every angle, and it is the cheapest thing on this list
+            // that makes a limb read as hinged rather than as snapped
+            // together.
+            //
+            // In the joint material, which is already how the hands, feet and
+            // neck are picked out, so this reads as the same body rather than
+            // as decoration.
+            Ball(b[side + "UpperArm"], Vector3.zero, 0.125f, jointMat);
+            Ball(b[side + "LowerArm"], Vector3.zero, 0.105f, jointMat);
+            Ball(b[side + "UpperLeg"], Vector3.zero, 0.17f, jointMat);
+            Ball(b[side + "LowerLeg"], Vector3.zero, 0.145f, jointMat);
         }
 
         if (firstPerson)
