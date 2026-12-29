@@ -415,6 +415,7 @@ public static class NetworkArenaBuilder
         AbilityEffects effects = root.AddComponent<AbilityEffects>();
         Set(effects, "loadout", loadout);
         Set(effects, "lineMaterial", EffectAssets.LineMaterial());
+        Set(effects, "portalMaterial", EffectAssets.PortalMaterial());
 
         root.AddComponent<NetAbilityLoadout>();
 

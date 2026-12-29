@@ -177,6 +177,54 @@ pull, and nothing to land while a bot runs about.
   bots, teams. Respawning is, as of protocol 9, and is deliberately not
   rounds. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
+- **The price-ceiling dissolve and portal, ported to built-in. 2026-12-29. No
+  protocol bump** — effects. Chris pointed at his other project,
+  `ThreeNilDev/price-ceiling`: *"using the disolve i created in another game
+  would be good. I also wonder if we could use the glowing spiral i used as
+  the portal you are running into to teleport"*.
+  - **They could not be copied.** price-ceiling is **URP**; UnityPB is
+    built-in. Both shaders `#include` URP's ShaderLibrary and tag their pass
+    `UniversalForward`, so a straight copy would not have compiled at all.
+  - **Ported, not rewritten.** Every bit of the effect is arithmetic and came
+    across unchanged — `Hash31`, `ValueNoise`, `DissolveValue`,
+    `ApplyDissolve`, the glowing edge, the sparkles, the rim shimmer; and
+    `Swirl`, the five-layer parallax tunnel, the pulsing edge band. Only the
+    plumbing was rewritten: `GetVertexPositionInputs` → `UnityObjectToClipPos`,
+    URP's Forward+ cluster light loop → the main directional light plus
+    `ShadeSH9`, `ComputeFogFactor`/`MixFog` → the `UNITY_*_FOG` macros, and
+    the portal's tangent basis built by hand.
+  - **The PS1 controls are all still there and all default to off.** The one
+    deliberate change of intent: in price-ceiling the vertex jitter, affine
+    warp and colour banding *are* the look, and in UnityPB a wobbling,
+    swimming character would read as a fault. Turn `_Affine` and `_Dither` up
+    and `_ColorSteps` down to get it back.
+  - **The spiral is wired in and safe.** `AbilityEffects` hangs two discs on
+    a blink — the door you left by and the one you came out of, both facing
+    along the travel, the departure one fading faster so the eye is handed
+    from one to the other. Additive and transparent, unlike the opaque box it
+    is in price-ceiling, because it is in mid-air for a second and has to fade
+    rather than pop. Alpha goes through a `MaterialPropertyBlock`: every body
+    shares the one material, so writing to the material would fade two
+    players' teleports together, and `renderer.material` would leak a clone
+    per body per cast.
+  - **The dissolve is NOT wired in, deliberately.** Using it means the bodies
+    render with it instead of Standard, which changes how every body in both
+    scenes looks. That is Chris's call to make with his eyes, not mine to
+    guess at. The shader and `EffectAssets.DissolveMaterial()` are ready.
+  - Materials are generated assets, per known risk 11: nothing else
+    references `UnityPB/Portal`, so without a material on disk pointing at it
+    the build strips the shader and it draws magenta on the phone while
+    working perfectly in the editor. That is the hit-zone bug exactly.
+  - **No bloom, so no actual glow.** The HDR colours above 1 bloom in
+    price-ceiling because it has a post-processing volume. UnityPB has no
+    post-processing at all, so this will be *bright*, not glowing. Adding
+    bloom costs fill rate on a phone, which is the platform that matters here,
+    so it is a whole-project decision and is not taken in these files.
+  - **Unverified, and the one thing I could not check:** shaders do not
+    compile outside Unity, so unlike all the C# in this repo these two have
+    **not** been compile-checked. Any error shows in the console on first
+    import. If `UnityPB/Portal` is missing, `EffectAssets` says so with a
+    pointer to that — a shader that fails to compile is simply not found.
 - **Bodies have mass. 2026-12-29. Protocol 10.** Chris: *"yes do both as
   protocol 10"* — acceleration, and the crouch speed that disagreed.
   - **Acceleration.** Both bodies computed `velocity = direction × speed`:

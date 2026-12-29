@@ -21,6 +21,50 @@ using UnityEngine;
 public static class EffectAssets
 {
     private const string Path = "Assets/_Project/Materials/AbilityEffect.mat";
+    private const string PortalPath = "Assets/_Project/Materials/Portal.mat";
+    private const string DissolvePath = "Assets/_Project/Materials/Dissolve.mat";
+
+    /// The spiral tunnel, for the ends of a teleport. Ported from Chris's
+    /// price-ceiling portal; see Shaders/Portal.shader.
+    ///
+    /// Generated as an asset for exactly the reason in this file's header, and
+    /// it matters more for a project shader than for a built-in one: nothing
+    /// else in the project references UnityPB/Portal, so without a material on
+    /// disk pointing at it the shader is stripped from the build and
+    /// Shader.Find returns null on the phone while working perfectly in the
+    /// editor. That is the hit-zone bug again, which cost a round of
+    /// screenshots to find the first time.
+    public static Material PortalMaterial() =>
+        LoadOrCreate(PortalPath, "UnityPB/Portal");
+
+    /// The dissolve. Ported from Chris's price-ceiling item dissolve; see
+    /// Shaders/Dissolve.shader. Nothing uses this yet — wiring it to the
+    /// teleport means the bodies render with it instead of Standard, which is
+    /// a change to how every body looks and so is Chris's call.
+    public static Material DissolveMaterial() =>
+        LoadOrCreate(DissolvePath, "UnityPB/Dissolve");
+
+    private static Material LoadOrCreate(string path, string shaderName)
+    {
+        Material existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (existing != null)
+            return existing;
+
+        Shader shader = Shader.Find(shaderName);
+        if (shader == null)
+        {
+            Debug.LogError(
+                $"EffectAssets: no shader named {shaderName}, so {path} cannot be made. " +
+                "It should be under Assets/_Project/Shaders; check the console for a " +
+                "compile error in it, since a shader that fails to compile is not found.");
+            return null;
+        }
+
+        var material = new Material(shader);
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+        AssetDatabase.CreateAsset(material, path);
+        return material;
+    }
 
     /// Unlit, transparent, vertex-coloured. Loaded if it is already there, so
     /// rebuilding a scene does not hand out a new GUID and break the other
