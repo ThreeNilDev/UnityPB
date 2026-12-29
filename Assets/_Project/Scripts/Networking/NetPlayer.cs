@@ -46,6 +46,10 @@ public class NetPlayer : NetworkBehaviour
     private NetAbilityLoadout abilities;
     private NetHealth health;
 
+    /// What this body is carrying. A mirror of HeldWeapon, not an authority:
+    /// nothing but the block in FixedUpdateNetwork below may write to it.
+    private WeaponSlots slots;
+
     /// Abilities get their own multiplier channel, kept apart from the crouch
     /// multiplier so that both can apply at once rather than the last writer
     /// winning. Plain fields rather than [Networked] on purpose: they are
@@ -91,6 +95,22 @@ public class NetPlayer : NetworkBehaviour
     /// bytes a tick is cheaper than that lesson twice.
     [Networked] private Vector3 PlanarVelocity { get; set; }
 
+    /// Which weapon slot is in this body's hands. Protocol 11.
+    ///
+    /// [Networked] and not derived, for the reason the aim is absolute and
+    /// not a sum of deltas: this is the running total of every swap ever
+    /// pressed, and an accumulated value is not a shared value. One dropped
+    /// or repeated press and the host would think you were holding a gun
+    /// while you thought you had a sword, permanently and with nothing on
+    /// either machine to say so -- and the host is the one that decides
+    /// whether your trigger does anything, so it would be the host that was
+    /// right and you that could not shoot.
+    ///
+    /// It is also simulation rather than presentation, which is what puts it
+    /// on the wire at all: a katana does not fire, so which weapon is out
+    /// changes what a tick does.
+    [Networked] private int HeldWeapon { get; set; }
+
     public static NetPlayer Local { get; private set; }
 
     private void Awake()
@@ -98,6 +118,7 @@ public class NetPlayer : NetworkBehaviour
         kcc = GetComponent<SimpleKCC>();
         abilities = GetComponent<NetAbilityLoadout>();
         health = GetComponent<NetHealth>();
+        slots = GetComponent<WeaponSlots>();
     }
 
     public override void Spawned()
@@ -225,6 +246,29 @@ public class NetPlayer : NetworkBehaviour
         PlanarVelocity = velocity;
 
         float jump = 0f;
+        // The swap, before anything reads the held weapon this tick. An edge
+        // against the previous tick's buttons, like jump: the collector sends
+        // a LEVEL, so the edge has to be taken here or a tick whose input was
+        // lost or repeated would swallow the press or double it.
+        //
+        // Only the authority advances it. A client re-running a past tick
+        // would otherwise swap again on every re-simulation, which is the
+        // same reason the ability loadout is simulated on the host alone.
+        if (Object.HasStateAuthority
+            && slots != null
+            && input.Buttons.WasPressed(PreviousButtons, NetButton.SwapWeapon))
+        {
+            slots.Swap();
+            HeldWeapon = slots.Index;
+        }
+
+        // Everyone, every tick, authority included: the mirror is what makes
+        // a client's marker, camera and HUD agree with the host's about what
+        // is in its hands. Select is silent when nothing changes, so this is
+        // an int comparison on the fifty ticks a second where it has not.
+        if (slots != null)
+            slots.Select(HeldWeapon);
+
         if (input.Buttons.WasPressed(PreviousButtons, NetButton.Jump) && grounded)
             jump = jumpImpulse * abilityJumpScale;
 
@@ -257,6 +301,26 @@ public class NetPlayer : NetworkBehaviour
     /// still carrying the speed you ran off the edge with. It is the networked
     /// half of PlayerMovement.CancelFall.
     public void ResetPlanarVelocity() => PlanarVelocity = Vector3.zero;
+
+    /// Mirror the held weapon on every machine, every frame.
+    ///
+    /// **A proxy never runs FixedUpdateNetwork**, so the mirror in the tick
+    /// reaches the host and the input authority and nobody else -- which
+    /// would mean everyone in the session watching a stranger swap to a
+    /// katana and still holding a gun. Same split NetHealth already lives
+    /// with, and the same answer: the simulation reads the value in the
+    /// tick, and the view is brought into line in Render.
+    ///
+    /// Both are kept, not one. The tick's copy is what NetMarker's trigger
+    /// gate reads, and that has to be this tick's answer on a client
+    /// re-running a past one; Render is a frame behind and would be the
+    /// wrong number to simulate from. Select is silent when nothing changes,
+    /// so the duplicate costs an int comparison.
+    public override void Render()
+    {
+        if (slots != null)
+            slots.Select(HeldWeapon);
+    }
 
     // Runs after Render, once the body has been interpolated for this frame.
     private void LateUpdate()

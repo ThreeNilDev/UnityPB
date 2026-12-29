@@ -60,6 +60,8 @@ public class NetPlayerHud : MonoBehaviour
     private AbilitySlotTile[] tiles;
     private HealthBar healthBar;
     private TouchHoldButton[] buttons;
+    private WeaponTile weaponTile;
+    private TouchHoldButton weaponButton;
     private NetPlayer bound;
     private bool reported;
 
@@ -75,6 +77,12 @@ public class NetPlayerHud : MonoBehaviour
     /// The four tile buttons, in slot order, for NetInputCollector. Null
     /// until Start has built them.
     public TouchHoldButton[] Buttons => buttons;
+
+    /// The weapon tile's button, for NetInputCollector. Same arrangement as
+    /// the ability tiles: the tile draws and this is what travels, because
+    /// WeaponTile.OnPointerDown calls Swap, which is a request this body does
+    /// not own -- the host decides what is in its hands.
+    public TouchHoldButton WeaponButton => weaponButton;
 
     private void Start()
     {
@@ -180,6 +188,9 @@ public class NetPlayerHud : MonoBehaviour
 
         boundRespawn = local != null ? local.GetComponent<NetRespawn>() : null;
 
+        if (weaponTile != null)
+            weaponTile.Bind(local != null ? local.GetComponent<WeaponSlots>() : null);
+
         if (tiles == null)
             return;
 
@@ -241,6 +252,8 @@ public class NetPlayerHud : MonoBehaviour
         buttons = new TouchHoldButton[4];
         for (int i = 0; i < tiles.Length; i++)
             tiles[i] = BuildTile(root, i, controls, out buttons[i]);
+
+        weaponTile = BuildWeaponTile(root, controls, out weaponButton);
 
         canvasObject.SetActive(true);
     }
@@ -347,6 +360,43 @@ public class NetPlayerHud : MonoBehaviour
 
     /// A column up the right edge above jump, clearing NetTouchHud's jump
     /// button, whose top edge is around y 265.
+    /// What you are holding, directly above the health bar. TestArena's
+    /// geometry to the pixel, for the reason the health bar is: two scenes
+    /// whose HUDs disagree about where a thing lives are two HUDs.
+    ///
+    /// Bottom-centre rather than the source's bottom-right, because on a
+    /// phone that corner is fire, jump and four ability tiles. See
+    /// TestArenaBuilder, where the same rect is argued out.
+    private WeaponTile BuildWeaponTile(RectTransform parent, TouchControls controls, out TouchHoldButton button)
+    {
+        RectTransform rect = Rect("Weapon Tile", parent,
+            new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(220f, 40f), new Vector2(0f, 72f));
+
+        Image face = rect.gameObject.AddComponent<Image>();
+        face.color = new Color(1f, 0.72f, 0.26f, 0.5f);
+
+        TextMeshProUGUI nameLabel = Label(rect, "Name", 20f, TextAlignmentOptions.MidlineLeft,
+            new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
+            new Vector2(-52f, 0f), new Vector2(6f, 0f));
+
+        TextMeshProUGUI keyLabel = Label(rect, "Key", 16f, TextAlignmentOptions.MidlineRight,
+            new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+            new Vector2(34f, 28f), new Vector2(-10f, 0f));
+        keyLabel.SetText("X");
+
+        // The tap target, as on the ability tiles. No tint of its own, so it
+        // is pure input and does not fight WeaponTile for the colour.
+        button = rect.gameObject.AddComponent<TouchHoldButton>();
+
+        WeaponTile tile = rect.gameObject.AddComponent<WeaponTile>();
+        RuntimeWire.Set(tile, "tile", face);
+        RuntimeWire.Set(tile, "nameLabel", nameLabel);
+        RuntimeWire.Set(tile, "keyLabel", keyLabel);
+        RuntimeWire.Set(tile, "touchControls", controls);
+        return tile;
+    }
+
     private AbilitySlotTile BuildTile(RectTransform parent, int index, TouchControls controls, out TouchHoldButton button)
     {
         RectTransform rect = Rect($"Ability Slot {index + 1}", parent,

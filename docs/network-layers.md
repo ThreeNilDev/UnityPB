@@ -1,7 +1,7 @@
 # The network layers: what lives where, and what is on the wire
 
 The quick reference for "which half of this do I change", and for "do I have
-to bump the protocol". Written 2026-12-29, at **protocol 10**.
+to bump the protocol". Written 2026-12-29, at **protocol 11**.
 
 Two things share the word *layer* in this project and they have nothing to do
 with each other. This document is about the **networking split**. The other
@@ -67,7 +67,7 @@ machines disagreeing about it costs nothing.
 
 ## Everything on the wire today
 
-This is the whole of it at protocol 10. If something is not in this section,
+This is the whole of it at protocol 11. If something is not in this section,
 it is not synchronised, and two machines may disagree about it.
 
 ### State, per body
@@ -89,6 +89,7 @@ it is not synchronised, and two machines may disagree about it.
 | `NetAbilityLoadout` | `CastSlot` | `int` | which one — added at 8 |
 | `NetRespawn` | `RespawnTick` | `int` | the tick a body comes back on — added at 9 |
 | `NetPlayer` | `PlanarVelocity` | `Vector3` | horizontal momentum — added at 10 |
+| `NetPlayer` | `HeldWeapon` | `int` | which weapon slot is out — added at 11 |
 
 Position and look are **not** in this list because our code does not send
 them: Simple KCC is a `NetworkBehaviour` and carries them itself.
@@ -125,6 +126,7 @@ reading it as another produces no error at all.
 | 4 | `Ability2` |
 | 5 | `Ability3` |
 | 6 | `Ability4` |
+| 7 | `SwapWeapon` |
 
 ## Which callback runs where
 
@@ -240,6 +242,7 @@ desync. **Bump freely.**
 | 8 | `Casts` and `CastSlot`, so a machine that did not simulate a cast can still draw it |
 | 9 | `NetRespawn`: bodies come back a few seconds after going out, and falling out of the world counts as going out |
 | 10 | bodies have mass — `PlanarVelocity`, and acceleration instead of instant speed — and both bodies finally crouch at the same speed |
+| 11 | you can hold something other than the gun — `HeldWeapon`, plus `SwapWeapon` at bit 7. A katana does not fire, so which weapon is out changes what a tick does |
 
 5 and 7 are the ones worth remembering: **neither changed a single byte of
 the layout**, and both still needed a bump, because what a tick *does*

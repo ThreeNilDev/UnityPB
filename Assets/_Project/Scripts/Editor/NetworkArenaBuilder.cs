@@ -34,6 +34,7 @@ public static class NetworkArenaBuilder
     /// fresh clone that has only ever built this scene will not have them --
     /// hence the warnings where they are loaded rather than an assumption.
     private const string WeaponPath = Root + "/Settings/Marker.asset";
+    private const string KatanaPath = Root + "/Settings/Katana.asset";
     private const string DamageSettingsPath = Root + "/Settings/DamageSettings.asset";
     private const string TeleportPath = Root + "/Settings/Abilities/Teleport.asset";
     private const string WiredReflexesPath = Root + "/Settings/Abilities/WiredReflexes.asset";
@@ -259,7 +260,7 @@ public static class NetworkArenaBuilder
         var gunArmObject = new GameObject("GunArm");
         gunArmObject.transform.SetParent(pivot, false);
         gunArmObject.transform.localPosition = new Vector3(0.25f, -0.2f, 0.3f);
-        Primitive(PrimitiveType.Cube, "Viewmodel", gunArmObject.transform,
+        GameObject gunModel = Primitive(PrimitiveType.Cube, "Viewmodel", gunArmObject.transform,
             new Vector3(0f, 0f, 0.25f), new Vector3(0.08f, 0.1f, 0.5f),
             MakeMaterial("Gun", new Color(0.15f, 0.15f, 0.15f)));
 
@@ -366,6 +367,55 @@ public static class NetworkArenaBuilder
             Debug.LogWarning(
                 $"NetworkArenaBuilder: no WeaponData at {WeaponPath}, so NetMarker cannot fire. " +
                 "Build the TestArena once to generate it.");
+
+        // What this body carries, and which of it is out. The held slot is
+        // [Networked] on NetPlayer and this is its mirror -- see that file.
+        // Loaded rather than generated, like the weapon above and for the
+        // same reason: these numbers are facts about the game rather than
+        // about a scene, so TestArenaBuilder makes them and this reads them.
+        // A clone that has only ever built the network arena has neither,
+        // which is why both loads warn rather than assume.
+        WeaponData katana = AssetDatabase.LoadAssetAtPath<WeaponData>(KatanaPath);
+        if (katana == null)
+            Debug.LogWarning(
+                "NetworkArenaBuilder: no WeaponData at " + KatanaPath + ", so this body "
+                    + "carries only the gun. Build the TestArena once to generate it.");
+
+        WeaponSlots slots = root.AddComponent<WeaponSlots>();
+        SetArray(slots, "weapons", katana != null
+            ? new Object[] { weapon, katana }
+            : new Object[] { weapon });
+        Set(slots, "startIndex", 0);
+
+        // The first-person half: the gun cube goes away when the katana is
+        // out, and there is deliberately no first-person katana -- holding it
+        // pulls the camera back and ViewPerspective switches this whole view
+        // off on its way out. See TestArenaBuilder, where the same two halves
+        // are argued out.
+        WeaponViews armViews = gunArmObject.AddComponent<WeaponViews>();
+        Set(armViews, "slots", slots);
+        SetArray(armViews, "models", new Object[] { gunModel, null });
+
+        // The third-person half, on the body's own right hand, so it is
+        // animated with the arm and seen by everyone. The component goes on
+        // the HAND rather than on the katana, because a component on the
+        // thing it deactivates cannot switch it back on.
+        Transform swordHand = CharacterBuilder.FindBone(model, "RightHand");
+        if (swordHand != null)
+        {
+            Transform katanaModel = CharacterBuilder.MakeKatana(
+                swordHand, MakeMaterial("Blade", new Color(0.78f, 0.8f, 0.84f)),
+                MakeMaterial("Gun", new Color(0.15f, 0.15f, 0.15f)));
+            WeaponViews bodyViews = swordHand.gameObject.AddComponent<WeaponViews>();
+            Set(bodyViews, "slots", slots);
+            SetArray(bodyViews, "models", new Object[] { null, katanaModel.gameObject });
+        }
+        else if (model != null)
+        {
+            Debug.LogWarning(
+                "NetworkArenaBuilder: no RightHand bone on the net body, so the katana "
+                    + "has no model. CharacterBuilder.Bones has been renamed.");
+        }
 
         // No muzzle transform to wire. NetMarker builds the muzzle from the
         // body's position and the KCC's networked look rotation, because a

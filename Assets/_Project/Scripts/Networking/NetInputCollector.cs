@@ -150,6 +150,13 @@ public class NetInputCollector : MonoBehaviour
         bool ability3 = (keyboard != null && keyboard.digit3Key.isPressed) || (pad != null && pad.buttonNorth.isPressed);
         bool ability4 = (keyboard != null && keyboard.digit4Key.isPressed) || (pad != null && pad.dpad.up.isPressed);
 
+        // Same bindings as TestArena's SwapWeapon action, read straight off
+        // the device for the reason the ability keys are: a body spawned at
+        // runtime cannot hold a reference to an InputActionReference on a
+        // prefab. If one of the two is ever rebound, the other has to move
+        // with it -- there is nothing here that would notice.
+        bool swap = (keyboard != null && keyboard.xKey.isPressed) || (pad != null && pad.dpad.down.isPressed);
+
         // The on-screen buttons report Held rather than a press edge, unlike
         // PlayerInputReader's reading of them. That is not an oversight: the
         // buttons here are a *level* on the wire and the edge is taken on the
@@ -180,6 +187,11 @@ public class NetInputCollector : MonoBehaviour
                 if (slots.Length > 2 && slots[2] != null) ability3 |= slots[2].Held;
                 if (slots.Length > 3 && slots[3] != null) ability4 |= slots[3].Held;
             }
+
+            // The weapon tile, same arrangement as the ability tiles: the
+            // tile draws, and a TouchHoldButton on it is what travels.
+            if (playerHud != null && playerHud.WeaponButton != null)
+                swap |= playerHud.WeaponButton.Held;
         }
 
         Hold(NetButton.Fire, fire);
@@ -189,6 +201,7 @@ public class NetInputCollector : MonoBehaviour
         Hold(NetButton.Ability2, ability2);
         Hold(NetButton.Ability3, ability3);
         Hold(NetButton.Ability4, ability4);
+        Hold(NetButton.SwapWeapon, swap);
     }
 
     /// Called by the launcher from OnInput, once per tick.

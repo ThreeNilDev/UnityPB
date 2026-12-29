@@ -177,9 +177,8 @@ pull, and nothing to land while a bot runs about.
   bots, teams. Respawning is, as of protocol 9, and is deliberately not
   rounds. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
-- **There is a katana, and a weapon to swap it with. 2026-12-29. No protocol
-  bump yet** — this half is `TestArena` only; the wire comes next and that
-  one does bump. Chris: *"I think we should create the Katana next as I want
+- **There is a katana, and a weapon to swap it with. 2026-12-29. Protocol
+  11**, in two commits: `TestArena` first and the wire second. Chris: *"I think we should create the Katana next as I want
   to test the motion"*, and *"it can be a test of a 2nd weapon as we havent
   tested how to swap"*. Both halves of that are the point: it is the first
   second weapon this project has had, and it is the only thing that puts the
@@ -239,7 +238,33 @@ pull, and nothing to land while a bot runs about.
   - **`WeaponKind` is append-only**, like every other enum here — known
     risk 8. `Projectile` is 0 so that `Marker.asset`, written before this
     existed, reads back as what it was.
-  **Needs a TestArena rebuild** for all of it, and `Katana.asset` is new.
+  - **Over the wire it is one new bit and one new `[Networked]` int.**
+    `NetButton.SwapWeapon` at 7, appended as the rule requires, and
+    `NetPlayer.HeldWeapon`. The int is the interesting half: it cannot be
+    derived from the input, because it is the running total of every swap
+    ever pressed, and **an accumulated value is not a shared value** — the
+    rule the aim bug left behind, and this is the same shape. One dropped or
+    repeated press and the host thinks you have a gun while you think you
+    have a sword, permanently, with nothing on either machine to say so. And
+    the host is the one that decides whether your trigger works, so the host
+    would be right and you would simply be unable to shoot.
+  - **It is simulation, not presentation, which is what puts it on the wire
+    at all.** A katana does not fire, so which weapon is out changes what a
+    tick does. That is the test the protocol rules ask for, and it is the
+    reason this bumped where the hand and the flash did not.
+  - **The mirror runs in both `FixedUpdateNetwork` and `Render`, and both
+    are needed.** A proxy never runs the tick at all, so the tick's copy
+    reaches the host and the input authority and nobody else — everyone
+    else would watch a stranger swap and go on seeing a gun. The same split
+    `NetHealth` already lives with. The tick's copy is kept as well because
+    `NetMarker`'s trigger gate reads it, and that has to be *this* tick's
+    answer on a client re-running a past one; `Render` is a frame behind and
+    is the wrong number to simulate from.
+  - **Only the state authority advances it.** A client re-running a past
+    tick would swap again on every re-simulation — the same reason the
+    ability loadout is simulated on the host alone.
+  **Needs both arenas rebuilt**, `Katana.asset` is new, and **both machines
+  need fresh builds**: a peer on 10 never meets one on 11.
 - **A blink stays in first person and throws a hand, and the hand dissolves.
   2026-12-29. No protocol bump** — presentation. Chris, after going back to
   the original: *"Also it only looks like that with the sword, when first

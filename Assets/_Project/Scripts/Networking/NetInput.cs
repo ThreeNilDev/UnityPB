@@ -18,6 +18,11 @@ public enum NetButton
     Ability2 = 4,
     Ability3 = 5,
     Ability4 = 6,
+    // Appended at 7, like the three ability bits above it and for the same
+    // reason: renaming a bit is free and renumbering one breaks every peer
+    // on an older build, silently, because a mismatched bit field errors on
+    // neither machine.
+    SwapWeapon = 7,
 }
 
 /*

@@ -127,7 +127,21 @@ public static class NetVersion
     /// StanceSettings used 0.6, so the same game crouched at 2.5 m/s online
     /// and 3 offline. Both now read MoveTuning, which exists so that this
     /// class of bug needs one edit rather than an audit.
-    public const int Protocol = 10;
+    ///
+    /// 11: you can be holding something other than the gun. Both halves --
+    /// a new input bit and a new [Networked] property -- and the second is
+    /// the one that matters.
+    ///
+    /// NetButton gains SwapWeapon at bit 7, appended rather than tidied in.
+    /// NetPlayer gains the held slot, because which weapon is out decides
+    /// whether the trigger does anything at all -- a katana does not fire --
+    /// and that is a question the host answers every tick. It cannot be
+    /// derived from the input either, since it is the running total of every
+    /// swap ever pressed, and an accumulated value is not a shared value.
+    /// That rule is written up under the aim bug and this is the same shape:
+    /// a peer on 10 would keep firing a sword, or stop firing a gun, with
+    /// nothing on either machine to say which of them was wrong.
+    public const int Protocol = 11;
 
     /// A session name nobody on another protocol can find. Keep every
     /// StartGameArgs.SessionName going through here rather than passing a
