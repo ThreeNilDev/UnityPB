@@ -151,6 +151,13 @@ public class ViewPerspective : MonoBehaviour
     private float bodyHidesAt = 0.8f;
 
     private ICharacterBody body;
+
+    /// Step bob, the landing dip and the strafe roll. Optional: without one
+    /// the camera is simply still. Found beside this component and driven from
+    /// here rather than running itself, so there is no question which of the
+    /// two gets the frame's velocity first.
+    private ViewMotion motion;
+
     private readonly float[] holds = new float[3];
     private float ungroundedFor;
     private float current;
@@ -219,6 +226,7 @@ public class ViewPerspective : MonoBehaviour
     private void Awake()
     {
         body = GetComponent<ICharacterBody>();
+        motion = GetComponent<ViewMotion>();
 
         // Both collected with includeInactive, because over the wire your own
         // body may already be switched off by the time this runs.
@@ -261,8 +269,14 @@ public class ViewPerspective : MonoBehaviour
         for (int i = 0; i < holds.Length; i++)
             holds[i] = 0f;
 
+        if (motion != null)
+            motion.Rest();
+
         if (cameraMount != null)
+        {
             cameraMount.localPosition = Vector3.zero;
+            cameraMount.localRotation = Quaternion.identity;
+        }
     }
 
     private void LateUpdate()
@@ -275,6 +289,13 @@ public class ViewPerspective : MonoBehaviour
             return;
 
         float dt = Time.deltaTime;
+
+        // Bob and roll, scaled down as the camera leaves the head. Fed last
+        // frame's distance rather than this one's, because this frame's is not
+        // known until Apply below has asked the walls -- and one frame of lag
+        // on how strongly the bob is scaled is not something an eye can find.
+        if (motion != null)
+            motion.Tick(dt, distance > 0.0001f ? applied / distance : 0f);
 
         Detect(dt);
 
@@ -326,7 +347,7 @@ public class ViewPerspective : MonoBehaviour
         if (wanted <= 0f)
         {
             applied = 0f;
-            cameraMount.localPosition = Vector3.zero;
+            Place(Vector3.zero);
             ShowGunArm();
             SetOwnBody(false);
             return;
@@ -361,7 +382,7 @@ public class ViewPerspective : MonoBehaviour
         }
 
         applied = allowed;
-        cameraMount.localPosition = Offset(allowed);
+        Place(Offset(allowed));
 
         if (allowed > 0.05f)
             HideGunArm();
@@ -377,6 +398,36 @@ public class ViewPerspective : MonoBehaviour
             SetOwnBody(true);
         else if (bodyShown != false && allowed <= bodyHidesAt)
             SetOwnBody(false);
+    }
+
+    /// Put the camera where the boom says, plus whatever the body's motion is
+    /// adding, plus the roll.
+    ///
+    /// The bob arrives in the *body's* space and is converted into the pivot's,
+    /// which is not pedantry: the pivot is pitched, so its local Y points along
+    /// the view. Added raw, a vertical bob would become a forward-and-back
+    /// lurch as soon as you looked down -- strongest at 80 degrees, where the
+    /// pivot's up is nearly the world's forward. Through the body it is up and
+    /// down whatever you are looking at.
+    ///
+    /// The roll is a local Z, which is the view's own forward axis, so it
+    /// rolls the horizon rather than swinging the camera sideways. Nothing
+    /// else writes the mount's rotation.
+    private void Place(Vector3 boom)
+    {
+        Vector3 bob = Vector3.zero;
+        float roll = 0f;
+
+        if (motion != null)
+        {
+            bob = cameraPivot.InverseTransformVector(transform.TransformVector(motion.Offset));
+            roll = motion.Roll;
+        }
+
+        cameraMount.localPosition = boom + bob;
+        cameraMount.localRotation = Mathf.Abs(roll) > 0.0001f
+            ? Quaternion.Euler(0f, 0f, roll)
+            : Quaternion.identity;
     }
 
     /// The camera's place at a given distance back, in the pivot's space. The

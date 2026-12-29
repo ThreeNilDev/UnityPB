@@ -417,6 +417,12 @@ public static class NetworkArenaBuilder
         // first person you would otherwise be looking at the inside of your
         // own head. ViewPerspective switches it back on once the camera is
         // far enough out to see it from outside, and off again on the way in.
+        // Step bob, the landing dip and the strafe roll, as in TestArena. It
+        // is on every body including the proxies, which costs nothing: it is
+        // only ever ticked by ViewPerspective, and ViewPerspective leaves
+        // early on a body with no camera of its own.
+        root.AddComponent<ViewMotion>();
+
         ViewPerspective perspective = root.AddComponent<ViewPerspective>();
         Set(perspective, "cameraPivot", pivot);
         Set(perspective, "cameraMount", camObject.transform);

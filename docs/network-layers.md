@@ -159,6 +159,16 @@ GameObjects; the third asks for its place explicitly.
 | default | `PlaceholderPose` | `LateUpdate` | bends the bones from them |
 | default | `AbilityEffects` | `LateUpdate` | needs the body moved first |
 | **100** | `ViewPerspective` | `LateUpdate` | needs the camera pivot placed first |
+| — | `ViewMotion` | none — called by `ViewPerspective` | both want the same frame's velocity |
+
+`ViewMotion` is the exception that proves the rule: it has no callback at all.
+It computes the step bob, the landing dip and the strafe roll, and
+`ViewPerspective` calls its `Tick` and adds the result, because both of them
+want the same frame's velocity and both want to write the same transform.
+Giving it its own `LateUpdate` would mean a second execution order to keep in
+step with the first. This is the same reasoning as `NetPlayer` calling
+`AbilityLoadout.Simulate` from its own tick: **the one that owns the thing
+owns the order.**
 
 `ViewPerspective` carries `[DefaultExecutionOrder(100)]` because it
 sphere-casts from the camera pivot, and the pivot is written in `LateUpdate`

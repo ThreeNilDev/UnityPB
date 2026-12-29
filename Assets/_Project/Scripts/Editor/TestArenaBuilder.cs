@@ -952,6 +952,11 @@ public static class TestArenaBuilder
             // a shadow and nothing else. Without this wired, pulling the
             // camera back would show an empty patch of floor with a shadow
             // under it.
+            // Step bob, the landing dip and the strafe roll. Added before
+            // ViewPerspective, which finds it beside itself and drives it, so
+            // that the two cannot disagree about which saw the frame first.
+            root.AddComponent<ViewMotion>();
+
             ViewPerspective perspective = root.AddComponent<ViewPerspective>();
             Set(perspective, "cameraPivot", pivot);
             Set(perspective, "cameraMount", cameraMount);

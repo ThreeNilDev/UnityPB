@@ -177,6 +177,44 @@ pull, and nothing to land while a bot runs about.
   bots, teams. Respawning is, as of protocol 9, and is deliberately not
   rounds. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
+- **The view reacts to the body moving. 2026-12-29. No protocol bump** — it is
+  a camera. Chris: *"improving how the players move as it does feel a bit AI /
+  generic in its current state, i dont know what we can do before we move to
+  kinect mo cap"*. `ViewMotion` is the first answer, and the cheapest, because
+  it is **not animation at all**: step bob, a dip on landing, a little roll
+  into a strafe. In first person you cannot see the body, so no amount of
+  motion capture on it would have fixed this — a camera travelling on a
+  perfectly level line at a constant height is the loudest "this is a camera,
+  not a person" signal a game can send.
+  - **Driven by distance travelled, not by a clock.** That is the difference
+    between bob that reads as footsteps and bob that reads as seasickness:
+    walking into a wall at full input and zero speed does not bob, and
+    stopping stops it mid-step.
+  - Two head dips per stride, one sway, with the dips landing where
+    `PlaceholderPose` has a leg at full swing — so the camera dips as a foot
+    plants rather than against it. Both read `strideLength`; the two numbers
+    have to match.
+  - The landing dip uses the **peak** fall speed while airborne, not the speed
+    on arrival. Reading it on arrival fails twice over: `PlayerMovement` has
+    already clamped to −2, and over the wire `RealVelocity` changes once a
+    tick, so at a high frame rate several frames report the same post-landing
+    zero and the dip never fires.
+  - It has no callback of its own; `ViewPerspective` calls `Tick` and composes
+    the result, because both want the same frame's velocity and both write the
+    same transform. The bob is converted out of the **body's** space into the
+    pivot's, because the pivot is pitched — added raw, the vertical bob would
+    become a forward-and-back lurch as soon as you looked down.
+  - Known rough edge, left alone deliberately: a respawn after falling out of
+    the world arrives carrying the peak fall speed, so it dips on arrival.
+    `maxDip` bounds it to 0.14 m over 0.28 s, which reads as the body settling
+    rather than as a fault.
+  - **Still not done, and the big one:** there is no acceleration anywhere.
+    Both bodies compute `velocity = direction × speed`, so you reach full
+    speed on frame one and stop dead on release. That is most of what "generic"
+    means, and it is a **simulation** change on the networked side — a
+    protocol bump, and a feel trade-off against responsiveness. Needs Chris's
+    call before anyone touches it.
+  **Both scenes need rebuilding.**
 - **Third person, the way Shadowrun does it. 2026-12-29. No protocol bump**
   — where the camera sits is one machine's business; see the worked example in
   `docs/network-layers.md`. Chris: *"lets do the third person camera next,
