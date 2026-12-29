@@ -1153,9 +1153,11 @@ Two pieces exist for this and are worth reusing rather than reinventing:
 
 ## Abilities
 
-The foundation is in; Teleport is the only ability written. The shape it
-sets is meant to make the other eleven cheap, so prefer extending it to
-working around it.
+The foundation is in. Two of the twelve are written — **Teleport** and
+**Wired Reflexes** — and they were chosen to pull in opposite directions:
+one moves the body in a single instant, the other changes what the body is
+like for as long as it is held. The shape they set is meant to make the
+other ten cheap, so prefer extending it to working around it.
 
 **One pool, three bands.** `Essence` holds `Available`, `Depleted` and
 `Reserved`, and refills toward a *ceiling* of `capacity - reserved` rather
@@ -1481,6 +1483,31 @@ throw away and regenerate when the design moves.
 
 Hit registration is not a worry: Chris has tested it and it behaves.
 
+
+## Parked ideas (deliberately not now)
+
+Things Chris has decided he wants, recorded here so they are not lost, and
+deliberately **not** being built yet. Do not start one of these because it
+appears here; wait until he asks. The order of work he set out is magic and
+weapons first, then the level, and only then details like these.
+
+- **Join as a spectator until the round ends. Parked 2026-12-29.** Online,
+  with bots filling the teams, a player who joins mid-round spectates and
+  enters at the next round rather than appearing in a fight already under
+  way. This is the elimination format's problem: rounds have no respawn, so
+  dropping a live body into one hands a team a player the other side has
+  already spent a life beating.
+  The pieces already exist and should be reused rather than reinvented:
+  `Combatant.Spectating` already keeps a body out of the roster, out of the
+  hitbox set and out of the win check, and `RoundManager` reads the roster
+  fresh each round, so a spectator who is cleared at a round boundary is
+  simply in the next one. Over the wire the open questions are where the flag
+  lives (`[Networked]` on the player, set by the host on join) and what a
+  spectator's camera does, since `NetworkArena` has no spectator view.
+  Related: this is also the natural moment to decide what happens to the bot
+  whose place the joining player takes.
+
+
 ## Known risks (check in this order)
 
 1. **Any compile error blocks everything.** If the builder cannot compile, it
@@ -1494,10 +1521,23 @@ Hit registration is not a worry: Chris has tested it and it behaves.
    stale once the prefab is imported and serialise as null. Reload from disk,
    as `BuildCore()` does, then let `CheckSceneReferences()` report anything
    still missing.
-4. **GUIDs / missing scripts.** PR 1's `.meta` files are now committed, so
-   GUIDs are stable across machines. If prefabs show "Missing (Mono Script)",
-   something regenerated them; `Editor/SceneValidator.cs` and
-   `Editor/SceneDiagnostics.cs` help.
+4. **GUIDs / missing scripts — and `.meta` files are easy to forget.** If
+   prefabs show "Missing (Mono Script)", something regenerated them;
+   `Editor/SceneValidator.cs` and `Editor/SceneDiagnostics.cs` help.
+   **A missing or malformed `.meta` is invisible on the machine that made
+   it** and only breaks on a clone, because `Library/` remembers the mapping
+   locally. This has bitten the project three times, so check it rather than
+   trusting it. Two sweeps, both cheap:
+   - every tracked `.cs` has its `.cs.meta` tracked too —
+     `for f in $(git ls-files '*.cs'); do git ls-files --error-unmatch "$f.meta" >/dev/null 2>&1 || echo "$f"; done`
+   - every `.meta` under `Assets/` really starts `fileFormatVersion: 2` and
+     carries a 32-hex `guid:` line. `PlayerControls.inputactions.meta` was
+     20 lines of asset YAML with no guid at all from the first input commit
+     until 2026-12-29, which meant a fresh clone generated a new GUID and
+     **every input action reference in both scenes and the Player prefab
+     resolved to null** — no move, look, fire, crouch, cover, jump or
+     teleport. Hand-written metas must keep the GUID anything already
+     references; never let a repair invent a new one.
 5. **Pink materials** mean a render pipeline mismatch. The project is built-in
    RP; the builder uses `Standard` unless a URP asset is active.
 6. **Input**: UI needs `InputSystemUIInputModule`. Old Input Manager calls
