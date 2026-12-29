@@ -175,8 +175,30 @@ pull, and nothing to land while a bot runs about.
   later shots and shots cannot hit each other's balls.
   Not in `NetworkArena` at all: stances, cover, the state machine, rounds,
   bots, respawning, teams. The health bar and the essence meter are in, as
-  of 2026-12-13. A body that reaches 0 stays `OUT`, and a proxy
-  sees no splats from shots it did not simulate.
+  of 2026-12-13. A proxy sees no splats from shots it did not simulate.
+- **An `OUT` body now stops acting. 2026-12-29. Protocol 7.** Chris found it
+  in testing:
+  the HUD said `OUT` and the player could still move, shoot and eliminate
+  other people. Nothing was wrong with the damage — `NetHealth` mirrored the
+  number correctly — the gap was that **`NetworkArena` has no match layer at
+  all**, so nothing ever consumed the result. `TestArena` has
+  `EliminationHandler` listening for `PlayerEliminated`; the `NetPlayer`
+  prefab has no `EliminationHandler`, no `Combatant` and no `Team`, so there
+  is no roster, no teams (`TeamId.None` is hostile to everyone, which is why
+  anybody could eliminate anybody) and nothing to switch a dead body off.
+  The gate: `NetHealth.IsOut` exposes the **`[Networked]`** flag, not
+  `Health.IsEliminated`, because it is read inside `FixedUpdateNetwork`,
+  where a client re-running an old tick must get that tick's answer — Health
+  is mirrored in `Render` and is never rolled back. `NetPlayer` blanks the
+  tick's `Move` and `Buttons` rather than returning early, so gravity still
+  settles the body, ability timers still count down and the speed and jump
+  scales still reset — a surge running at the moment of death ends instead of
+  freezing at full strength. Look is left working on purpose. `NetMarker`
+  gates **only** the trigger: `StepShots` keeps stepping, because a shot
+  already in the air belongs to the world, and deleting it mid-flight would
+  let a player save a team-mate by dying.
+  This is a gate, not rounds. Nothing respawns an `OUT` body in
+  `NetworkArena` yet, so it stays frozen — see the parked and pending work.
 - **Abilities run in `NetworkArena`. 2026-12-13.** Essence, the loadout,
   Teleport and Wired Reflexes, with the essence meter and the four tiles on
   screen and the tiles tappable on touch. Protocol 6. The whole of it,
@@ -1506,6 +1528,24 @@ weapons first, then the level, and only then details like these.
   spectator's camera does, since `NetworkArena` has no spectator view.
   Related: this is also the natural moment to decide what happens to the bot
   whose place the joining player takes.
+
+- **A control layout editor, rather than one perfect layout. Parked
+  2026-12-29.** Let the player place and size their own on-screen controls.
+  Chris's reasoning, which is the right way round: big studios ship a layout
+  editor because **building a designer is easier than designing one layout
+  that suits every phone size, hand size and grip**, and we already have the
+  evidence — the current positions each needed a paragraph of justification
+  (the stick plants itself wherever the thumb lands, so crouch had to move to
+  the left edge at mid height to stop it stealing presses; jump went above
+  fire rather than opposite crouch).
+  `TouchControls` is already most of the way there by accident: it holds its
+  controls as a **list** rather than being their parent, precisely because
+  canvas sibling order is load-bearing, so each one can be moved
+  independently without disturbing raycast priority. What is missing is
+  persistence (`PlayerPrefs` or a profile asset), a drag-to-place mode, and a
+  reset. The thing to be careful of is that order: a layout editor must not
+  let a control be dragged over the cover markers in a way that steals their
+  taps.
 
 
 ## Known risks (check in this order)

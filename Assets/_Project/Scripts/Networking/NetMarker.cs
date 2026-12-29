@@ -60,6 +60,7 @@ public class NetMarker : NetworkBehaviour
     [SerializeField] private PaintballPool pool;
 
     private SimpleKCC kcc;
+    private NetHealth health;
 
     /// Rate limit for the aim-drift warning. Not simulation state: a
     /// diagnostic that fires on a re-run would say the same thing twice.
@@ -187,6 +188,7 @@ public class NetMarker : NetworkBehaviour
     private void Awake()
     {
         kcc = GetComponent<SimpleKCC>();
+        health = GetComponent<NetHealth>();
 
         if (pool == null)
             pool = FindAnyObjectByType<PaintballPool>();
@@ -276,6 +278,13 @@ public class NetMarker : NetworkBehaviour
 
     private void StepTrigger(int tick, float deltaTime)
     {
+        // Out means the trigger is dead. Only the trigger, though: StepShots
+        // keeps running above, because a shot already in the air belongs to
+        // the world rather than to the shooter, and deleting it mid-flight
+        // would let a player save a team-mate by dying.
+        if (health != null && health.IsOut)
+            return;
+
         if (!GetInput(out NetInput input) || !input.Buttons.IsSet(NetButton.Fire))
             return;
 

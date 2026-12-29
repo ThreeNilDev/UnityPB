@@ -31,6 +31,7 @@ public class NetPlayer : NetworkBehaviour
 
     private SimpleKCC kcc;
     private NetAbilityLoadout abilities;
+    private NetHealth health;
 
     /// Abilities get their own multiplier channel, kept apart from the crouch
     /// multiplier so that both can apply at once rather than the last writer
@@ -66,6 +67,7 @@ public class NetPlayer : NetworkBehaviour
     {
         kcc = GetComponent<SimpleKCC>();
         abilities = GetComponent<NetAbilityLoadout>();
+        health = GetComponent<NetHealth>();
     }
 
     public override void Spawned()
@@ -109,6 +111,23 @@ public class NetPlayer : NetworkBehaviour
             return;
 
         kcc.AddLookRotation(input.LookDelta);
+
+        // A body that is out takes no further part: no move, no jump, no
+        // casting. Done by blanking the tick's input rather than by returning
+        // early, so that three things still happen — gravity still settles
+        // the body where it fell, the loadout still counts its timers down,
+        // and the speed and jump scales are still reset to neutral. A surge
+        // that was running at the moment of death has to end, not freeze at
+        // full strength.
+        //
+        // Look is deliberately left above this, so it keeps working. It
+        // changes nothing in the match, and being frozen facing a wall is a
+        // worse way to be dead than being able to watch what happens next.
+        if (health != null && health.IsOut)
+        {
+            input.Move = Vector2.zero;
+            input.Buttons = default;
+        }
 
         // Read off the tick's input rather than kept as state, so a re-run of
         // the same tick gets the same answer.

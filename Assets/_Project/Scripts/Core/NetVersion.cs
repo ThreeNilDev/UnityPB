@@ -77,7 +77,15 @@ public static class NetVersion
     /// NetAbilityLoadout adds two [Networked] values per body. Both halves
     /// of that are a changed wire format: a peer on 5 would neither send
     /// the new button bits nor find the new state where this one looks.
-    public const int Protocol = 6;
+    ///
+    /// 7: a body that is out stops acting. The wire layout is untouched —
+    /// NetHealth's Eliminated was already [Networked] and is only being read
+    /// — but what a tick *does* changed on both sides: NetPlayer blanks an
+    /// out body's move and buttons, and NetMarker refuses its trigger. A peer
+    /// on 6 would keep predicting a dead body walking and shooting while the
+    /// host had already stopped it, which is the rubber-band the rules above
+    /// describe rather than an error anyone would see reported.
+    public const int Protocol = 7;
 
     /// A session name nobody on another protocol can find. Keep every
     /// StartGameArgs.SessionName going through here rather than passing a

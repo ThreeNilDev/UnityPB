@@ -32,6 +32,17 @@ public class NetHealth : NetworkBehaviour
     [Networked] private float Points { get; set; }
     [Networked] private bool Eliminated { get; set; }
 
+    /// Whether this body is out of the round.
+    ///
+    /// The networked value and not `Health.IsEliminated`, because this is
+    /// read inside `FixedUpdateNetwork`, where a client re-running an old
+    /// tick has to get *that tick's* answer. Health is a plain MonoBehaviour
+    /// whose field is mirrored in `Render`, so it only ever holds the latest
+    /// value and is never rolled back; gating a tick on it would mean a
+    /// client re-simulating the moment of death with hindsight. This one
+    /// Fusion restores per tick, and a proxy has it too.
+    public bool IsOut => Eliminated;
+
     private Health health;
 
     private void Awake() => health = GetComponent<Health>();
