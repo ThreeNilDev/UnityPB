@@ -15,13 +15,17 @@ using UnityEngine;
  * when they disagree.
  */
 [RequireComponent(typeof(CharacterController))]
-public class PlayerAbilityBody : MonoBehaviour, IAbilityBody
+public class PlayerAbilityBody : MonoBehaviour, IAbilityBody, ICharacterBody
 {
     [SerializeField, Required]
     private PlayerMovement movement;
 
     [SerializeField]
     private PlayerStance stance;
+
+    [Tooltip("Optional. Only the pitch is read, for the animation layer's aim offset.")]
+    [SerializeField]
+    private PlayerLook look;
 
     [Tooltip("Optional. Used only to refuse abilities while in or running to cover, where something else owns the body's position.")]
     [SerializeField]
@@ -43,6 +47,23 @@ public class PlayerAbilityBody : MonoBehaviour, IAbilityBody
     /// Anything that is not standing. Prone counts, and no ability should
     /// have to know that prone exists here and not over the wire.
     public bool IsCrouched => stance != null && stance.Current != Stance.Standing;
+
+    // ---- ICharacterBody. Questions the animation layer asks; see that
+    // interface for why they are answered here rather than by a component of
+    // their own.
+
+    /// Combatant's, not the controller's: it is smoothed over a few frames,
+    /// which is what a blend tree wants. A raw per-frame delta makes the legs
+    /// stutter on every collision nudge.
+    public Vector3 Velocity => combatant != null ? combatant.Velocity : Vector3.zero;
+
+    public Stance Stance => stance != null ? stance.Current : Stance.Standing;
+
+    public float LookPitch => look != null ? look.Pitch : 0f;
+
+    public float VerticalVelocity => movement != null ? movement.VerticalVelocity : 0f;
+
+    public Vector3 LeanOffset => movement != null ? movement.ColliderOffset : Vector3.zero;
 
     /// Abilities are refused in cover and on the way to it, because those
     /// states drive the body's position themselves and would fight anything

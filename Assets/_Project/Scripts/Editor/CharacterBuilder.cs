@@ -45,6 +45,23 @@ public static class CharacterBuilder
 
     public const string ModelName = "Model";
 
+    /// Load the two generated assets rather than regenerate them.
+    ///
+    /// NetworkArenaBuilder wants the same Avatar and the same clips TestArena
+    /// uses, and must not call MakeAvatar or MakeAnimation to get them:
+    /// MakeAvatar deletes and recreates the asset at its path, which hands it
+    /// a new GUID, and every reference to the old one -- TestArena's bodies,
+    /// the committed Player prefab -- would come back as None. Loading is the
+    /// only safe way for a second builder to reuse them.
+    ///
+    /// Null if TestArena has never been built in this clone. Callers warn
+    /// rather than assume, the same as they do for the weapon and the zone
+    /// multipliers.
+    public static Avatar LoadAvatar() => AssetDatabase.LoadAssetAtPath<Avatar>(AvatarPath);
+
+    public static RuntimeAnimatorController LoadClips() =>
+        AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(OverridePath);
+
     // ------------------------------------------------------------ skeleton
 
     private struct BoneSpec
@@ -164,18 +181,30 @@ public static class CharacterBuilder
     /// CharacterAnimator moves it. `firstPerson` makes it cast shadows only,
     /// so the local player is not looking out through the inside of their
     /// own head and arms.
-    public static GameObject MakeMannequin(Transform parent, Material bodyMat, Material jointMat, bool firstPerson, int hitboxLayer, Avatar avatar, RuntimeAnimatorController controller)
+    ///
+    /// `fitHitboxes` false gives a mannequin that is only something to look
+    /// at. The networked body asks for that: its pose is driven by
+    /// PlaceholderPose, which runs off Time.deltaTime in LateUpdate and so is
+    /// a different pose on every machine. Hitboxes hung on those bones would
+    /// be in a different place on the shooter's screen than on the host's,
+    /// which is exactly the bug lag compensation exists to prevent. Until
+    /// Fusion's lag compensation is wired up, the net body keeps its three
+    /// static capsules and this adds the meshes around them.
+    public static GameObject MakeMannequin(Transform parent, Material bodyMat, Material jointMat, bool firstPerson, int hitboxLayer, Avatar avatar, RuntimeAnimatorController controller, bool fitHitboxes = true)
     {
         GameObject model = new GameObject(ModelName);
         model.transform.SetParent(parent, false);
         Dictionary<string, Transform> b = MakeSkeleton(model.transform);
 
         // Fit the hitboxes now, in the T-pose, before any mesh is hung on.
-        Dictionary<HumanBodyBones, Transform> byRole = new Dictionary<HumanBodyBones, Transform>();
-        foreach (BoneSpec spec in Bones)
-            if (System.Enum.TryParse(spec.Human, out HumanBodyBones role))
-                byRole[role] = b[spec.Name];
-        BoneHitboxFitter.Fit(model.transform, r => byRole.TryGetValue(r, out Transform t) ? t : null, hitboxLayer);
+        if (fitHitboxes)
+        {
+            Dictionary<HumanBodyBones, Transform> byRole = new Dictionary<HumanBodyBones, Transform>();
+            foreach (BoneSpec spec in Bones)
+                if (System.Enum.TryParse(spec.Human, out HumanBodyBones role))
+                    byRole[role] = b[spec.Name];
+            BoneHitboxFitter.Fit(model.transform, r => byRole.TryGetValue(r, out Transform t) ? t : null, hitboxLayer);
+        }
 
         // Meshes: boxes for the trunk, capsules for limbs, a sphere head.
         // Sized a little inside the hitboxes, so what you aim at is never

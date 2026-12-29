@@ -24,7 +24,7 @@ using UnityEngine;
  * NetAbilityLoadout for why.
  */
 [RequireComponent(typeof(SimpleKCC))]
-public class NetAbilityBody : MonoBehaviour, IAbilityBody
+public class NetAbilityBody : MonoBehaviour, IAbilityBody, ICharacterBody
 {
     private SimpleKCC kcc;
     private NetPlayer player;
@@ -57,6 +57,30 @@ public class NetAbilityBody : MonoBehaviour, IAbilityBody
     /// Nothing drives this body's position but the KCC, so unlike TestArena
     /// there is no cover state to refuse for. Being out is the only reason.
     public bool CanAct => health == null || !health.IsEliminated;
+
+    // ---- ICharacterBody. Questions the animation layer asks. Unlike
+    // everything above, these are read once a frame in Render and never from
+    // FixedUpdateNetwork, so they may safely be interpolated, smoothed, or
+    // approximate -- see ICharacterBody for why that matters.
+
+    /// RealVelocity is where the body actually went last tick rather than what
+    /// it was asked to do, so a run into a wall reads as a stop and the legs
+    /// stop with it.
+    public Vector3 Velocity => kcc != null ? kcc.RealVelocity : Vector3.zero;
+
+    /// Nearest of the three to a body that has no stances: the crouch button
+    /// is either down or it is not, and prone does not exist over the wire.
+    public Stance Stance =>
+        player != null && player.IsCrouching ? Stance.Crouched : Stance.Standing;
+
+    /// x is the pitch; the yaw is asked for and thrown away because
+    /// GetLookRotation has no pitch-only overload.
+    public float LookPitch => kcc != null ? kcc.GetLookRotation(true, false).x : 0f;
+
+    public float VerticalVelocity => kcc != null ? kcc.RealVelocity.y : 0f;
+
+    /// Always zero: there is no cover over the wire to lean out of.
+    public Vector3 LeanOffset => Vector3.zero;
 
     /// The probe capsule is the KCC's own, shrunk a little, so the answer
     /// matches the shape that will have to live there.

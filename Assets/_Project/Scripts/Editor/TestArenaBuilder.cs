@@ -886,6 +886,7 @@ public static class TestArenaBuilder
         PlayerAbilityBody abilityBody = root.AddComponent<PlayerAbilityBody>();
         Set(abilityBody, "movement", movement);
         Set(abilityBody, "stance", stance);
+        Set(abilityBody, "look", playerLook);
         Set(abilityBody, "stateMachine", machine);
         Set(abilityBody, "combatant", combatant);
 
@@ -898,10 +899,6 @@ public static class TestArenaBuilder
             CharacterAnimator animator = root.AddComponent<CharacterAnimator>();
             Set(animator, "animator", visual.GetComponent<Animator>());
             Set(animator, "model", visual.transform);
-            Set(animator, "movement", movement);
-            Set(animator, "stance", stance);
-            Set(animator, "look", playerLook);
-            Set(animator, "combatant", combatant);
             Set(animator, "abilities", loadout);
             PlaceholderPose pose = visual.GetComponent<PlaceholderPose>();
             Set(animator, "placeholder", pose);

@@ -182,8 +182,53 @@ public static class NetworkArenaBuilder
         // The KCC's origin is at the feet.
         GameObject visual = new GameObject("Body");
         visual.transform.SetParent(root.transform, false);
-        Primitive(PrimitiveType.Capsule, "Capsule", visual.transform, new Vector3(0f, 0.9f, 0f), new Vector3(0.7f, 0.9f, 0.7f), mat);
-        Primitive(PrimitiveType.Cube, "Visor", visual.transform, new Vector3(0f, 1.55f, 0.3f), new Vector3(0.45f, 0.15f, 0.15f), null);
+
+        // Either the jointed mannequin or the capsule it replaced. The
+        // mannequin needs the Avatar and the clips TestArenaBuilder generates,
+        // so a clone that has only ever built this scene falls back to the
+        // capsule rather than spawning bodies with no model at all.
+        Avatar avatar = CharacterBuilder.LoadAvatar();
+        RuntimeAnimatorController clips = CharacterBuilder.LoadClips();
+        GameObject model = null;
+        CharacterAnimator animator = null;
+        if (avatar != null)
+        {
+            // fitHitboxes: false is the important argument. The mannequin here
+            // is scenery -- the three static capsules below are still what can
+            // be shot. Bone hitboxes would ride on a pose that PlaceholderPose
+            // drives off Time.deltaTime in LateUpdate, so every machine would
+            // have them somewhere slightly different and a hit would depend on
+            // whose screen you asked. They come back when Fusion's lag
+            // compensation does; see docs/characters-and-animation.md.
+            model = CharacterBuilder.MakeMannequin(
+                visual.transform, mat, MakeMaterial("NetJoint", new Color(0.12f, 0.12f, 0.14f)),
+                firstPerson: false, HitboxLayer, avatar, clips, fitHitboxes: false);
+
+            // Presentation only, and the same component TestArena uses. It
+            // finds the body to read through ICharacterBody, which
+            // NetAbilityBody below implements, so there is nothing per-body to
+            // wire -- which matters, because these are spawned at runtime.
+            animator = root.AddComponent<CharacterAnimator>();
+            Set(animator, "animator", model.GetComponent<Animator>());
+            Set(animator, "model", model.transform);
+
+            // 0, not TestArena's -1.08: the KCC's origin is already the feet,
+            // so the model sits at the root rather than a metre below its
+            // centre.
+            Set(animator, "feetY", 0f);
+
+            PlaceholderPose pose = model.GetComponent<PlaceholderPose>();
+            Set(animator, "placeholder", pose);
+            Set(pose, "driver", animator);
+        }
+        else
+        {
+            Debug.LogWarning(
+                "NetworkArenaBuilder: no Mannequin Avatar on disk, so the networked bodies stay " +
+                "capsules. Build the TestArena once to generate it.");
+            Primitive(PrimitiveType.Capsule, "Capsule", visual.transform, new Vector3(0f, 0.9f, 0f), new Vector3(0.7f, 0.9f, 0.7f), mat);
+            Primitive(PrimitiveType.Cube, "Visor", visual.transform, new Vector3(0f, 1.55f, 0.3f), new Vector3(0.45f, 0.15f, 0.15f), null);
+        }
 
         Transform pivot = new GameObject("Camera Pivot").transform;
         pivot.SetParent(root.transform, false);
@@ -317,6 +362,14 @@ public static class NetworkArenaBuilder
 
         AbilityLoadout loadout = root.AddComponent<AbilityLoadout>();
         Set(loadout, "essence", essence);
+
+        // The one reference the animator cannot find for itself, and the
+        // reason it is wired here rather than beside the model: the loadout
+        // did not exist yet up there. It is how a cast gets a gesture, and it
+        // is read-only -- the animator counts Activations and never calls
+        // anything on it.
+        if (animator != null)
+            Set(animator, "abilities", loadout);
 
         // The same assets TestArena uses, loaded rather than copied: an
         // ability's cost is a fact about the game and not about a scene. They

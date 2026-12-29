@@ -3,13 +3,19 @@ using UnityEngine;
 /*
  * Drives a humanoid body's Animator from what the body is already doing.
  *
- * Presentation only. It reads movement, stance, look and the ability loadout,
- * and decides nothing: no gameplay system reads anything back from here. That
- * is what keeps animation off the netcode's critical path — under Fusion this
- * moves to Render() and reads [Networked] state instead, and the simulation
- * does not change. The one thing that matters to gameplay is a side effect:
- * the hitboxes ride on the bones, so the pose this produces is the shape that
- * can be shot. That is why the Animator is set to AlwaysAnimate, below.
+ * Presentation only. It asks an ICharacterBody beside it what the body is
+ * doing and decides nothing: no gameplay system reads anything back from here.
+ * That is what lets the same component run on both bodies. It stays in
+ * Update() rather than moving to Render() over the wire, because it is not a
+ * NetworkBehaviour at all: Update runs every frame on every machine for every
+ * body, which is exactly when a pose is wanted, and never inside
+ * FixedUpdateNetwork, so nothing it reads can disturb the simulation.
+ *
+ * On TestArena's body one thing does matter to gameplay, as a side effect: the
+ * hitboxes ride on the bones, so the pose this produces is the shape that can
+ * be shot. That is why the Animator is set to AlwaysAnimate, below. The
+ * networked body deliberately does *not* hang its hitboxes on these bones —
+ * see CharacterBuilder.MakeMannequin's fitHitboxes.
  *
  * Two ways to pose the body, picked once in Start:
  *
@@ -43,17 +49,12 @@ public class CharacterAnimator : MonoBehaviour
     [SerializeField]
     private Transform model;
 
-    [SerializeField]
-    private PlayerMovement movement;
-
-    [SerializeField]
-    private PlayerStance stance;
-
-    [SerializeField]
-    private PlayerLook look;
-
-    [SerializeField]
-    private Combatant combatant;
+    /// The body being drawn, found beside this component rather than
+    /// serialised: it is PlayerAbilityBody in TestArena and NetAbilityBody
+    /// over the wire, and this used to hold a reference to four TestArena
+    /// components that a networked body simply does not have. See
+    /// ICharacterBody.
+    private ICharacterBody body;
 
     [Tooltip("Optional. Fires the cast gesture when an ability goes off.")]
     [SerializeField]
@@ -101,6 +102,13 @@ public class CharacterAnimator : MonoBehaviour
     public int Gestures { get; private set; }
     public AbilityKind LastGestureKind { get; private set; }
 
+    private void Awake()
+    {
+        body = GetComponent<ICharacterBody>();
+        if (body == null)
+            Debug.LogError($"{name}: CharacterAnimator has no ICharacterBody beside it, so the model cannot be posed.", this);
+    }
+
     private void Start()
     {
         UsingClips = HasRealClips(animator);
@@ -137,15 +145,15 @@ public class CharacterAnimator : MonoBehaviour
 
     private void Update()
     {
-        Vector3 world = combatant != null ? combatant.Velocity : Vector3.zero;
+        Vector3 world = body != null ? body.Velocity : Vector3.zero;
         world.y = 0f;
         LocalVelocity = transform.InverseTransformDirection(world);
-        CurrentStance = stance != null ? stance.Current : Stance.Standing;
-        LookPitch = look != null ? look.Pitch : 0f;
+        CurrentStance = body != null ? body.Stance : Stance.Standing;
+        LookPitch = body != null ? body.LookPitch : 0f;
 
-        bool grounded = movement == null || movement.IsGrounded;
+        bool grounded = body == null || body.IsGrounded;
         ungroundedFor = grounded ? 0f : ungroundedFor + Time.deltaTime;
-        float vertical = movement != null ? movement.VerticalVelocity : 0f;
+        float vertical = body != null ? body.VerticalVelocity : 0f;
 
         // A jump is airborne from its first frame, or the take-off would wait
         // out the flicker filter and look late.
@@ -185,7 +193,7 @@ public class CharacterAnimator : MonoBehaviour
         // Feet on the floor, and along with the collider when cover leans it
         // sideways, so what is drawn stays where the capsule is. The same job
         // PlayerVisual does for the capsule body.
-        Vector3 lean = movement != null ? movement.ColliderOffset : Vector3.zero;
+        Vector3 lean = body != null ? body.LeanOffset : Vector3.zero;
         model.localPosition = new Vector3(lean.x, feetY, lean.z);
     }
 }

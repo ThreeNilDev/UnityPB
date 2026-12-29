@@ -176,6 +176,28 @@ pull, and nothing to land while a bot runs about.
   Not in `NetworkArena` at all: stances, cover, the state machine, rounds,
   bots, respawning, teams. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
+- **Networked bodies are humanoids, not capsules. 2026-12-29. No protocol
+  bump** — animation is presentation, the wire format and the simulation are
+  both untouched. Chris asked for it after testing: "the players are capsules
+  and not humans". `NetworkArena`'s prefab now gets the same generated
+  mannequin, the same `Avatar` and the same override controller as
+  `TestArena`, driven by the same `CharacterAnimator`. Three pieces made that
+  possible:
+  - **`ICharacterBody`** (`Gameplay/Character/`), so the animator stops
+    holding serialised references to four components a networked body does not
+    have. See the Characters and animation section.
+  - **`CharacterBuilder.MakeMannequin(..., fitHitboxes: false)`**, so the net
+    body gets the meshes without the 15 bone hitboxes. It keeps the three
+    static capsules. Why that matters is in the same section — short version,
+    `PlaceholderPose` is `Time.deltaTime`-driven and so poses differently on
+    every machine.
+  - **`CharacterBuilder.LoadAvatar()` / `LoadClips()`**, because
+    `NetworkArenaBuilder` must *load* those two assets and never call
+    `MakeAvatar`, which deletes and recreates at the same path and so hands
+    out a new GUID, breaking every existing reference. A clone that has never
+    built `TestArena` has neither, so it warns and falls back to the capsule.
+  `feetY` is `0` on this body against `TestArena`'s `-1.08`: the KCC's origin
+  is already the feet. **`NetworkArena` needs rebuilding for it.**
 - **An `OUT` body now stops acting. 2026-12-29. Protocol 7.** Chris found it
   in testing:
   the HUD said `OUT` and the player could still move, shoot and eliminate
@@ -289,9 +311,25 @@ the current-state section.
   culls off-screen freeze, and bots shoot each other off-screen.
 - Cast gestures come from `AbilityLoadout.Activations`, a counter watched for
   change rather than an event, which is the shape a `[Networked]` counter has.
-- Under Fusion, animation moves to `Render()` untouched, but hitboxes need
-  lag compensation (Fusion's own hitbox components) — verify that API
-  against the SDK, as known risk 7 says.
+- **Over the wire the mannequin is scenery, and the capsules still take the
+  hits.** 2026-12-29. `NetPlayer` bodies get the same mannequin and the same
+  `CharacterAnimator`, built with `fitHitboxes: false`, and keep the three
+  static capsules (legs/torso/head) they already had. Bone hitboxes must not
+  go on a networked body yet: it is posed by `PlaceholderPose`, which runs off
+  `Time.deltaTime` in `LateUpdate`, so the bones are in a slightly different
+  place on every machine and a hit would depend on whose screen you asked.
+  They come back with Fusion's lag compensation — known risk 7.
+- **`CharacterAnimator` reads an `ICharacterBody`, found with
+  `GetComponent`** — the same one-logic-two-adapters shape as `IAbilityBody`,
+  and the two adapters are the same two files (`PlayerAbilityBody`,
+  `NetAbilityBody`). It used to hold serialised references to
+  `PlayerMovement`, `PlayerStance`, `PlayerLook` and `Combatant`, which is
+  exactly why a networked body could not be animated: none of those four
+  exist on it. Every member is a question, never an instruction.
+- Animation stays in `Update()` over the wire rather than moving to
+  `Render()`: `CharacterAnimator` is not a `NetworkBehaviour`, and `Update`
+  already runs every frame on every machine for every body, which is when a
+  pose is wanted. Nothing it reads can reach `FixedUpdateNetwork`.
 
 ## Controls, and why they differ by device
 
