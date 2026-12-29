@@ -1047,7 +1047,7 @@ public static class TestArenaBuilder
             // where that is argued out.
             Transform castHand = CharacterBuilder.MakeCastHand(
                 pivot, EffectAssets.HandMaterial(), EffectAssets.SkinMaterial(),
-                rightHand: true, out Transform[] knuckles);
+                thumbOnPositiveX: true, out Transform[] knuckles);
 
             ViewCastHand hand = root.AddComponent<ViewCastHand>();
             Set(hand, "loadout", loadout);

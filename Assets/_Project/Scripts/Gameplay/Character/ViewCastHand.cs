@@ -121,19 +121,23 @@ public class ViewCastHand : MonoBehaviour
 
     [Tooltip("Where it is held, in the pivot's space. Up into the view, so the travel from the grip is a clear sweep rather than a nudge. LEFT of centre, and by the same margin it used to be right of it: Chris asked for it off centre when he thought it was the right hand -- \"it should be a bit further right as it felt a bit central\" -- and then found the mistake underneath that, which is that the right hand is the one on the gun. So it is the same distance from the middle, on the other side.")]
     [SerializeField]
-    private Vector3 castPosition = new Vector3(-0.15f, -0.04f, 0.34f);
+    private Vector3 castPosition = new Vector3(-0.15f, -0.04f, 0.3f);
 
     [Tooltip("How the hand is held at rest, in degrees: rolled onto its side with the fingers forward, wrapped round the grip. Mirrored from the right hand's version, because a support hand comes at the grip from its own side -- a mirror about the pivot's YZ plane negates the yaw and the roll and leaves the pitch alone.")]
     [SerializeField]
-    private Vector3 restRotation = new Vector3(6f, -58f, -28f);
+    private Vector3 restRotation = new Vector3(6f, 58f, 28f);
 
-    [Tooltip("How it is held while you look at it, in degrees. Palm toward you and fingers up -- Chris: \"it should be showing you the palm of the hand not pointing forward\". The pitch is POSITIVE and that is the whole of it: the back of the glove is the slab at +y, so the palm faces -y, and only a positive quarter turn about X brings -y round to face the camera. It was -82 from the day the hand was written, which showed the back of the hand and read as a salute. Work it out rather than guessing the sign: about X, local -y maps to z' = -sin(theta), and the camera is at -z.")]
+    [Tooltip("How it is held while you look at it, in degrees: palm toward you, fingers up. THE ROLL IS NOT DECORATION. One X rotation cannot do both, because fingers (+z) and palm (-y) ride the same sine: pitch so the fingers go up and the palm necessarily faces away. The second half is a 180 roll about the hand's own axis, which is exactly what your forearm does when you turn your palm to somebody -- supination. -82 alone showed the back of the hand and read as a salute; +82 alone put the fingers on the floor. Check a sign here against Quaternion.Euler(90,0,0), which pitches a nose DOWN, rather than against intuition.")]
     [SerializeField]
-    private Vector3 castRotation = new Vector3(82f, 12f, 8f);
+    private Vector3 castRotation = new Vector3(-82f, 12f, 188f);
 
-    [Tooltip("How far the fingers are curled in at rest, in degrees -- they are round a pistol grip. They open to nothing by the time the hand is up, which is the splay in the original.")]
+    [Tooltip("How far the fingers are curled in at rest, in degrees -- they are round a pistol grip.")]
     [SerializeField]
     private float curl = 78f;
+
+    [Tooltip("How far they are still curled once the hand is open, in degrees. Not zero: dead straight fingers are a garden fork, and a hand thrown open still has some bend left in it. The fan across them is built into the knuckles themselves -- see CharacterBuilder.")]
+    [SerializeField]
+    private float openCurl = 9f;
 
     [Tooltip("Whether the hand sits on the weapon when nothing is being cast, instead of being out of sight. On, because that is where the original starts from and a hand that pops into existence at the grip is a worse first frame than one that was already there. Switch it off for a view with no hand in it at all.")]
     [SerializeField]
@@ -170,6 +174,11 @@ public class ViewCastHand : MonoBehaviour
 
     private DissolveWriter writer;
 
+    /// Each knuckle's rotation as the builder left it: the fan that spreads
+    /// the fingers apart. Captured once, because Place writes over the
+    /// knuckles every frame and would otherwise lose it.
+    private Quaternion[] built;
+
     private float Length => raise + show + fade + gone + returning + lower;
 
     private void Awake()
@@ -179,6 +188,12 @@ public class ViewCastHand : MonoBehaviour
 
         if (hand != null)
             writer = new DissolveWriter(hand.gameObject);
+
+        // Before anything poses them. OnEnable runs after this and goes
+        // straight to the rest pose, which writes every knuckle.
+        built = new Quaternion[knuckles != null ? knuckles.Length : 0];
+        for (int i = 0; i < built.Length; i++)
+            built[i] = knuckles[i] != null ? knuckles[i].localRotation : Quaternion.identity;
     }
 
     private void OnEnable()
@@ -310,10 +325,17 @@ public class ViewCastHand : MonoBehaviour
         // them: the fingers differ by where they are on the palm, not by how
         // far they bend, and five separate curves would be five numbers to
         // tune for something on screen for half a second.
-        Quaternion bend = Quaternion.Euler(curl * (1f - reach), 0f, 0f);
+        //
+        // Composed onto the rotation each knuckle was BUILT with, which is
+        // the fan that spreads the fingers apart. Assigning a bare Euler
+        // here, as this used to, threw that away on the first frame and left
+        // four parallel sticks. The built rotation goes first, so the bend is
+        // about the finger's own axis after it has been fanned.
+        Quaternion bend = Quaternion.Euler(Mathf.Lerp(curl, openCurl, reach), 0f, 0f);
         for (int i = 0; i < knuckles.Length; i++)
             if (knuckles[i] != null)
-                knuckles[i].localRotation = bend;
+                knuckles[i].localRotation =
+                    (built != null && i < built.Length ? built[i] : Quaternion.identity) * bend;
     }
 
     /// Nothing being cast: back on the weapon, solid, fingers round the grip.

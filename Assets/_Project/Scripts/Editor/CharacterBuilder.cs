@@ -323,11 +323,13 @@ public static class CharacterBuilder
     /// a hand nobody notices is broken, and this way it can be seen and
     /// positioned in the editor.
     ///
-    /// `rightHand` mirrors it, and the thumb is the only thing it touches --
-    /// see below. Both callers pass false, because the casting hand is the
-    /// LEFT one: the right is holding the gun.
+    /// `thumbOnPositiveX` mirrors it, and the thumb is the only thing it
+    /// touches. It is named for the axis and not for a hand ON PURPOSE: which
+    /// hand a thumb at +x looks like depends on which way ViewCastHand turns
+    /// the wrist, and naming it "rightHand" got the flag flipped twice in one
+    /// day. An axis is a fact about this method; a hand is not.
     public static Transform MakeCastHand(
-        Transform parent, Material glove, Material skin, bool rightHand, out Transform[] knuckles)
+        Transform parent, Material glove, Material skin, bool thumbOnPositiveX, out Transform[] knuckles)
     {
         var root = new GameObject("Cast Hand");
         root.transform.SetParent(parent, false);
@@ -348,12 +350,24 @@ public static class CharacterBuilder
         float[] across = { -0.03f, -0.01f, 0.01f, 0.03f };
         float[] lengths = { 0.055f, 0.065f, 0.062f, 0.05f };
 
+        // Fanned, not parallel. The reference is a hand thrown open and the
+        // fingers splay apart as it opens; four parallel sticks read as a
+        // comb however far they are spread. The yaw is about Y, which is the
+        // palm's normal, so they fan within the plane of the palm.
+        //
+        // ViewCastHand composes its curl ON TOP of this rather than
+        // overwriting it -- see Place, which keeps each knuckle's built
+        // rotation. Writing a bare Euler there, as it used to, would throw
+        // the fan away on the first frame.
+        float[] fan = { -17f, -6f, 6f, 17f };
+
         var found = new Transform[across.Length];
         for (int i = 0; i < across.Length; i++)
         {
             var knuckle = new GameObject($"Knuckle {i + 1}");
             knuckle.transform.SetParent(root.transform, false);
             knuckle.transform.localPosition = new Vector3(across[i], 0f, 0.07f);
+            knuckle.transform.localRotation = Quaternion.Euler(0f, fan[i], 0f);
 
             float stub = lengths[i] * 0.3f;
             Box(knuckle.transform, new Vector3(0f, 0f, stub * 0.5f),
@@ -401,13 +415,32 @@ public static class CharacterBuilder
         // that is most of what gives an open hand its depth. 28 degrees is
         // toward -y, which is the palm: the back of the glove is the slab at
         // +y above.
-        float side = rightHand ? -1f : 1f;
+        float side = thumbOnPositiveX ? 1f : -1f;
         var thumb = new GameObject("Thumb");
         thumb.transform.SetParent(root.transform, false);
         thumb.transform.localPosition = new Vector3(0.045f * side, 0f, 0.015f);
         thumb.transform.localRotation = Quaternion.Euler(28f, -42f * side, 0f);
         Box(thumb.transform, new Vector3(0f, 0f, 0.012f), new Vector3(0.022f, 0.022f, 0.024f), glove);
         Box(thumb.transform, new Vector3(0f, 0f, 0.037f), new Vector3(0.02f, 0.02f, 0.026f), skin);
+
+        // A forearm, running back from the wrist along -z. Chris, looking at
+        // the original beside ours, 2026-12-29: "there is no way that could
+        // be connected to a body ... what i would like is the third
+        // screenshot which shows the arm comes up from the body". A hand
+        // alone in the middle of the screen is a floating prop whichever way
+        // round it is, and no amount of fixing the wrist was going to
+        // address that.
+        //
+        // It runs off the bottom of the frame rather than ending in mid-air:
+        // held up, the hand's local -z points down, and 0.25 m of arm from an
+        // eye-level hand is past the bottom edge at this distance. An arm
+        // that stopped where it could be seen to stop would be worse than no
+        // arm, which is why it is this long rather than a stub.
+        //
+        // Glove cuff then bare forearm, the same split as the fingers, which
+        // is what a fingerless glove with a wrist strap looks like.
+        Box(root.transform, new Vector3(0f, 0f, -0.055f), new Vector3(0.072f, 0.05f, 0.05f), glove);
+        Box(root.transform, new Vector3(0f, 0f, -0.165f), new Vector3(0.062f, 0.062f, 0.17f), skin);
 
         knuckles = found;
         return root.transform;

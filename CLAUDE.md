@@ -313,25 +313,55 @@ pull, and nothing to land while a bot runs about.
     `GunArmPlacement` — there is no `CharacterController` here to read a
     crouch off. It shoots nothing; it is there to be looked at and to be the
     thing the hand lets go of.
-  - **The palm was never facing you, and it never had been.** Chris, after
-    the rebuild: *"it looks like he is doing a roman salute"*. The back of
-    the glove is a slab at +y, so the palm is −y, and `castRotation` pitched
-    **−82**, which turns the *back* of the hand to the camera. Positive is
-    what brings the palm round. It had been −82 since the hand was written,
-    through three rounds of feedback about that hand, because **a flat slab
-    shows no sign of being back-to-front** — every other complaint (too
-    dark, not rotating, wrong hand) was true as well and each one hid this.
-    Worth working the sign out rather than guessing it: about X, local −y
-    maps to z′ = −sin θ, and the camera is down −z.
+  - **The wrist needs a roll, not a bigger pitch, and that is arithmetic
+    rather than taste.** Chris, after the rebuild: *"it looks like he is
+    doing a roman salute"*, and after the fix for it, *"the hand motion is
+    upside down"*. Both are the same fact. The fingers are local +z and the
+    palm is local −y, and under an X rotation **both ride the same sine** —
+    y′ = −sin θ for the fingers, z′ = −sin θ for the palm — so a pitch that
+    puts the fingers up necessarily turns the palm away, and one that shows
+    the palm puts the fingers on the floor. No value of one angle does both.
+    The second half is a **180° roll about the hand's own axis**, which is
+    exactly what a forearm does to show somebody a palm: supination.
+    `castRotation` is (−82, 12, 188).
+    - **Check a sign against `Quaternion.Euler(90,0,0)`, which pitches a nose
+      DOWN.** I asserted the opposite from memory, wrote it into a tooltip as
+      if derived, and shipped a hand that hung upside down. One known value
+      settles it in a line; intuition about Unity's handedness does not.
+    - The four axes are worth re-checking numerically after any change here,
+      because none of them is visible from the Euler triple: fingers → +0.99
+      y, palm → −0.93 z, thumb → −0.94 x, forearm → −0.99 y.
+  - **It has an arm now, and that was the real complaint.** Chris, with an
+    in-game shot of the original beside ours: *"there is no way that could be
+    connected to a body ... what i would like is the third screenshot which
+    shows the arm comes up from the body"*. A hand alone in the middle of the
+    screen is a floating prop whichever way round it is, and three passes
+    spent on the wrist were never going to touch that. A glove cuff and a
+    bare forearm run 0.25 m back from the wrist along −z, which held up is
+    straight down — past the bottom edge of the frame at this distance
+    (0.19 m of half-height at 70°, 0.20 at 75°), so it leaves the view rather
+    than stopping in mid-air where you can see it stop.
+  - **The fingers fan, and the fan lives in the knuckles.** Four parallel
+    sticks read as a comb however far apart they are. The spread is a yaw
+    about the palm's normal, built into each knuckle — and `Place` had to
+    start *composing* its curl onto the built rotation instead of assigning a
+    bare Euler, which threw the fan away on the first frame. They also stop
+    at 9° rather than 0: dead straight fingers are a garden fork.
+  - **The flag is named for an axis now, `thumbOnPositiveX`.** It was
+    `rightHand`, and it got flipped twice in one day, because which hand a
+    thumb at +x *looks* like depends on how the wrist is turned — which is a
+    different file. An axis is a fact about the builder; a hand is not.
   - **The thumb is on the viewer's left, which is strictly a right hand, and
-    that is Chris's call.** Held palm-out with the fingers up, thumb-left is
-    a right hand and thumb-right is a left one. He has drawn the gesture he
-    wants twice and the thumb is on the left in both: *"his thumb is on the
-    right side of the hand, where it should be on the left"*. He is the one
-    looking at it on a screen. It is still the off hand in every other
-    respect — it comes up on the left of the view and leaves the grip while
-    the right stays on it — and `rightHand` at the two call sites is the one
-    thing to flip if it ever reads wrong in motion.
+    Chris has ruled on it.** Held palm-out with the fingers up, thumb-left is
+    a right hand and thumb-right is a left one. He drew the gesture twice
+    with the thumb on the left, and when I said so: *"this is correct but the
+    hand must not show enough details to know that or the thumb/movement of
+    the hand doesnt resigter as showing the palm"*. That is the right call
+    and it generalises: **at eight cubes and half a second, legibility beats
+    anatomy**, and the thumb's job here is to say "open palm", not to say
+    which arm it is on. It is still the off hand in every other respect — it
+    comes up on the left of the view and leaves the grip while the right
+    stays on it.
   - **The thumb comes out of the palm plane now**, 28° toward the palm side.
     Chris: it should be *"raised towards the camera"*. A thumb lying flat in
     the plane of the fingers is most of why a splayed hand read as a paddle;
@@ -346,15 +376,15 @@ pull, and nothing to land while a bot runs about.
     test a frame, `HideGunArm` being guarded by its own flag. **The general
     shape: an early-out that leaves presentation in its serialised state is
     a bug waiting for the second thing to be added to that state.**
-  **Needs rebuilding** after all of this, and this is the fourth time in one
-  day: the thumb has moved and now tilts, and the cast pitch has changed
-  sign. Both arenas were rebuilt three times on 2026-12-29 — for the first
-  hand, for the glove-and-skin split, and for the left hand and the net gun
-  arm — and the last of those is the build the salute came from. **The hand
-  has taken four passes, and every one of them was a different fault**: too
-  fast to see, too dark to read, the wrong arm, and finally back-to-front.
-  None of them was visible from the code, which is the argument for putting
-  a screenshot in front of it early rather than reasoning about Euler angles.
+  **Needs rebuilding** after all of this, and this is the fifth time in one
+  day: the hand has grown a forearm, the fingers fan, and the thumb has
+  moved. **Every one of the five passes was a different fault** — too fast to
+  see, too dark to read, the wrong arm, back-to-front, upside down, and not
+  attached to anything. Not one was visible from the code. Two things to take
+  from that: get a screenshot in front of a viewmodel on the first pass
+  rather than the fourth, and when the note says a hand "doesn't look right",
+  suspect what is *missing* from the frame before re-deriving the angles of
+  what is in it. The arm was the complaint all along.
 - **A body arrives in a flash now, and leaves embers. 2026-12-29. No protocol
   bump** — all of it presentation. Chris, after going back to the original:
   *"it looks like they include some bright light after it appears, maybe we
