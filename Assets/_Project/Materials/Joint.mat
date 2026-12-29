@@ -70,7 +70,7 @@ Material:
     - _Dissolve: 0
     - _Dither: 0
     - _DstBlend: 0
-    - _EdgeWidth: 0.12
+    - _EdgeWidth: 0.22
     - _GlossMapScale: 1
     - _Glossiness: 0.5
     - _GlossyReflections: 1
@@ -80,7 +80,7 @@ Material:
     - _OcclusionStrength: 1
     - _Parallax: 0.02
     - _SmoothnessTextureChannel: 0
-    - _Sparkle: 0.5
+    - _Sparkle: 1
     - _SpecularHighlights: 1
     - _SrcBlend: 1
     - _Sweep: 0.35

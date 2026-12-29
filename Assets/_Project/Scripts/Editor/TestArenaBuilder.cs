@@ -671,6 +671,22 @@ public static class TestArenaBuilder
         }
 
         mat.color = colour;
+
+        // Written every build rather than left to the shader's defaults,
+        // because these materials existed before these properties did and a
+        // material keeps its own serialised copy of every value -- the same
+        // trap the crouch speed fell into.
+        //
+        // Wider and more sparkly than the port arrived with. Chris, on the
+        // original: "maybe we can add a glow to the dissolve". The edge does
+        // glow, in HDR, and this project has no bloom pass to make anything
+        // of that -- so the lever that is left is how much of the body is
+        // burning at once, and 0.12 of it for 0.3 seconds is not enough to
+        // see. The light AbilityEffects throws is the other half of the
+        // answer.
+        mat.SetFloat("_EdgeWidth", 0.22f);
+        mat.SetFloat("_Sparkle", 1f);
+
         EditorUtility.SetDirty(mat);
         return mat;
     }
@@ -958,6 +974,7 @@ public static class TestArenaBuilder
         Set(effects, "loadout", loadout);
         Set(effects, "lineMaterial", EffectAssets.LineMaterial());
         Set(effects, "portalMaterial", EffectAssets.PortalMaterial());
+        Set(effects, "sparkMaterial", EffectAssets.SparkMaterial());
 
         // The body puts itself back together on arrival. Only on a humanoid:
         // the capsule fallback has no material of ours to drive, so the

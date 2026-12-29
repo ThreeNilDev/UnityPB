@@ -22,6 +22,7 @@ public static class EffectAssets
 {
     private const string Path = "Assets/_Project/Materials/AbilityEffect.mat";
     private const string PortalPath = "Assets/_Project/Materials/Portal.mat";
+    private const string SparkPath = "Assets/_Project/Materials/AbilitySpark.mat";
 
     /// The spiral tunnel, for the ends of a teleport. Ported from Chris's
     /// price-ceiling portal; see Shaders/Portal.shader.
@@ -35,6 +36,55 @@ public static class EffectAssets
     /// screenshots to find the first time.
     public static Material PortalMaterial() =>
         LoadOrCreate(PortalPath, "UnityPB/Portal");
+
+    /// Additive, for the embers a teleport leaves behind.
+    ///
+    /// A second material rather than reusing the line one, because the two
+    /// want opposite blends. The streak is alpha-blended, which is right for
+    /// a solid-looking ribbon; an ember is light, and alpha-blended light
+    /// over a dark floor is a grey square. Additive is what makes a spark
+    /// read as hot. Chris, from the original: "i also noticed there are these
+    /// artifacts/particles after the light".
+    ///
+    /// Generated as an asset for the reason in this file's header. These are
+    /// built-in shaders, but "built-in" does not mean "always in the build":
+    /// a legacy particle shader nothing references is stripped exactly like a
+    /// project one.
+    public static Material SparkMaterial()
+    {
+        Material existing = AssetDatabase.LoadAssetAtPath<Material>(SparkPath);
+        if (existing != null)
+            return existing;
+
+        string[] candidates =
+        {
+            "Legacy Shaders/Particles/Additive",
+            "Particles/Additive",
+            "Mobile/Particles/Additive",
+        };
+
+        Shader shader = null;
+        foreach (string name in candidates)
+        {
+            shader = Shader.Find(name);
+            if (shader != null)
+                break;
+        }
+
+        if (shader == null)
+        {
+            Debug.LogWarning(
+                "EffectAssets: found no additive particle shader, so a teleport's embers will " +
+                "fall back to the alpha-blended line material. They will still be there, just " +
+                "duller. Add this pipeline's additive unlit shader to SparkMaterial.");
+            return null;
+        }
+
+        var material = new Material(shader) { color = Color.white };
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(SparkPath));
+        AssetDatabase.CreateAsset(material, SparkPath);
+        return material;
+    }
 
     // No DissolveMaterial here, deliberately. A body needs a material per team
     // colour rather than one shared one, so the dissolve materials are made by

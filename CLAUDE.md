@@ -177,6 +177,48 @@ pull, and nothing to land while a bot runs about.
   bots, teams. Respawning is, as of protocol 9, and is deliberately not
   rounds. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
+- **A body arrives in a flash now, and leaves embers. 2026-12-29. No protocol
+  bump** — all of it presentation. Chris, after going back to the original:
+  *"it looks like they include some bright light after it appears, maybe we
+  can add a glow to the disolve, i also noticed there are these
+  artifacts/particles after the light"*.
+  - **The glow had to be a real light, not a brighter shader.** The dissolve
+    shader already carries a glowing edge, twinkling sparkles and a rim
+    shimmer, all of it ported from price-ceiling, and all of it written in
+    HDR — `_EdgeColor` is `(0.5, 1.2, 4)`. This project has **no bloom pass**,
+    so every one of those channels clamps at white and the glow goes nowhere.
+    That is worth remembering before reaching for an HDR colour again: in
+    built-in with no post stack, above 1 is the same as 1. So the arrival
+    throws a `Light` — point, no shadows, `ForcePixel`, a fifth of a second —
+    which lands on the floor and the walls, and *that* is what reads as a
+    flash in the reference shots.
+  - **The lever the shader does still have is width.** 0.12 of the body
+    burning for 0.3 s is not enough to see, so `_EdgeWidth` is 0.22 and
+    `_Sparkle` is 1. Written explicitly by both builders' `MakeBodyMaterial`,
+    and patched into the four body materials by hand, because a material keeps
+    its own serialised copy of every value — the crouch-speed trap again.
+  - **The embers are a `ParticleSystem`, built and tuned in code.** This file's
+    own header used to end "this is not the change that should introduce a
+    particle pipeline". It was right about that change and wrong about this
+    one. The rule it was protecting is intact: still no authored effect
+    assets, still everything built in code.
+  - **Looping with emission off, bursting through `Emit`.** The one arrangement
+    where a second teleport does not wipe the embers of the first: replaying a
+    one-shot system clears what is still in the air. Culling forced to
+    `AlwaysSimulate`, since a system fed by `Emit` is not predictable and Unity
+    would warn and do this anyway.
+  - **A third generated material, `AbilitySpark.mat`, additive.** Alpha-blended
+    light over a dark floor is a grey square. It is an asset rather than a
+    runtime `Shader.Find` for the usual reason — a legacy particle shader
+    nothing references is stripped from a build exactly like a project one.
+    `AbilityEffects` falls back to the line material when it is missing, so
+    the embers are there before a rebuild, just duller.
+  - **The flash fires on arrival, not on the cast.** It hangs off the same
+    guard the streak does: on a body this machine is not simulating the
+    arrival is interpolated over a frame or two, so a flash fired on the cast
+    counter alone goes off at the departure end.
+  **Needs a rebuild** for `AbilitySpark.mat` and the `sparkMaterial`
+  reference. Everything else is live.
 - **The teleport stopped refusing places you can obviously stand, and third
   person got out of the way. 2026-12-29. No protocol bump** — the refusal runs
   on the host alone and nothing new is on the wire, so a peer on an older
