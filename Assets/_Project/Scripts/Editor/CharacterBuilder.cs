@@ -378,16 +378,34 @@ public static class CharacterBuilder
         // that splays it, is the whole of the mirror. Everything else about a
         // hand this crude is symmetrical.
         //
-        // This is a LEFT hand in both arenas. It was built as a right one and
-        // that put both hands on the same arm -- Chris, 2026-12-29: "The right
-        // hand is on the gun, i expect the left hand to look like this at the
-        // end of the movement". The gun arm is the right arm, so the hand that
-        // comes off the grip to cast is the support hand, and that is the left.
+        // **Both arenas pass true, and that is Chris's call over anatomy.**
+        // Held palm-out with the fingers up, a thumb on the viewer's left is
+        // a right hand; on the viewer's right it is a left hand. He has drawn
+        // the gesture he wants twice, and both times the thumb is on the
+        // left -- 2026-12-29: "his thumb is on the right side of the hand,
+        // where it should be on the left and raised towards the camera like
+        // its showing you the palm of their hand". He is the one looking at
+        // it on a screen, so that is what gets built.
+        //
+        // It is still the OFF hand in every other respect: it comes up on
+        // the left of the view and it leaves the grip while the right stays
+        // on it, because the gun arm is the right arm. Only the thumb
+        // disagrees, and if that ever reads wrong in motion it is this one
+        // bool at the two call sites and nothing else.
+        // It also comes OUT of the palm plane, toward whoever is looking at
+        // the palm, rather than lying flat in it. Chris, 2026-12-29: the
+        // thumb should be "raised towards the camera like its showing you the
+        // palm of their hand". A thumb flat in the plane of the fingers is
+        // the one thing that made the splayed hand read as a flat paddle --
+        // a real thumb sits on the palm side and swings forward of it, and
+        // that is most of what gives an open hand its depth. 28 degrees is
+        // toward -y, which is the palm: the back of the glove is the slab at
+        // +y above.
         float side = rightHand ? -1f : 1f;
         var thumb = new GameObject("Thumb");
         thumb.transform.SetParent(root.transform, false);
         thumb.transform.localPosition = new Vector3(0.045f * side, 0f, 0.015f);
-        thumb.transform.localRotation = Quaternion.Euler(0f, -42f * side, 0f);
+        thumb.transform.localRotation = Quaternion.Euler(28f, -42f * side, 0f);
         Box(thumb.transform, new Vector3(0f, 0f, 0.012f), new Vector3(0.022f, 0.022f, 0.024f), glove);
         Box(thumb.transform, new Vector3(0f, 0f, 0.037f), new Vector3(0.02f, 0.02f, 0.026f), skin);
 

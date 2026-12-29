@@ -313,6 +313,30 @@ pull, and nothing to land while a bot runs about.
     `GunArmPlacement` — there is no `CharacterController` here to read a
     crouch off. It shoots nothing; it is there to be looked at and to be the
     thing the hand lets go of.
+  - **The palm was never facing you, and it never had been.** Chris, after
+    the rebuild: *"it looks like he is doing a roman salute"*. The back of
+    the glove is a slab at +y, so the palm is −y, and `castRotation` pitched
+    **−82**, which turns the *back* of the hand to the camera. Positive is
+    what brings the palm round. It had been −82 since the hand was written,
+    through three rounds of feedback about that hand, because **a flat slab
+    shows no sign of being back-to-front** — every other complaint (too
+    dark, not rotating, wrong hand) was true as well and each one hid this.
+    Worth working the sign out rather than guessing it: about X, local −y
+    maps to z′ = −sin θ, and the camera is down −z.
+  - **The thumb is on the viewer's left, which is strictly a right hand, and
+    that is Chris's call.** Held palm-out with the fingers up, thumb-left is
+    a right hand and thumb-right is a left one. He has drawn the gesture he
+    wants twice and the thumb is on the left in both: *"his thumb is on the
+    right side of the hand, where it should be on the left"*. He is the one
+    looking at it on a screen. It is still the off hand in every other
+    respect — it comes up on the left of the view and leaves the grip while
+    the right stays on it — and `rightHand` at the two call sites is the one
+    thing to flip if it ever reads wrong in motion.
+  - **The thumb comes out of the palm plane now**, 28° toward the palm side.
+    Chris: it should be *"raised towards the camera"*. A thumb lying flat in
+    the plane of the fingers is most of why a splayed hand read as a paddle;
+    a real one sits on the palm side and swings forward of it, and that is
+    where an open hand's depth comes from.
   - **And that needed `ViewPerspective` to stop leaving quietly.** It bails
     out early on a body whose camera is disabled, which is every proxy, so the
     first-person renderers kept whatever the prefab was saved with — fine
@@ -322,12 +346,15 @@ pull, and nothing to land while a bot runs about.
     test a frame, `HideGunArm` being guarded by its own flag. **The general
     shape: an early-out that leaves presentation in its serialised state is
     a bug waiting for the second thing to be added to that state.**
-  **Needs rebuilding** after all of this, and this is the third time in one
-  day: the hand's thumb has moved, both arenas' cast poses are mirrored, and
-  `NetworkArena` has a gun arm it has never had. Both arenas were rebuilt
-  twice on 2026-12-29 — once for the first hand, once for the glove-and-skin
-  split — and the second of those is the build the left-hand feedback came
-  from.
+  **Needs rebuilding** after all of this, and this is the fourth time in one
+  day: the thumb has moved and now tilts, and the cast pitch has changed
+  sign. Both arenas were rebuilt three times on 2026-12-29 — for the first
+  hand, for the glove-and-skin split, and for the left hand and the net gun
+  arm — and the last of those is the build the salute came from. **The hand
+  has taken four passes, and every one of them was a different fault**: too
+  fast to see, too dark to read, the wrong arm, and finally back-to-front.
+  None of them was visible from the code, which is the argument for putting
+  a screenshot in front of it early rather than reasoning about Euler angles.
 - **A body arrives in a flash now, and leaves embers. 2026-12-29. No protocol
   bump** — all of it presentation. Chris, after going back to the original:
   *"it looks like they include some bright light after it appears, maybe we

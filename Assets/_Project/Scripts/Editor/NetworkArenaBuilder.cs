@@ -487,7 +487,7 @@ public static class NetworkArenaBuilder
         // where a body only ever comes in.
         Transform castHand = CharacterBuilder.MakeCastHand(
             pivot, EffectAssets.HandMaterial(), EffectAssets.SkinMaterial(),
-            rightHand: false, out Transform[] knuckles);
+            rightHand: true, out Transform[] knuckles);
 
         ViewCastHand hand = root.AddComponent<ViewCastHand>();
         Set(hand, "loadout", loadout);

@@ -16,16 +16,27 @@ using UnityEngine;
  * burning edge and the sparkles are actually legible, where a whole body
  * across the room is mostly silhouette.
  *
- * **It is the LEFT hand**, and that took two goes to get right. It was built
- * as a right hand, which looked fine on its own and was wrong the moment it
- * rested on the gun: the gun arm is the right arm, so both hands were on one
- * arm. Chris, 2026-12-29: "The right hand is on the gun, i expect the left
- * hand to look like this at the end of the movement, starting from it also
- * being on the gun as well". So the hand mirrors (CharacterBuilder's
- * `rightHand`, which moves the thumb and nothing else) and the pose mirrors
- * with it -- the cast is left of centre now and the yaw and roll are negated,
- * while the rest pose stays on the grip, because that is where a support hand
- * goes whichever hand it is.
+ * **It is the off hand**: it comes up on the left of the view while the gun
+ * arm keeps the right. That much took two goes -- it was built on the right,
+ * which looked fine on its own and was wrong the moment it rested on the gun,
+ * because then both hands were on one arm. Chris, 2026-12-29: "The right hand
+ * is on the gun, i expect the left hand to look like this at the end of the
+ * movement, starting from it also being on the gun as well".
+ *
+ * **The thumb is on the viewer's left, which is strictly a right hand's
+ * silhouette, and that is deliberate.** Chris has drawn the gesture twice and
+ * the thumb is on the left in both. He is the one looking at it; see
+ * CharacterBuilder.MakeCastHand, where the one bool that flips it lives.
+ *
+ * **The palm faces you because the pitch is positive, and it was negative for
+ * as long as the hand existed.** The back of the glove is a slab at +y, so the
+ * palm is -y, and -82 degrees about X turns the BACK of the hand to the camera
+ * -- which is what made it read as a salute rather than as a spell. Chris:
+ * "it looks like he is doing a roman salute". The sign is worth working out
+ * rather than guessing: about X, local -y goes to z' = -sin(theta), and the
+ * camera is down -z, so the palm needs theta positive. **A flat slab shows no
+ * sign of being back-to-front, which is why this survived three rounds of
+ * feedback about the hand.**
  *
  * **It rests on the weapon**, and the gesture starts from there. Chris, with
  * a reference frame of the original: "here is a reference how the hand
@@ -114,11 +125,11 @@ public class ViewCastHand : MonoBehaviour
 
     [Tooltip("How the hand is held at rest, in degrees: rolled onto its side with the fingers forward, wrapped round the grip. Mirrored from the right hand's version, because a support hand comes at the grip from its own side -- a mirror about the pivot's YZ plane negates the yaw and the roll and leaves the pitch alone.")]
     [SerializeField]
-    private Vector3 restRotation = new Vector3(6f, 58f, 28f);
+    private Vector3 restRotation = new Vector3(6f, -58f, -28f);
 
-    [Tooltip("How it is held while you look at it, in degrees. Palm toward you and fingers up -- Chris: \"it should be showing you the palm of the hand not pointing forward\". The hand's own axes are palm-normal along Y and fingers along Z, so a quarter turn back about X is what turns a hand lying flat into one held up facing you. The distance between this and restRotation is the point: it is most of what makes the gesture read.")]
+    [Tooltip("How it is held while you look at it, in degrees. Palm toward you and fingers up -- Chris: \"it should be showing you the palm of the hand not pointing forward\". The pitch is POSITIVE and that is the whole of it: the back of the glove is the slab at +y, so the palm faces -y, and only a positive quarter turn about X brings -y round to face the camera. It was -82 from the day the hand was written, which showed the back of the hand and read as a salute. Work it out rather than guessing the sign: about X, local -y maps to z' = -sin(theta), and the camera is at -z.")]
     [SerializeField]
-    private Vector3 castRotation = new Vector3(-82f, -12f, -8f);
+    private Vector3 castRotation = new Vector3(82f, 12f, 8f);
 
     [Tooltip("How far the fingers are curled in at rest, in degrees -- they are round a pistol grip. They open to nothing by the time the hand is up, which is the splay in the original.")]
     [SerializeField]
