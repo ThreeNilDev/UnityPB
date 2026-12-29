@@ -44,6 +44,10 @@
  *
  * Bumping costs nothing during development, where everyone rebuilds anyway.
  * Forgetting to bump costs a day of chasing a desync. So bump freely.
+ *
+ * For what is actually on the wire right now -- every [Networked] property,
+ * every NetInput field, every NetButton bit, in one table -- see
+ * docs/network-layers.md. Keep it in step when you bump.
  */
 public static class NetVersion
 {

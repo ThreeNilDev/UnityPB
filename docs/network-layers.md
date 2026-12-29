@@ -1,0 +1,214 @@
+# The network layers: what lives where, and what is on the wire
+
+The quick reference for "which half of this do I change", and for "do I have
+to bump the protocol". Written 2026-12-29, at **protocol 8**.
+
+Two things share the word *layer* in this project and they have nothing to do
+with each other. This document is about the **networking split**. The other
+kind is Unity's physics layers — `Body` is layer 8 and `Hitbox` is layer 9,
+in `TagManager.asset` — and the fact that `Body` is also 8 while the protocol
+is also 8 is a coincidence that will stop being true the next time either
+moves.
+
+## The one rule
+
+> The **rules** live in a plain `MonoBehaviour`. Only the **result** is
+> networked, in a `NetworkBehaviour` beside it.
+
+Everything below follows from that. The reason is Chris's standing decision
+that a mechanic gets proved in `TestArena` first, and `TestArena` has no
+`NetworkRunner` in it — so the component holding the rules has to work with
+no networking present at all.
+
+The second reason is rollback. Fusion re-runs past ticks on whoever predicts.
+A plain field knows nothing about that, so anything that must survive a
+re-run either has to be `[Networked]` or has to be **derived from scratch
+every tick**. Most of this project chooses the second.
+
+## "Net" in the name does not mean "on the wire"
+
+Twelve files in `Scripts/Networking` start with `Net`. **Four** of them carry
+networked state. The rest are ordinary components that happen to only make
+sense when a session is running.
+
+| Carries `[Networked]` state | Plain `MonoBehaviour` |
+| --- | --- |
+| `NetPlayer` | `NetAbilityBody` — an `IAbilityBody`/`ICharacterBody` adapter |
+| `NetHealth` | `NetInputCollector` — gathers input for the tick |
+| `NetMarker` | `NetLauncher` — starts and joins sessions |
+| `NetAbilityLoadout` | `NetLobbyUI`, `NetPlayerHud`, `NetTestHud`, `NetTouchHud` — screens |
+
+If you are changing one in the right-hand column, you are not changing the
+wire format.
+
+## The pairs
+
+| The rules (plain, works in TestArena) | The wire (NetworkBehaviour) | What crosses |
+| --- | --- | --- |
+| `Health` | `NetHealth` | the points, and whether the body is out |
+| `AbilityLoadout` + `Essence` | `NetAbilityLoadout` | the pool, which slots run, and that a cast happened |
+| `Marker` + `ProjectileSim` | `NetMarker` | the shots in the air, and four counters |
+| `PlayerMovement` + `PlayerStance` | `NetPlayer` (+ Simple KCC) | position and look, via the KCC itself |
+| `PlayerInputReader` | `NetInputCollector` | nothing — it fills in `NetInput` |
+| `IAbilityBody`: `PlayerAbilityBody` | `NetAbilityBody` | nothing — it is a seam, not a channel |
+| `ICharacterBody`: `PlayerAbilityBody` | `NetAbilityBody` | nothing — presentation reads it |
+
+The last two are the same idea one level down: **one piece of logic, an
+adapter either side**. `AbilityLoadout` and `CharacterAnimator` are each a
+single component used by both kinds of body, and the only things that differ
+are the two adapters.
+
+## Everything on the wire today
+
+This is the whole of it at protocol 8. If something is not in this section,
+it is not synchronised, and two machines may disagree about it.
+
+### State, per body
+
+| Where | Property | Type | Why it travels |
+| --- | --- | --- | --- |
+| `NetPlayer` | `PreviousButtons` | `NetworkButtons` | so a press *edge* survives a re-simulated tick |
+| `NetHealth` | `Points` | `float` | the host does the arithmetic |
+| `NetHealth` | `Eliminated` | `bool` | read inside `FixedUpdateNetwork`, so it must roll back |
+| `NetMarker` | `Shots` | `NetworkArray<Shot>` ×32 | the shots in the air |
+| `NetMarker` | `NextFireTime` | `float` | when the trigger may go again |
+| `NetMarker` | `FiredCount` | `int` | diagnostics — `NetTestHud`'s counters |
+| `NetMarker` | `StruckCount` | `int` | diagnostics |
+| `NetMarker` | `LandedCount` | `int` | diagnostics |
+| `NetMarker` | `DroppedCount` | `int` | diagnostics |
+| `NetAbilityLoadout` | `Available` | `float` | the essence pool |
+| `NetAbilityLoadout` | `ActiveSlots` | `int` bitmask | which slots are running |
+| `NetAbilityLoadout` | `Casts` | `int` | that a cast happened — added at 8 |
+| `NetAbilityLoadout` | `CastSlot` | `int` | which one — added at 8 |
+
+Position and look are **not** in this list because our code does not send
+them: Simple KCC is a `NetworkBehaviour` and carries them itself.
+
+`Shot` is three fields — `Origin`, `Velocity`, `FireTick` — and no more. A
+trajectory is recomputed from them on every machine rather than being sent as
+a position per tick.
+
+### Input, per tick
+
+`NetInput`, in `NetInput.cs`:
+
+| Field | Type | Note |
+| --- | --- | --- |
+| `Move` | `Vector2` | |
+| `LookDelta` | `Vector2` | degrees since the last tick; moves the view |
+| `Aim` | `Vector2` | absolute pitch and yaw; what shooting uses |
+| `Buttons` | `NetworkButtons` | the bits below |
+
+Look is sent twice over on purpose. A delta drifts permanently when an input
+is lost or re-simulated, which cost a client their aim — see the header of
+`NetInput.cs` for the bug that proved it.
+
+`NetButton` bit positions. **Append, never renumber:** a bit position *is*
+the protocol, and an old client sending bit 3 meaning one thing to a new host
+reading it as another produces no error at all.
+
+| Bit | Button |
+| --- | --- |
+| 0 | `Fire` |
+| 1 | `Crouch` |
+| 2 | `Jump` |
+| 3 | `Ability1` |
+| 4 | `Ability2` |
+| 5 | `Ability3` |
+| 6 | `Ability4` |
+
+## Which callback runs where
+
+Getting this wrong is the usual cause of "it works for me and not for them".
+
+| Callback | Runs on | Use it for |
+| --- | --- | --- |
+| `FixedUpdateNetwork` | the host, and a client **only** for bodies it has input authority over | simulation |
+| `Render` | every machine, every body, every frame | copying networked state out for the HUD |
+| `Update` / `LateUpdate` | every machine, every body, every frame | presentation |
+
+The trap: a client runs **no** `FixedUpdateNetwork` for other players'
+bodies. Anything that must be seen on every body — a health bar, an essence
+meter, an ability effect — has to be driven from `Render`, `Update` or
+`LateUpdate`. That is why `NetHealth` and `NetAbilityLoadout` both mirror in
+`Render`, and why `CharacterAnimator` reads in `Update` and `AbilityEffects`
+in `LateUpdate`.
+
+`AbilityEffects` is the later of the two deliberately: it measures where the
+body was against where it is, so everything that moves the body this frame
+has to have finished first — `FixedUpdate` in `TestArena`, Fusion's `Render`
+over the wire. `Update` would be a race that happens to work on the host.
+
+Inside `FixedUpdateNetwork`, read the **networked** value and never the
+mirrored plain one. `NetHealth.IsOut` exists for exactly this: `Health` is
+mirrored in `Render` and never rolls back, so a client re-running an old tick
+would get today's answer to a question about the past.
+
+## Do I have to bump the protocol?
+
+**Yes** if you touch any of these:
+
+- any field of `NetInput`, or its order or types;
+- any `NetButton` value — adding, removing, reordering, renumbering;
+- any `[Networked]` property — adding, removing or reordering;
+- the tick rate;
+- **simulation that both sides must agree on**: a teleport's distance, a
+  movement speed, gravity, when a trigger may fire. A client predicts, so a
+  prediction that disagrees with the host is a rubber-band, not an error.
+
+**No** for anything one machine decides alone: HUD, menus, colours, the
+catalogue, editor tooling, effects, animation, the hit-zone view.
+
+The guard is `NetVersion.Session()`, which appends `#p8` to the session name,
+so builds on different protocols are simply in different rooms and never meet.
+That is deliberately the mechanism with no Photon API to get wrong. Photon's
+own app version is still not set — see known risk 7.
+
+Bumping costs nothing during development. Forgetting costs a day chasing a
+desync. **Bump freely.**
+
+## The history
+
+| Protocol | What changed |
+| --- | --- |
+| 2 | shooting: `NetworkArray<Shot>` and `NextFireTime` |
+| 3 | `NetInput.Aim` — the host was rebuilding a client's aim from deltas, and it drifted |
+| 4 | `NetMarker`'s four diagnostic counters |
+| 5 | `ProjectileSim.TryFire` stopped doubling the first shot of a burst — layout untouched, simulation changed |
+| 6 | abilities: three new `NetButton` bits, two new values per body |
+| 7 | a body that is out stops acting — layout untouched, tick behaviour changed on both sides |
+| 8 | `Casts` and `CastSlot`, so a machine that did not simulate a cast can still draw it |
+
+5 and 7 are the ones worth remembering: **neither changed a single byte of
+the layout**, and both still needed a bump, because what a tick *does*
+changed on both sides.
+
+## Not over the wire yet
+
+`NetworkArena` has no match layer at all. None of this exists there:
+
+- rounds, the round clock, teams, the roster, win conditions;
+- respawning — an eliminated body stays frozen where it fell;
+- stances (crouch is a *button*, not a stance) and cover;
+- bots;
+- splats from shots a machine did not simulate;
+- a refused cast — a client cannot tell one from latency.
+
+The `NetPlayer` prefab has no `Combatant`, no `Team` and no
+`EliminationHandler`, which is why `TeamId.None` applies and anybody can
+eliminate anybody.
+
+Also deferred, and for a stated reason: **a client does not predict its own
+casts.** `AbilityLoadout`'s state lives in plain fields, so a predicting
+client would re-spend essence on every re-simulation and never put it back.
+The host simulating alone is correct with no rollback support; what it costs
+is a round trip before your own teleport moves you. Fixing it means making
+the loadout's state `[Networked]` and rollback-aware, which is a job to do on
+purpose rather than by accident.
+
+## Where the long versions are
+
+`CLAUDE.md` has the reasoning in full: **Over the wire** (shooting),
+**Abilities over the wire**, **What a cast looks like**, and **Known risks**.
+`NetVersion.cs` carries the bump rules and a paragraph per protocol. This
+document is the index to those, not a replacement.

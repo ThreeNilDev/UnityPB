@@ -834,6 +834,12 @@ Three pieces, and the split between them is the whole design:
 
 ### Over the wire
 
+> For the **index** rather than the reasoning — every `[Networked]` property,
+> every `NetInput` field and `NetButton` bit in one table, which callback
+> runs where, and the bump checklist — see
+> [docs/network-layers.md](docs/network-layers.md). Keep it in step with any
+> protocol bump.
+
 `NetMarker` is the second adapter over the same core, not a second
 implementation of it — so if the two ever disagree about how a shot flies,
 the bug is in one of the two adapters and not in `ProjectileSim`.
@@ -1843,6 +1849,13 @@ weapons first, then the level, and only then details like these.
    `AbilityEffect.mat`. It is invisible locally, because the file is sitting
    right there in the working copy. After a change that makes a builder
    create an asset, run `git status` and look for an untracked one.
+
+## When you bump the protocol
+
+Update [docs/network-layers.md](docs/network-layers.md) in the same commit.
+It is the index of what is on the wire — every `[Networked]` property, every
+`NetInput` field, every `NetButton` bit, plus the protocol history — and an
+index that has drifted is worse than none, because it is believed.
 
 ## House rules
 
