@@ -3,7 +3,7 @@ using UnityEngine;
 [RequireComponent(typeof(CharacterController))]
 public class PlayerMovement : MonoBehaviour
 {
-    [SerializeField] private float moveSpeed = 5f;
+    [SerializeField] private float moveSpeed = MoveTuning.Speed;
     [SerializeField] private float gravity = -20f;
     [SerializeField] private float coverMoveSharpness = 12f;
 
@@ -16,7 +16,22 @@ public class PlayerMovement : MonoBehaviour
     [Tooltip("How long a jump pressed just before landing is remembered for.")]
     [SerializeField] private float jumpBuffer = 0.12f;
 
+    [Header("Acceleration")]
+    [Tooltip("How fast the body picks up speed on the ground, m/s per second. 60 against a 5 m/s top speed is a twelfth of a second to full pace -- a body with mass, not a body that is slow. Set it very high to go back to the old instant movement.")]
+    [SerializeField] private float groundAcceleration = MoveTuning.GroundAcceleration;
+
+    [Tooltip("How fast the body sheds speed on the ground with nothing pressed, m/s per second. Slightly less than the acceleration, so stopping takes marginally longer than starting.")]
+    [SerializeField] private float groundFriction = MoveTuning.GroundFriction;
+
+    [Tooltip("How fast the body can change its horizontal speed in the air, m/s per second. Far lower on purpose: it is what makes a jump commit to its arc instead of being steered like a hovering camera, and it is the whole reason the number is separate.")]
+    [SerializeField] private float airAcceleration = MoveTuning.AirAcceleration;
+
     private CharacterController controller;
+
+    /// Horizontal velocity, world space, y always zero. State rather than
+    /// something recomputed from the input each frame: that is the entire
+    /// difference between a body with mass and a camera on rails.
+    private Vector3 planarVelocity;
     private Vector2 moveInput;
     private float verticalVelocity;
     private float actionMultiplier = 1f;
@@ -63,6 +78,13 @@ public class PlayerMovement : MonoBehaviour
         groundedUntil = 0f;
         airborne = false;
         LastFallDistance = 0f;
+
+        // Horizontal momentum goes with it, now that there is any. This method
+        // is for a body that arrived somewhere without having travelled there,
+        // and a body that did not travel is not still moving. It costs a
+        // teleport its run-up, which is a fair price and arguably the point:
+        // a blink that kept your speed would be a free sprint through a wall.
+        planarVelocity = Vector3.zero;
     }
 
     public void SetRadius(float radius) => controller.radius = radius;
@@ -149,7 +171,24 @@ public class PlayerMovement : MonoBehaviour
 
         verticalVelocity += gravity * Time.deltaTime;
 
-        Vector3 velocity = move * moveSpeed * actionMultiplier * stanceMultiplier * abilitySpeedScale;
+        // Where the body is trying to get to, and then the part that makes it
+        // feel like a body: it travels toward that rather than arriving at it.
+        //
+        // MoveTowards and not Lerp. A lerp toward a target is exponential and
+        // its result depends on how the frame was chopped up, which is wrong
+        // here for the same reason it is wrong in a tick: two machines running
+        // at different frame rates would accelerate differently. A fixed rate
+        // times dt is exact, and it is also the same arithmetic NetPlayer now
+        // does, so the two bodies agree.
+        Vector3 wish = move * (moveSpeed * actionMultiplier * stanceMultiplier * abilitySpeedScale);
+
+        float rate = grounded
+            ? (wish.sqrMagnitude > 0.0001f ? groundAcceleration : groundFriction)
+            : airAcceleration;
+
+        planarVelocity = Vector3.MoveTowards(planarVelocity, wish, rate * Time.deltaTime);
+
+        Vector3 velocity = planarVelocity;
         velocity.y = verticalVelocity;
         controller.Move(velocity * Time.deltaTime);
     }
@@ -181,5 +220,12 @@ public class PlayerMovement : MonoBehaviour
         Vector3 delta = Vector3.Lerp(transform.position, flat, coverMoveSharpness * deltaTime) - transform.position;
         delta.y = verticalVelocity * deltaTime;
         controller.Move(delta);
+
+        // A run to cover drives the position directly and never touches the
+        // velocity, so whatever was there when cover took over would still be
+        // there when it hands back -- and the body would lurch off in that
+        // direction on the first frame of being controllable again. Kept at
+        // zero throughout instead, so control resumes from standing.
+        planarVelocity = Vector3.zero;
     }
 }

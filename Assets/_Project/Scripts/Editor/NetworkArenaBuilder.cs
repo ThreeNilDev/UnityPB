@@ -243,6 +243,19 @@ public static class NetworkArenaBuilder
         AudioListener listener = camObject.AddComponent<AudioListener>();
         listener.enabled = false;
 
+        // Written explicitly rather than left to the C# defaults, because the
+        // prefab keeps its own serialised copy of every one of these: the
+        // values were baked in when the component was first added, so changing
+        // a default in code does nothing to a prefab that already exists. That
+        // is how crouchSpeedMultiplier sat at 0.5 while the code said
+        // otherwise. These five have to match PlayerMovement and
+        // StanceSettings; see the note in docs/characters-and-animation.md.
+        Set(netPlayer, "moveSpeed", MoveTuning.Speed);
+        Set(netPlayer, "crouchSpeedMultiplier", MoveTuning.CrouchMultiplier);
+        Set(netPlayer, "groundAcceleration", MoveTuning.GroundAcceleration);
+        Set(netPlayer, "groundFriction", MoveTuning.GroundFriction);
+        Set(netPlayer, "airAcceleration", MoveTuning.AirAcceleration);
+
         Set(netPlayer, "cameraPivot", pivot);
         Set(netPlayer, "viewCamera", cam);
         Set(netPlayer, "body", visual);

@@ -358,7 +358,7 @@ public static class TestArenaBuilder
         // The body's pivot is its centre when standing, so camera heights are
         // measured from 1 m above the feet.
         SetProfile(so, "standing", 2.0f, 0.7f, 1.0f, 0.4f);
-        SetProfile(so, "crouched", 1.2f, 0.0f, 0.6f, 0.4f);
+        SetProfile(so, "crouched", 1.2f, 0.0f, MoveTuning.CrouchMultiplier, 0.4f);
         SetProfile(so, "prone", 0.6f, -0.6f, 0.3f, 0.3f);
         so.FindProperty("transitionDuration").floatValue = 0.25f;
         so.ApplyModifiedPropertiesWithoutUndo();

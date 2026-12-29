@@ -91,19 +91,21 @@ local velocity in m/s, plus an Air state blended on vertical speed:
 | Prone | Idle, Crawl forward and back | 1.5 m/s |
 | Air | JumpUp (going up), Fall (coming down) | ±4 m/s |
 
-Checked against the code on 2026-12-29, and the crouch row is **wrong over
-the wire**. The blend positions come from `PlayerMovement`'s 5 m/s and
-`StanceSettings`: standing ×1 = 5, crouched ×0.6 = 3, prone ×0.3 = 1.5, which
-all match. But `NetPlayer` has its own `crouchSpeedMultiplier` of **0.5**, so
-a networked body crouch-walks at 2.5 m/s into a tree that tops out at 3 —
-it would never reach the full crouch clip, and the legs would move a little
-slower than the body travels. Visible as foot sliding, only online, only
-crouched.
+Checked against the code on 2026-12-29, and the crouch row **was wrong over
+the wire until protocol 10**. The blend positions come from `PlayerMovement`'s
+5 m/s and `StanceSettings`: standing ×1 = 5, crouched ×0.6 = 3, prone ×0.3 =
+1.5. But `NetPlayer` carried its own `crouchSpeedMultiplier` of **0.5**, so a
+networked body crouch-walked at 2.5 m/s into a tree that tops out at 3 — it
+would never have reached the full crouch clip, and the legs would have moved a
+little slower than the body travelled. Foot sliding, online only, crouched
+only, and invisible until there were crouch clips to slide.
 
-The fix is to make the two bodies agree rather than to move the blend
-position, since the same game should not crouch at two different speeds. That
-is a **simulation** change on the networked side, so it is a protocol bump and
-Chris's call; it is listed with the acceleration question in CLAUDE.md.
+Fixed at protocol 10 by making the two bodies agree rather than by moving the
+blend position, since the same game should not crouch at two different speeds
+depending on the scene. All five movement numbers now come from
+`Core/MoveTuning.cs`, which exists so that this class of bug takes one edit
+instead of an audit. **If you retune a speed, retune it there**, and check
+these blend positions still match the product.
 
 The stance comes from `PlayerStance`, and the transitions fire from Any
 State, so crouching mid-stride cuts straight across. The ground check is

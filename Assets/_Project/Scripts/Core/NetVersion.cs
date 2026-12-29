@@ -110,7 +110,24 @@ public static class NetVersion
     /// later, and a body below the floor is eliminated rather than falling
     /// for ever. A peer on 8 would go on predicting a body lying where it
     /// died while the host had already stood it up somewhere else.
-    public const int Protocol = 9;
+    ///
+    /// 10: bodies have mass, and the two of them crouch at the same speed.
+    /// Both halves are simulation, and the first is also a changed layout.
+    ///
+    /// Movement was `velocity = direction * speed` on both bodies: full speed
+    /// on the first frame, dead stop on release, no mass at any point. It now
+    /// travels toward that target at a fixed rate, which means the move
+    /// depends on how fast the body already was -- so horizontal velocity is
+    /// simulation state and NetPlayer carries it as one new [Networked]
+    /// property. A peer on 9 would compute a body's position from the input
+    /// alone and disagree with the host for the first tenth of a second of
+    /// every start and stop, which is most of what moving consists of.
+    ///
+    /// The crouch speed is the plainer half: NetPlayer multiplied by 0.5 while
+    /// StanceSettings used 0.6, so the same game crouched at 2.5 m/s online
+    /// and 3 offline. Both now read MoveTuning, which exists so that this
+    /// class of bug needs one edit rather than an audit.
+    public const int Protocol = 10;
 
     /// A session name nobody on another protocol can find. Keep every
     /// StartGameArgs.SessionName going through here rather than passing a

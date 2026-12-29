@@ -131,6 +131,14 @@ public class NetAbilityBody : MonoBehaviour, IAbilityBody, ICharacterBody
 
         kcc.SetPosition(position);
         kcc.ResetVelocity();
+
+        // The KCC's own velocity and NetPlayer's are two different things since
+        // protocol 10: the KCC is told a velocity every tick, and NetPlayer is
+        // what accumulates it. Resetting only the KCC's would leave the body
+        // accelerating out of the arrival from whatever it had before the
+        // blink, so a teleport at a run would still be running on landing.
+        if (player != null)
+            player.ResetPlanarVelocity();
     }
 
     public void ResetAbilityScales()

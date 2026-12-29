@@ -1,7 +1,7 @@
 # The network layers: what lives where, and what is on the wire
 
 The quick reference for "which half of this do I change", and for "do I have
-to bump the protocol". Written 2026-12-29, at **protocol 9**.
+to bump the protocol". Written 2026-12-29, at **protocol 10**.
 
 Two things share the word *layer* in this project and they have nothing to do
 with each other. This document is about the **networking split**. The other
@@ -67,7 +67,7 @@ machines disagreeing about it costs nothing.
 
 ## Everything on the wire today
 
-This is the whole of it at protocol 9. If something is not in this section,
+This is the whole of it at protocol 10. If something is not in this section,
 it is not synchronised, and two machines may disagree about it.
 
 ### State, per body
@@ -88,6 +88,7 @@ it is not synchronised, and two machines may disagree about it.
 | `NetAbilityLoadout` | `Casts` | `int` | that a cast happened — added at 8 |
 | `NetAbilityLoadout` | `CastSlot` | `int` | which one — added at 8 |
 | `NetRespawn` | `RespawnTick` | `int` | the tick a body comes back on — added at 9 |
+| `NetPlayer` | `PlanarVelocity` | `Vector3` | horizontal momentum — added at 10 |
 
 Position and look are **not** in this list because our code does not send
 them: Simple KCC is a `NetworkBehaviour` and carries them itself.
@@ -210,7 +211,7 @@ spawn path and what is drawn on every machine, and it still needs no bump:
 predicts came out differently. Two machines disagreeing about where a camera
 is costs nothing, because neither one ever asks the other.
 
-The guard is `NetVersion.Session()`, which appends `#p9` to the session name,
+The guard is `NetVersion.Session()`, which appends `#p10` to the session name,
 so builds on different protocols are simply in different rooms and never meet.
 That is deliberately the mechanism with no Photon API to get wrong. Photon's
 own app version is still not set — see known risk 7.
@@ -230,6 +231,7 @@ desync. **Bump freely.**
 | 7 | a body that is out stops acting — layout untouched, tick behaviour changed on both sides |
 | 8 | `Casts` and `CastSlot`, so a machine that did not simulate a cast can still draw it |
 | 9 | `NetRespawn`: bodies come back a few seconds after going out, and falling out of the world counts as going out |
+| 10 | bodies have mass — `PlanarVelocity`, and acceleration instead of instant speed — and both bodies finally crouch at the same speed |
 
 5 and 7 are the ones worth remembering: **neither changed a single byte of
 the layout**, and both still needed a bump, because what a tick *does*

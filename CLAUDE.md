@@ -177,6 +177,47 @@ pull, and nothing to land while a bot runs about.
   bots, teams. Respawning is, as of protocol 9, and is deliberately not
   rounds. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
+- **Bodies have mass. 2026-12-29. Protocol 10.** Chris: *"yes do both as
+  protocol 10"* — acceleration, and the crouch speed that disagreed.
+  - **Acceleration.** Both bodies computed `velocity = direction × speed`:
+    full speed on frame one, dead stop on release, no mass at any point. They
+    now travel toward that target at a fixed rate. Three rates, because they
+    are three different feels: `groundAcceleration` 60 (about a twelfth of a
+    second to full pace), `groundFriction` 50 (stopping takes marginally
+    longer than starting), `airAcceleration` 12 — far lower, which is what
+    makes a jump commit to its arc instead of being steered like a hovering
+    camera.
+  - **`MoveTowards`, never `Lerp`.** An exponential approach to a target
+    depends on how the time was chopped up, so two machines at different rates
+    would accelerate differently and a re-simulated tick would not reproduce
+    itself. A fixed rate × delta is exact.
+  - **`PlanarVelocity` is `[Networked]`, and that is not optional.**
+    Acceleration makes the move depend on how fast the body already was, so it
+    is simulation state a re-run must start from. As a plain field, a client
+    correcting a late tick would accelerate from today's speed toward a past
+    target and land where the host never put it — a rubber-band that never
+    heals. Deriving it from the KCC's `RealVelocity` to save 12 bytes was
+    tempting; `NetMarker`'s header is the argument against, since the aim bug
+    it records was exactly that trade taken and regretted.
+  - Both arrival paths clear it — `PlayerMovement.CancelFall`,
+    `NetPlayer.Teleport`, `NetAbilityBody.MoveTo` — or a respawn after falling
+    out of the world arrives still carrying the speed you ran off the edge
+    with. It also costs a teleport its run-up, which is arguably the point: a
+    blink that kept your momentum would be a free sprint through a wall.
+  - **`Core/MoveTuning.cs` is the fix for the class of bug, not just the bug.**
+    The crouch speed differed because the number lived in two files that never
+    mention each other. All five now come from one place that both components
+    default from and both builders write. The builders *must* write them: a
+    prefab keeps its own serialised copy of every field, so changing a C#
+    default does nothing to a prefab that already exists — which is exactly
+    how 0.5 survived being "fixed" in code.
+  - **Flagged, not changed:** `jumpSpeed` 7 offline vs `jumpImpulse` 6 online.
+    The same shape of discrepancy, but a `CharacterController` given a vertical
+    velocity and a `SimpleKCC` given a jump impulse do not mean the same thing
+    by the number, so whether they produce different heights is **unverified**.
+    Measuring it is its own job; folding them into `MoveTuning` on the
+    assumption they are one number would be worse than leaving them apart.
+  **Both scenes need rebuilding, and both machines need fresh builds.**
 - **Clips are the next animation step, not Kinect. 2026-12-29. No protocol
   bump** — editor tooling and a doc. Chris chose this over acceleration when
   asked, on the strength of one finding: **the clip pipeline is already
@@ -197,15 +238,13 @@ pull, and nothing to land while a bot runs about.
     unfilled slot then plays Unity's default humanoid pose, a half-crouch with
     the arms out — which offline the hitboxes take too. So the question is
     never "how many clips" but "which stances are safe to test".
-  - **Found while checking the blend positions against the code, and not yet
-    fixed:** `StanceSettings` crouches at ×0.6 of 5 m/s = 3 m/s, which is what
-    the crouch blend tree is built for, but `NetPlayer.crouchSpeedMultiplier`
-    is **0.5**, so a networked body crouch-walks at 2.5 m/s into a tree topping
-    out at 3. It would never reach the full crouch clip and the legs would run
-    slower than the body travels — foot sliding, online only, crouched only.
-    The fix is to make the two bodies agree, since the same game should not
-    crouch at two speeds, and that is a simulation change: **protocol bump,
-    Chris's call.** Queued with the acceleration question below.
+  - **Found while checking the blend positions against the code, and fixed at
+    protocol 10:** `StanceSettings` crouches at ×0.6 of 5 m/s = 3 m/s, which is
+    what the crouch blend tree is built for, but
+    `NetPlayer.crouchSpeedMultiplier` was **0.5**, so a networked body
+    crouch-walked at 2.5 m/s into a tree topping out at 3 — foot sliding,
+    online only, crouched only, invisible until there were crouch clips to
+    slide. See the protocol 10 entry.
 - **The view reacts to the body moving. 2026-12-29. No protocol bump** — it is
   a camera. Chris: *"improving how the players move as it does feel a bit AI /
   generic in its current state, i dont know what we can do before we move to
@@ -237,12 +276,9 @@ pull, and nothing to land while a bot runs about.
     the world arrives carrying the peak fall speed, so it dips on arrival.
     `maxDip` bounds it to 0.14 m over 0.28 s, which reads as the body settling
     rather than as a fault.
-  - **Still not done, and the big one:** there is no acceleration anywhere.
-    Both bodies compute `velocity = direction × speed`, so you reach full
-    speed on frame one and stop dead on release. That is most of what "generic"
-    means, and it is a **simulation** change on the networked side — a
-    protocol bump, and a feel trade-off against responsiveness. Needs Chris's
-    call before anyone touches it.
+  - **The bigger half, acceleration, landed separately at protocol 10.** See
+    that entry: `ViewMotion` is what the view does about the body moving, and
+    protocol 10 is the body actually having mass to move.
   **Both scenes need rebuilding.**
 - **Third person, the way Shadowrun does it. 2026-12-29. No protocol bump**
   — where the camera sits is one machine's business; see the worked example in

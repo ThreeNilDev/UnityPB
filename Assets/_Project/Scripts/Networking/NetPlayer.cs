@@ -16,10 +16,23 @@ using UnityEngine;
 [RequireComponent(typeof(SimpleKCC))]
 public class NetPlayer : NetworkBehaviour
 {
-    [SerializeField] private float moveSpeed = 5f;
-    [SerializeField] private float crouchSpeedMultiplier = 0.5f;
+    [SerializeField] private float moveSpeed = MoveTuning.Speed;
+
+    [Tooltip("0.6, matching StanceSettings' crouched profile offline. It was 0.5 until protocol 10, which meant the same game crouched at two different speeds depending on the scene -- and the crouch blend tree, built for 3 m/s, would never have reached its full clip at 2.5.")]
+    [SerializeField] private float crouchSpeedMultiplier = MoveTuning.CrouchMultiplier;
+
     [SerializeField] private float jumpImpulse = 6f;
     [SerializeField] private float gravity = -20f;
+
+    [Header("Acceleration")]
+    [Tooltip("How fast the body picks up speed on the ground, m/s per second. Must match PlayerMovement's, or the two bodies accelerate differently.")]
+    [SerializeField] private float groundAcceleration = MoveTuning.GroundAcceleration;
+
+    [Tooltip("How fast the body sheds speed on the ground with nothing pressed, m/s per second.")]
+    [SerializeField] private float groundFriction = MoveTuning.GroundFriction;
+
+    [Tooltip("How fast the body can change its horizontal speed in the air, m/s per second. Low, so a jump commits to its arc.")]
+    [SerializeField] private float airAcceleration = MoveTuning.AirAcceleration;
 
     [Tooltip("Pitches with the view. Holds the first-person camera.")]
     [SerializeField] private Transform cameraPivot;
@@ -60,6 +73,23 @@ public class NetPlayer : NetworkBehaviour
     public void ScaleAbilityJump(float scale) => abilityJumpScale *= scale;
 
     [Networked] private NetworkButtons PreviousButtons { get; set; }
+
+    /// Horizontal velocity, world space, y always zero.
+    ///
+    /// Networked, and that is not optional. Acceleration makes the move depend
+    /// on how fast the body was already going, so this is simulation state
+    /// that a re-run of a tick has to start from: kept as a plain field, a
+    /// client correcting an old tick would accelerate from today's speed
+    /// toward a past target and arrive somewhere the host never put it, every
+    /// time a packet was late. That is a rubber-band that never heals.
+    ///
+    /// It was tempting to derive this from the KCC's RealVelocity instead and
+    /// pay no bytes, since that comes off networked position and so rolls back
+    /// for free. NetMarker's header is the argument against: the aim used to
+    /// be taken from the KCC's own accumulated look rotation for exactly that
+    /// kind of reason, and the drift it caused never healed either. Twelve
+    /// bytes a tick is cheaper than that lesson twice.
+    [Networked] private Vector3 PlanarVelocity { get; set; }
 
     public static NetPlayer Local { get; private set; }
 
@@ -174,10 +204,28 @@ public class NetPlayer : NetworkBehaviour
         if (crouching)
             speed *= crouchSpeedMultiplier;
 
-        Vector3 velocity = kcc.TransformRotation * new Vector3(input.Move.x, 0f, input.Move.y) * speed;
+        // Where the body is trying to get to...
+        Vector3 wish = kcc.TransformRotation * new Vector3(input.Move.x, 0f, input.Move.y) * speed;
+
+        // ...and the part that gives it mass: it travels toward that rather
+        // than arriving at it. The same arithmetic as PlayerMovement, with the
+        // same three rates, so the two bodies accelerate identically.
+        //
+        // MoveTowards rather than a lerp, because a fixed rate times delta is
+        // exact: the same tick re-run with the same starting velocity gives the
+        // same answer, which an exponential approach toward a target does not
+        // promise once a tick is simulated twice.
+        bool grounded = kcc.IsGrounded;
+        float rate = grounded
+            ? (wish.sqrMagnitude > 0.0001f ? groundAcceleration : groundFriction)
+            : airAcceleration;
+
+        Vector3 velocity = Vector3.MoveTowards(PlanarVelocity, wish, rate * Runner.DeltaTime);
+        velocity.y = 0f;
+        PlanarVelocity = velocity;
 
         float jump = 0f;
-        if (input.Buttons.WasPressed(PreviousButtons, NetButton.Jump) && kcc.IsGrounded)
+        if (input.Buttons.WasPressed(PreviousButtons, NetButton.Jump) && grounded)
             jump = jumpImpulse * abilityJumpScale;
 
         kcc.Move(velocity, jump);
@@ -197,7 +245,18 @@ public class NetPlayer : NetworkBehaviour
     {
         kcc.SetPosition(position);
         kcc.SetLookRotation(0f, rotation.eulerAngles.y);
+        ResetPlanarVelocity();
     }
+
+    /// Forget the horizontal momentum. For a body that arrived somewhere
+    /// without having travelled there: a spawn, a respawn, a teleport.
+    ///
+    /// Since protocol 10 the move depends on how fast the body already was, so
+    /// this is no longer a no-op the way it would have been: without it, being
+    /// respawned after falling out of the world puts you on the spawn point
+    /// still carrying the speed you ran off the edge with. It is the networked
+    /// half of PlayerMovement.CancelFall.
+    public void ResetPlanarVelocity() => PlanarVelocity = Vector3.zero;
 
     // Runs after Render, once the body has been interpolated for this frame.
     private void LateUpdate()
