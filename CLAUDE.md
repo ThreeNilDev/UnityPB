@@ -177,6 +177,49 @@ pull, and nothing to land while a bot runs about.
   bots, teams. Respawning is, as of protocol 9, and is deliberately not
   rounds. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
+- **The teleport stopped refusing places you can obviously stand, and third
+  person got out of the way. 2026-12-29. No protocol bump** — the refusal runs
+  on the host alone and nothing new is on the wire, so a peer on an older
+  build behaves identically; both still need the same build for protocol 10.
+  Chris, after playing: *"maybe it spends too long in third person, it kinda
+  seems fine if youre jumping but when you are just going forward it seems too
+  long ... i think it should go to third person pretty instant ... One bug is
+  that the teleport stops working even if youve got enough magic"*.
+  - **A direction with nowhere to land no longer eats the press.** This is the
+    bug. `Direction` picks *one* way to go from the stance — up while
+    airborne, down while crouched — and if every distance along it failed the
+    floor check the cast did nothing at all. Two cases, both easy to hit and
+    neither looking like anything from the inside: holding crouch on the
+    ground floor, where there is nothing under the ground floor; and two
+    blinks upward, which put you higher than the floor ray could reach. The
+    stance direction is still tried first and still wins wherever it works —
+    that rule is untouched — but `Activate` now hands over to the movement
+    direction instead of returning false. Strictly additive: it only ever
+    turns a dead press into a working one.
+  - **`maxDrop` 16 m → 500 m.** It was never meant to be a survivable-fall
+    test and sixteen metres made it one by accident; what it is for is "the
+    void outside the map", where there is nothing below for any distance at
+    all. Also written into `Teleport.asset` by hand, which was missing the key
+    entirely, so the fix does not wait on a rebuild.
+  - **`probeShrink` never actually shrank the probe.** Shrinking the radius
+    moved the end spheres apart to fill the same height, so the bottom of the
+    probe capsule sat exactly on the floor the body was standing on — the one
+    thing the tooltip promised it would clear. The freed slack now lifts the
+    bottom, and only the bottom: dropping the top as well would let the probe
+    fit under a ceiling the body does not, and arriving inside one is worse
+    than being refused. Same three lines in both adapters.
+  - **The HUD invented a bug of its own.** `lastRefusal` was only written to
+    `DebugHud` when it was non-empty, so the line stayed on screen for ever
+    and still read "nowhere to go" long after the next cast had gone through.
+    It writes `ready` now. Worth remembering as a shape: a status line that is
+    only written on failure is a status line that lies.
+  - **Third person: `blinkHold` 1 s → 0.4 s, `blinkSnap` 0.65 → 1.** The hold
+    is the "too long" Chris named; the snap is the "pretty instant", and it is
+    also why he could not see the dissolve. At 0.65 the camera was still on
+    its way out while the 0.3 s dissolve ran, so the dissolve played against
+    the inside of his own head and what was left to watch was the body
+    standing there afterwards. Both are defaults on components the builders
+    create fresh, so **a rebuild is what picks them up**.
 - **The dissolve is on the bodies, and the teleport reads better. 2026-12-29.
   No protocol bump** — all three are presentation. Chris, after playing the
   port: *"yes switch the bodies over to the dissolve. I can see the portal but
@@ -428,8 +471,10 @@ pull, and nothing to land while a bot runs about.
   - *"you can fall of the screen quite easy with it"* — `TeleportAbility` goes
     through walls on purpose, and the arena is a walled box standing in
     nothing, so eight metres through the perimeter put you in the void.
-    It now requires something to land on within `maxDrop` (16 m) and tries the
-    shorter hops first, so teleporting at a wall stops you short of it.
+    It now requires something to land on below it (`maxDrop`, 500 m: the test
+    is "is there a map down there at all", not "is this a survivable drop" --
+    it was 16 m until 2026-12-29, and that broke the upward blink) and tries
+    the shorter hops first, so teleporting at a wall stops you short of it.
     `NetRespawn` also carries `OutOfBounds`'s job for this scene, as a
     backstop for falling out any other way.
   - *"make the shoot button bigger on mobile as its a bit awkward to hit"* —
@@ -1737,9 +1782,12 @@ one of the two adapters and **not** in the ability. Read them side by side.
   `RequestActivate` now **refuses on a disabled loadout** rather than
   latching a press nobody will ever read.
 - **Still missing over there, and all of it `TestArena`'s:** stances, cover,
-  the state machine, rounds, bots, respawning, teams. A teleport downward
-  has nowhere to go in a single-storey arena, so crouch-casting it refuses
-  and refunds, correctly.
+  the state machine, rounds, bots, teams. A teleport downward has nowhere to
+  go in a single-storey arena, and this said "so crouch-casting it refuses
+  and refunds, correctly" for three weeks. It was not correct: a cast that
+  takes nothing and does nothing is indistinguishable from a broken button,
+  which is exactly how Chris reported it on 2026-12-29. It falls back to the
+  movement direction now. Respawning arrived with protocol 9.
 
 **What is still outstanding from PR 2's movement spike:**
 

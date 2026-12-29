@@ -97,16 +97,26 @@ public class NetAbilityBody : MonoBehaviour, IAbilityBody, ICharacterBody
         if (capsule == null)
             return false;
 
+        // Shrinking the radius alone never made the probe any shorter: the
+        // end spheres simply moved apart to fill the same height, so the
+        // bottom of it stayed exactly on the floor the body was standing on
+        // and a destination on perfectly good ground could read as blocked.
+        // The slack the shrink frees up now lifts the bottom clear. Only the
+        // bottom -- lowering the top as well would let the probe fit under a
+        // ceiling the body does not, and arriving inside one is worse than
+        // being refused.
         float radius = capsule.radius * shrink;
+        float inset = Mathf.Max(0f, capsule.radius - radius);
         Vector3 centre = position + Rotation * capsule.center;
-        float half = Mathf.Max(0f, capsule.height * 0.5f - radius);
+        float top = Mathf.Max(0f, capsule.height * 0.5f - radius);
+        float bottom = Mathf.Max(0f, top - inset);
 
         bool wasEnabled = capsule.enabled;
         capsule.enabled = false;
 
         bool blocked = Physics.CheckCapsule(
-            centre - Vector3.up * half,
-            centre + Vector3.up * half,
+            centre - Vector3.up * bottom,
+            centre + Vector3.up * top,
             radius,
             blockers,
             QueryTriggerInteraction.Ignore);

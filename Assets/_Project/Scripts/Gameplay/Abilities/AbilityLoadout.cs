@@ -499,7 +499,10 @@ public class AbilityLoadout : MonoBehaviour
         if (line.Length > 0)
             DebugHud.Set(name, "slots", line.ToString());
 
-        if (!string.IsNullOrEmpty(lastRefusal))
-            DebugHud.Set(name, "cast", lastRefusal);
+        // Written every frame, including when there is nothing to report.
+        // Skipping it on success left the last refusal on the screen for
+        // ever, so the line still said "nowhere to go" long after the next
+        // cast had gone through -- which is a HUD that invents a bug.
+        DebugHud.Set(name, "cast", string.IsNullOrEmpty(lastRefusal) ? "ready" : lastRefusal);
     }
 }

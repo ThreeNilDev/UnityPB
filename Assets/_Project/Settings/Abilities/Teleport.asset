@@ -28,3 +28,4 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 1
   probeShrink: 0.9
+  maxDrop: 500

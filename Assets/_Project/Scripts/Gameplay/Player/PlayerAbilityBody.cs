@@ -94,16 +94,26 @@ public class PlayerAbilityBody : MonoBehaviour, IAbilityBody, ICharacterBody
         if (controller == null)
             return false;
 
+        // Shrinking the radius alone never made the probe any shorter: the
+        // end spheres simply moved apart to fill the same height, so the
+        // bottom of it stayed exactly on the floor the body was standing on
+        // and a destination on perfectly good ground could read as blocked.
+        // The slack the shrink frees up now lifts the bottom clear. Only the
+        // bottom -- lowering the top as well would let the probe fit under a
+        // ceiling the body does not, and arriving inside one is worse than
+        // being refused.
         float radius = controller.radius * shrink;
+        float inset = Mathf.Max(0f, controller.radius - radius);
         Vector3 centre = position + transform.rotation * controller.center;
-        float half = Mathf.Max(0f, controller.height * 0.5f - radius);
+        float top = Mathf.Max(0f, controller.height * 0.5f - radius);
+        float bottom = Mathf.Max(0f, top - inset);
 
         bool wasEnabled = controller.enabled;
         controller.enabled = false;
 
         bool blocked = Physics.CheckCapsule(
-            centre - Vector3.up * half,
-            centre + Vector3.up * half,
+            centre - Vector3.up * bottom,
+            centre + Vector3.up * top,
             radius,
             blockers,
             QueryTriggerInteraction.Ignore);

@@ -123,13 +123,13 @@ public class ViewPerspective : MonoBehaviour
     [SerializeField]
     private bool onBlink = true;
 
-    [Tooltip("How long the camera stays out after a teleport, in seconds.")]
+    [Tooltip("How long the camera stays out after a teleport, in seconds. Short on purpose: the whole of what there is to see is the dissolve and the arrival, and both are over inside a third of a second. Chris, after watching it: \"maybe it spends too long in third person ... when you are just going forward it seems too long\".")]
     [SerializeField]
-    private float blinkHold = 1f;
+    private float blinkHold = 0.4f;
 
-    [Tooltip("How far out the camera jumps the instant a teleport lands, as a fraction of the full distance, before easing the rest of the way. Chris, after watching it: \"i think it needs to go to third person quicker\". Smoothing alone cannot be quick enough here -- see the note in Detect.")]
+    [Tooltip("How far out the camera jumps the instant a teleport lands, as a fraction of the full distance, before easing the rest of the way. 1 is all the way, which is what \"pretty instant\" means: at anything less the body is still fading in as the camera arrives, so the dissolve plays against the inside of your own head and the only thing you actually see is the body afterwards. Smoothing alone cannot be quick enough here -- see the note in Detect.")]
     [SerializeField, Range(0f, 1f)]
-    private float blinkSnap = 0.65f;
+    private float blinkSnap = 1f;
 
     [SerializeField]
     private bool onAirborne = true;

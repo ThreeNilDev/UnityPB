@@ -52,9 +52,9 @@ public class TeleportAbility : AbilityData
     [SerializeField]
     private float probeShrink = 0.9f;
 
-    [Tooltip("How far below the destination there still has to be something to land on. 0 switches the check off. Generous on purpose: this is meant to refuse the void outside the map, not to refuse a long drop.")]
+    [Tooltip("How far below the destination there still has to be something to land on. 0 switches the check off. Far taller than any drop in either scene on purpose: this refuses the void outside the map and nothing else.")]
     [SerializeField]
-    private float maxDrop = 16f;
+    private float maxDrop = 500f;
 
     public override bool Activate(ref AbilityContext context)
     {
@@ -62,8 +62,32 @@ public class TeleportAbility : AbilityData
         if (body == null)
             return false;
 
-        Vector3 direction = Direction(ref context);
+        // The stance direction first, and the way you are moving as a fallback.
+        //
+        // Chris, after playing: "the teleport stops working even if youve got
+        // enough magic". Going down is the crouched direction, and from the
+        // ground floor there is nothing under the ground floor to land on, so
+        // every distance failed the floor check and the cast did nothing at
+        // all -- for as long as the crouch button was held. Same shape going
+        // up: two blinks off the ground put you high enough that the floor
+        // check could not reach the ground any more.
+        //
+        // So a direction that has nowhere to land no longer ends the attempt,
+        // it hands over to the next one. Down still wins wherever down is
+        // possible, which is the whole of what the stance rule was for; it
+        // simply no longer eats the press when it is not.
+        Vector3 first = Direction(ref context);
+        if (Travel(body, first))
+            return true;
 
+        Vector3 fallback = context.MoveDirection;
+        return first != fallback && Travel(body, fallback);
+    }
+
+    /// The longest hop along `direction` that fits and has something under it,
+    /// or false if there is no such hop at all.
+    private bool Travel(IAbilityBody body, Vector3 direction)
+    {
         for (float d = distance; d >= minimumDistance; d -= stepBack)
         {
             Vector3 candidate = body.Position + direction * d;
@@ -101,6 +125,14 @@ public class TeleportAbility : AbilityData
     /// taller than anything in either scene, so a legitimate drop from the
     /// top of the test building still passes and still hurts. The one thing
     /// being refused is the bottomless kind.
+    ///
+    /// It started at sixteen metres and that was too clever by half. Sixteen
+    /// metres is roughly two blinks' worth of height, so after a second
+    /// upward blink the ray could no longer reach the ground and the ability
+    /// refused every destination until you had fallen back inside its range
+    /// -- which is a teleport that stops working for no reason you can see,
+    /// with a full pool. The number wants to be "further down than this map
+    /// goes", not "a survivable drop", so it is five hundred.
     ///
     /// Deterministic: a raycast against the same static geometry on every
     /// machine. No Time, no Random.
