@@ -1,11 +1,11 @@
 using UnityEngine;
 
 /*
- * Makes a body materialise after a teleport -- and, since 2026-12-29, the
- * casting hand too, which is the only way the effect is visible on yourself.
- * Chris: "can we not see the hand disolve when he holds it up?" In first
- * person your own body is shadows-only, so your own dissolve was something
- * only other players ever saw.
+ * Makes a body materialise after a teleport.
+ *
+ * Your own, in first person, is not what you see: this body is shadows-only
+ * there. The hand you throw out carries the same effect where you can watch
+ * it -- see ViewCastHand, which does its own curve through the same writer.
  *
  * Chris's dissolve, from the price-ceiling project, driven by the thing it was
  * asked for: "the disolve is on all objects when they teleport".
@@ -24,16 +24,10 @@ using UnityEngine;
  * every write is silently ignored, so this is safe to leave on a body whose
  * material has not been switched over.
  *
- * Everything goes through a MaterialPropertyBlock. Bodies share their
- * materials -- one per team colour, not one per player -- so writing to the
- * material would dissolve every body of that colour at once, and assigning to
- * renderer.material in play mode leaks a fresh clone per body per cast.
- *
- * _Origin is why this component exists at all rather than the shader doing it
- * alone. The mannequin is forty-odd primitives parented to bones, each with
- * its own object space, so the shader works in world space minus the body's
- * own origin -- and only something on the body knows where that is. It has to
- * be written every frame of the effect, because the body moves.
+ * The writing itself is DissolveWriter's, which this shares with
+ * ViewCastHand -- read that file for why it goes through a
+ * MaterialPropertyBlock and what _Origin is for. What is left here is the
+ * trigger and the curve.
  */
 [DefaultExecutionOrder(90)]
 public class BodyDissolve : MonoBehaviour
@@ -46,8 +40,8 @@ public class BodyDissolve : MonoBehaviour
     [SerializeField]
     private Transform origin;
 
-    [Tooltip("Watched for casts. Optional: left empty, this dissolves nothing on its own and waits to be told by Play. That is how the casting hand uses it -- the hand is only on screen for a third of a second and has to be timed to the gesture rather than to the cast.")]
-    [SerializeField]
+    [Tooltip("Watched for casts. Without it nothing ever triggers.")]
+    [SerializeField, Required]
     private AbilityLoadout loadout;
 
     [Tooltip("How long the body takes to come back, in seconds. Shorter than the streak's fade, so the body is whole again before the effect marking where it came from has gone.")]
@@ -58,8 +52,7 @@ public class BodyDissolve : MonoBehaviour
     [SerializeField, Range(0f, 1f)]
     private float startAt = 0.92f;
 
-    private Renderer[] renderers;
-    private MaterialPropertyBlock block;
+    private DissolveWriter writer;
 
     /// Counts down from dissolveIn. Infinity means nothing is running, which
     /// is deliberately not zero: zero is a valid "fully solid" that still
@@ -67,15 +60,10 @@ public class BodyDissolve : MonoBehaviour
     private float remaining = Mathf.Infinity;
 
     private int seenCasts;
-    private bool dirty;
-
-    private static readonly int DissolveId = Shader.PropertyToID("_Dissolve");
-    private static readonly int OriginId = Shader.PropertyToID("_Origin");
 
     private void Awake()
     {
-        if (body != null)
-            renderers = body.GetComponentsInChildren<Renderer>(true);
+        writer = new DissolveWriter(body);
 
         if (origin == null)
             origin = transform;
@@ -94,16 +82,6 @@ public class BodyDissolve : MonoBehaviour
         remaining = Mathf.Infinity;
         Write(0f);
     }
-
-    /// Start the effect now, without waiting to see a cast.
-    ///
-    /// For something whose timing is not the cast's. ViewCastHand calls it:
-    /// the hand has to be whole by the time it is at full reach, which is a
-    /// sixth of a second, where a body has the streak's whole fade to
-    /// assemble in. Restarting mid-effect is deliberate and correct -- two
-    /// casts in quick succession should each put the hand back together, not
-    /// leave the second one half-built.
-    public void Play() => remaining = dissolveIn;
 
     private void LateUpdate()
     {
@@ -124,7 +102,7 @@ public class BodyDissolve : MonoBehaviour
         {
             // One last write after an effect ends, then stop touching the
             // renderers every frame for the rest of the round.
-            if (dirty)
+            if (writer != null && writer.Dirty)
                 Write(0f);
 
             return;
@@ -146,27 +124,6 @@ public class BodyDissolve : MonoBehaviour
         Write(startAt * (1f - t) * (1f - t));
     }
 
-    private void Write(float dissolve)
-    {
-        if (renderers == null)
-            return;
-
-        block ??= new MaterialPropertyBlock();
-
-        Vector3 o = origin != null ? origin.position : transform.position;
-
-        for (int i = 0; i < renderers.Length; i++)
-        {
-            Renderer r = renderers[i];
-            if (r == null)
-                continue;
-
-            r.GetPropertyBlock(block);
-            block.SetFloat(DissolveId, dissolve);
-            block.SetVector(OriginId, new Vector4(o.x, o.y, o.z, 0f));
-            r.SetPropertyBlock(block);
-        }
-
-        dirty = dissolve > 0f;
-    }
+    private void Write(float dissolve) =>
+        writer?.Write(origin != null ? origin.position : transform.position, dissolve);
 }

@@ -207,28 +207,48 @@ pull, and nothing to land while a bot runs about.
     Wired Reflexes is a wire in your spine and already says so with the view
     opening up and the edges going dark. One comparison to change if that is
     too fine a distinction in play.
-  - **The cost, and how Chris got rid of it an hour later.** Switching the
+  - **The cost, and how Chris got rid of it the same day.** Switching the
     blink to first person meant you no longer saw your *own* dissolve, because
     in first person your own body is shadows-only — it was something only
     other players ever saw on you. Chris: *"can we not see the hand disolve
-    when he holds it up?"* So **the hand dissolves**. It assembles itself on
-    the way up and is whole by the time it is at full reach, which puts the
-    effect back in first person on the one thing you are actually looking at.
-    Better than what it replaced: at arm's length you can see the burning edge
-    and the sparkles, where a whole body across the room is mostly silhouette.
-  - **The hand's dissolve is a second `BodyDissolve`, on the camera pivot.**
-    Two things worth keeping about that:
-    - **On the pivot, not on the hand.** `ViewCastHand` deactivates the hand
-      between casts, so a dissolve living on it would be switched off at
-      exactly the moment it is asked to start.
-    - **No loadout of its own; `ViewCastHand` calls `Play()`.** The hand's
-      timing is the gesture's — 0.16 s, finishing at full reach — not the
-      cast's 0.3 s, and one driver means the two cannot disagree about which
-      casts the hand even comes out for. `BodyDissolve`'s `loadout` is
-      optional now for exactly this.
-    - `startAt` is 1 where a body's is 0.92. A body that starts completely
-      absent reads as a spawn rather than an arrival; the hand genuinely was
-      not there a moment ago.
+    when he holds it up?"* So the hand carries it. Better than what it
+    replaced: at arm's length the burning edge and the sparkles are legible,
+    where a whole body across the room is mostly silhouette.
+  - **Five beats, and Chris wrote the order:** *"starting the teleport should
+    show the hand, after you see the palm of the hand it should disolve then
+    teleport, you could see the hand going back to normal for the reverse
+    disolve"*. So: raise, show, fade, return, lower. The hand is **still**
+    while it burns — a hand that moved through the effect reads as two things
+    happening rather than one thing happening to it.
+  - **One beat in that list is a lie, and it is worth knowing which.** The
+    teleport does not happen between the fade and the return. It has already
+    happened, on the tick the press landed, before the gesture started.
+    Putting it where Chris describes means the cast *waiting* for the
+    gesture — a cast time — which is a rule change in the simulation, new
+    networked state and a protocol bump, not something presentation can do on
+    its own. The `gone` beat exists and is where a cast time would slot in,
+    which is why it is a named field with its own duration rather than zero.
+  - **The dissolve writing is `DissolveWriter` now**, a plain class rather
+    than a component, shared by `BodyDissolve` and `ViewCastHand`. The second
+    `BodyDissolve` on the camera pivot is gone with it, and so is the
+    awkwardness that made it sit there — a MonoBehaviour on the hand would be
+    deactivated with the hand at exactly the moment it was asked to start.
+    The split that is left is the clean one: one way of writing `_Dissolve`
+    and `_Origin`, two curves. A body only ever dissolves **in**, because a
+    teleport moves it between two ticks and there is no interval to dissolve
+    away in; the hand has an interval, because the hand is not where the body
+    is going.
+  - **The thumb is on −x, and that is the only part that says which hand it
+    is.** Held palm-toward-you with the fingers up, a right hand has its thumb
+    on your left. It was on +x and read as a left hand — the kind of thing
+    nobody can name but everybody sees. Chris: *"i think its its the right
+    hand then it should be a bit further right as it felt a bit central"*, so
+    it moved to +0.17 in the pivot's space too.
+  - **Palm toward you, not fingers forward.** Chris: *"it should be showing
+    you the palm of the hand not pointing forward"*. The hand's own axes are
+    palm-normal along Y and fingers along Z, so a quarter turn back about X is
+    what turns a hand lying flat into one held up facing you — `castRotation`
+    is −82° there.
   - **Every number in the dissolve is in metres, and a hand is not a body.**
     A separate `Hand.mat`, because at the body's `_NoiseScale` of 6 one noise
     cell is about 17 cm — a whole hand sits inside one and simply pops — and
@@ -238,9 +258,10 @@ pull, and nothing to land while a bot runs about.
   - On the networked body the hand is the **only** viewmodel there has ever
     been: that body has no weapon model at all, and the muzzle is computed
     from the position and the networked aim.
-  **Needs a rebuild** for the hand, its material and its dissolve. `onBlink`
-  is patched into both prefabs, so the camera stops pulling back immediately
-  either way.
+  **Needs rebuilding again** after the five beats: the thumb moved, so the
+  geometry changed, and the pivot lost a component. Both arenas were rebuilt
+  once on 2026-12-29 for the first version of the hand, which is the build
+  Chris gave the feedback above from.
 - **A body arrives in a flash now, and leaves embers. 2026-12-29. No protocol
   bump** — all of it presentation. Chris, after going back to the original:
   *"it looks like they include some bright light after it appears, maybe we

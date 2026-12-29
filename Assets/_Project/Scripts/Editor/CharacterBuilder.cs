@@ -348,10 +348,16 @@ public static class CharacterBuilder
         // The thumb, off the side and angled out. Not a knuckle: it does not
         // curl with the others, it is what makes the splayed hand read as
         // open rather than as a paddle.
+        //
+        // On -x, which is what makes this a RIGHT hand. The hand is held palm
+        // toward you with the fingers up, so look at your own right palm: the
+        // thumb is on your left. It was on +x until 2026-12-29 and read as a
+        // left hand, which is the kind of thing nobody can name but everybody
+        // sees. The thumb is the only part that says which hand this is.
         var thumb = new GameObject("Thumb");
         thumb.transform.SetParent(root.transform, false);
-        thumb.transform.localPosition = new Vector3(0.045f, 0f, 0.015f);
-        thumb.transform.localRotation = Quaternion.Euler(0f, 42f, 0f);
+        thumb.transform.localPosition = new Vector3(-0.045f, 0f, 0.015f);
+        thumb.transform.localRotation = Quaternion.Euler(0f, -42f, 0f);
         Box(thumb.transform, new Vector3(0f, 0f, 0.025f), new Vector3(0.02f, 0.02f, 0.05f), mat);
 
         knuckles = found;

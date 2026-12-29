@@ -152,18 +152,19 @@ over the wire. `Update` would be a race that happens to work on the host.
 
 Several components read the body to draw it, and they have to run in this
 order. Most rely on Unity's default, which is arbitrary **across**
-GameObjects. The two that ask for a place explicitly are the two that read a
-transform another component wrote in the same callback: `BodyDissolve` wants
-the body and the hand already moved, and `ViewPerspective` wants the camera
-pivot already placed.
+GameObjects. The three that ask for a place explicitly are the three that
+read a transform another component wrote in the same callback: the two
+dissolve drivers want the thing they are dissolving already moved, because
+`_Origin` is a world position, and `ViewPerspective` wants the camera pivot
+already placed.
 
 | Order | Component | Callback | Why there |
 | --- | --- | --- | --- |
 | default | `CharacterAnimator` | `Update` | sets the pose parameters |
 | default | `PlaceholderPose` | `LateUpdate` | bends the bones from them |
 | default | `AbilityEffects` | `LateUpdate` | needs the body moved first |
-| default | `ViewCastHand` | `LateUpdate` | places the hand, all in local space |
-| **90** | `BodyDissolve` | `LateUpdate` | writes `_Origin`, a world position, so the body and the hand must both have moved first |
+| **90** | `BodyDissolve` | `LateUpdate` | writes `_Origin`, a world position, so the body must have moved first |
+| **90** | `ViewCastHand` | `LateUpdate` | the same, for the hand, which hangs off the camera pivot |
 | **100** | `ViewPerspective` | `LateUpdate` | needs the camera pivot placed first |
 | — | `ViewMotion` | none — called by `ViewPerspective` | both want the same frame's velocity |
 

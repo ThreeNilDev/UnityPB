@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /*
- * The hand you throw out when you cast, seen from your own eyes.
+ * The hand you hold up when you cast, seen from your own eyes.
  *
  * Chris, after going back to the original on 2026-12-29: "it only looks like
  * that with the sword, when first person it does a hand animation". Shadowrun
@@ -10,9 +10,30 @@ using UnityEngine;
  * in the other one. Our blink pulled the camera back for every cast, which was
  * the wrong half of that -- see ViewPerspective, where onBlink is off now.
  *
- * So this is what replaces it: nothing moves the camera, the off hand comes
- * across the view, splays, and goes. The whole thing is a third of a second,
- * because it is a confirmation that the press landed and not a performance.
+ * It is also the only place you ever see the dissolve on yourself. In first
+ * person your own body is shadows-only, so the body's own dissolve is
+ * something only other players ever watch happen to you. At arm's length the
+ * burning edge and the sparkles are actually legible, where a whole body
+ * across the room is mostly silhouette.
+ *
+ * **Five beats, in this order**, which is Chris's: "starting the teleport
+ * should show the hand, after you see the palm of the hand it should disolve
+ * then teleport, you could see the hand going back to normal for the reverse
+ * disolve".
+ *
+ *   raise    the hand comes up, solid, and turns its palm toward you
+ *   show     held still, so there is a moment where it is just a hand
+ *   fade     it burns away to nothing
+ *   return   it burns back, the same dissolve run backwards
+ *   lower    it drops out of the bottom of the view, solid again
+ *
+ * **One thing in that list is a lie and it is worth knowing which.** The
+ * teleport does not happen between `fade` and `return`; it has already
+ * happened, on the tick the press landed, before any of this started. Putting
+ * it where Chris describes would mean the cast *waiting* for the gesture,
+ * which is a rule change in the simulation and not a thing presentation can
+ * do on its own. The gesture is built so that the beat is there to drop a
+ * cast time into if that is ever wanted.
  *
  * Presentation only. It reads the loadout's cast counter and writes nothing
  * back, exactly like AbilityEffects and BodyDissolve, and the game is
@@ -31,10 +52,14 @@ using UnityEngine;
  * the root composes instead: in third person the renderers are off, so a cast
  * shows nothing; in first person they are on, so it shows.
  *
- * Local transforms only, so it needs no execution order. Everything it writes
- * is relative to the camera pivot, which whoever owns the pivot has already
- * placed by the time anything is drawn.
+ * The transform writes are all local and would not care when they ran. The
+ * dissolve write does: _Origin is a world *position*, and the hand hangs off
+ * the camera pivot, which PlayerLook and NetPlayer move in their own
+ * LateUpdate at the default order. Read a frame too early it is last frame's
+ * pivot, and the noise pattern crawls across the hand whenever you turn. So
+ * this sits at 90 beside BodyDissolve, and for the same reason.
  */
+[DefaultExecutionOrder(90)]
 public class ViewCastHand : MonoBehaviour
 {
     [Tooltip("The cast counter to watch. Found beside this component if left empty.")]
@@ -49,58 +74,71 @@ public class ViewCastHand : MonoBehaviour
     [SerializeField]
     private Camera view;
 
-    [Tooltip("Optional. The hand's own dissolve, started as the gesture starts so the hand assembles itself on the way up. Chris: \"can we not see the hand disolve when he holds it up?\" -- in first person your own body is shadows-only, so this is the only place you ever see your own. It is a BodyDissolve with no loadout of its own, driven from here, because the hand's timing is the gesture's and not the cast's.")]
-    [SerializeField]
-    private BodyDissolve dissolve;
-
-    [Tooltip("The knuckles, one per finger. Rotated from curled to splayed as the hand goes out. Optional: without them the hand still travels, it just does not open.")]
+    [Tooltip("The knuckles, one per finger. Rotated from curled to splayed as the hand comes up. Optional: without them the hand still travels, it just does not open.")]
     [SerializeField]
     private Transform[] knuckles;
 
     [Header("Where it goes")]
-    [Tooltip("Where the hand sits at the start of the gesture, in the pivot's space. Low and back, just out of the bottom of the view.")]
+    [Tooltip("Where the hand sits at the start and end of the gesture, in the pivot's space. Low and to the right, just out of the bottom of the view.")]
     [SerializeField]
-    private Vector3 restPosition = new Vector3(-0.17f, -0.26f, 0.12f);
+    private Vector3 restPosition = new Vector3(0.24f, -0.3f, 0.1f);
 
-    [Tooltip("Where it reaches, in the pivot's space. Across the middle of the view and well in front of the near clip plane.")]
+    [Tooltip("Where it is held, in the pivot's space. To the right of centre, because it is the right hand: Chris, after watching it, \"i think its its the right hand then it should be a bit further right as it felt a bit central\".")]
     [SerializeField]
-    private Vector3 castPosition = new Vector3(-0.1f, -0.1f, 0.42f);
+    private Vector3 castPosition = new Vector3(0.17f, -0.07f, 0.36f);
 
-    [Tooltip("How the hand is held at the start, in degrees. Angled down and in, as if it were by your side.")]
+    [Tooltip("How the hand is held at the start, in degrees. Angled down and away, as if it were by your side.")]
     [SerializeField]
-    private Vector3 restRotation = new Vector3(55f, 25f, 0f);
+    private Vector3 restRotation = new Vector3(-20f, 30f, 10f);
 
-    [Tooltip("How it is held at full reach, in degrees. Palm out, toward where you are going.")]
+    [Tooltip("How it is held while you look at it, in degrees. Palm toward you and fingers up -- Chris: \"it should be showing you the palm of the hand not pointing forward\". The hand's own axes are palm-normal along Y and fingers along Z, so a quarter turn back about X is what turns a hand lying flat into one held up facing you.")]
     [SerializeField]
-    private Vector3 castRotation = new Vector3(-8f, 8f, 0f);
+    private Vector3 castRotation = new Vector3(-82f, 12f, 8f);
 
-    [Tooltip("How far the fingers are curled in at rest, in degrees. They open to nothing at full reach, which is the splay in the original.")]
+    [Tooltip("How far the fingers are curled in at the start, in degrees. They open to nothing by the time the hand is up, which is the splay in the original.")]
     [SerializeField]
     private float curl = 70f;
 
     [Header("Timing")]
-    [Tooltip("Seconds to throw the hand out. Fast: this is a reflex, and anything slower reads as reaching for something.")]
+    [Tooltip("Seconds to bring the hand up. Fast: this is a reflex, and anything slower reads as reaching for something.")]
     [SerializeField]
-    private float throwOut = 0.07f;
+    private float raise = 0.08f;
 
-    [Tooltip("Seconds held at full reach.")]
+    [Tooltip("Seconds held still, solid, before anything happens to it. This is the beat Chris asked for -- \"after you see the palm of the hand\" -- and without it the dissolve starts before the eye has found the hand at all.")]
     [SerializeField]
-    private float hold = 0.09f;
+    private float show = 0.1f;
 
-    [Tooltip("Seconds to bring it back. Slower than it went out, so the gesture has a shape rather than snapping both ways.")]
+    [Tooltip("Seconds to burn away to nothing.")]
     [SerializeField]
-    private float pullBack = 0.17f;
+    private float fade = 0.12f;
+
+    [Tooltip("Seconds fully gone, between the two halves of the dissolve. Short, but not nothing: it is what makes them read as out and back rather than as one flicker. This is also where a cast time would put the teleport, if the cast is ever made to wait.")]
+    [SerializeField]
+    private float gone = 0.04f;
+
+    [Tooltip("Seconds to burn back -- the reverse dissolve. Longer than the fade, because a thing assembling is worth more time than a thing leaving.")]
+    [SerializeField]
+    private float returning = 0.15f;
+
+    [Tooltip("Seconds to lower it out of view, solid. Slower than it came up, so the gesture has a shape rather than snapping both ways.")]
+    [SerializeField]
+    private float lower = 0.14f;
 
     /// Seconds into the gesture, or past the end when nothing is running.
     private float age = Mathf.Infinity;
     private int seenCasts;
 
-    private float Length => throwOut + hold + pullBack;
+    private DissolveWriter writer;
+
+    private float Length => raise + show + fade + gone + returning + lower;
 
     private void Awake()
     {
         if (loadout == null)
             loadout = GetComponent<AbilityLoadout>();
+
+        if (hand != null)
+            writer = new DissolveWriter(hand.gameObject);
     }
 
     private void OnEnable()
@@ -140,6 +178,10 @@ public class ViewCastHand : MonoBehaviour
 
         hand.gameObject.SetActive(true);
         Place(Reach(age));
+
+        // Last, and after Place: _Origin is a world position, so the hand has
+        // to be where it is going to be before it is read.
+        writer?.Write(hand.position, Dissolve(age));
     }
 
     /// The counter is watched rather than subscribed to, for the reason
@@ -156,38 +198,61 @@ public class ViewCastHand : MonoBehaviour
 
         seenCasts = casts;
 
-        if (loadout.LastActivatedKind != AbilityKind.Magic)
-            return;
-
-        age = 0f;
-
-        // Started here rather than letting the dissolve watch the loadout
-        // itself, so the two can never disagree about whether this cast was
-        // one the hand comes out for.
-        if (dissolve != null)
-            dissolve.Play();
+        if (loadout.LastActivatedKind == AbilityKind.Magic)
+            age = 0f;
     }
 
-    /// 0 at the hip, 1 at full reach.
+    /// 0 by your side, 1 held up in front of you.
     ///
-    /// Out on a cubic ease so it arrives rather than stopping dead, back on a
-    /// plain curve because a hand being lowered is not the interesting half.
+    /// It reaches 1 before the dissolve starts and stays there until the
+    /// dissolve has finished, so the hand is still while it is burning. A hand
+    /// that moved through the effect would read as two things happening rather
+    /// than one thing happening to it.
+    ///
+    /// Up on a cubic ease so it arrives rather than stopping dead; down on a
+    /// plain curve, because a hand being lowered is not the interesting half.
     private float Reach(float t)
     {
-        if (t < throwOut)
+        if (t < raise)
         {
-            float k = throwOut > 0.0001f ? t / throwOut : 1f;
+            float k = raise > 0.0001f ? t / raise : 1f;
             float inverse = 1f - k;
             return 1f - inverse * inverse * inverse;
         }
 
-        t -= throwOut;
-        if (t < hold)
+        float untilLower = raise + show + fade + gone + returning;
+        if (t < untilLower)
             return 1f;
 
-        t -= hold;
-        float back = pullBack > 0.0001f ? t / pullBack : 1f;
-        return Mathf.Clamp01(1f - back * back);
+        float k2 = lower > 0.0001f ? (t - untilLower) / lower : 1f;
+        return Mathf.Clamp01(1f - k2 * k2);
+    }
+
+    /// 0 solid, 1 gone.
+    ///
+    /// Out and back, which is the whole of what Chris asked for and the
+    /// opposite of what a body does. A body only ever dissolves *in*, because
+    /// a teleport moves it between two ticks and there is no interval to
+    /// dissolve away in -- see BodyDissolve. The hand has an interval, because
+    /// the hand is not where the body is going.
+    private float Dissolve(float t)
+    {
+        t -= raise + show;
+        if (t <= 0f)
+            return 0f;
+
+        if (t < fade)
+            return fade > 0.0001f ? t / fade : 1f;
+
+        t -= fade;
+        if (t < gone)
+            return 1f;
+
+        t -= gone;
+        if (t < returning)
+            return returning > 0.0001f ? 1f - t / returning : 0f;
+
+        return 0f;
     }
 
     private void Place(float reach)
@@ -199,19 +264,25 @@ public class ViewCastHand : MonoBehaviour
         if (knuckles == null)
             return;
 
-        // Curled at the hip and open at full reach. One angle for all of them:
-        // the fingers differ by where they are on the palm, not by how far
-        // they bend, and five separate curves would be five numbers to tune
-        // for something on screen for a fifth of a second.
+        // Curled by your side and open once it is up. One angle for all of
+        // them: the fingers differ by where they are on the palm, not by how
+        // far they bend, and five separate curves would be five numbers to
+        // tune for something on screen for half a second.
         Quaternion bend = Quaternion.Euler(curl * (1f - reach), 0f, 0f);
         for (int i = 0; i < knuckles.Length; i++)
             if (knuckles[i] != null)
                 knuckles[i].localRotation = bend;
     }
 
-    /// Out of the way, and out of the renderer's hands entirely.
+    /// Out of the way, solid, and out of the renderer's hands entirely.
     private void Rest()
     {
+        // Solid first, while the renderers can still be written to. A hand
+        // deactivated mid-fade comes back half-dissolved otherwise, and the
+        // next cast opens on a hand with a hole in it.
+        if (writer != null && writer.Dirty && hand != null)
+            writer.Write(hand.position, 0f);
+
         if (hand != null && hand.gameObject.activeSelf)
             hand.gameObject.SetActive(false);
     }

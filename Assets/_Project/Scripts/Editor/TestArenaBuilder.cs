@@ -1038,32 +1038,16 @@ public static class TestArenaBuilder
             // rather than beside the gun arm above because the perspective
             // has to be told about it in the same breath -- it owns whether
             // the hand is allowed to draw, and ViewCastHand owns whether it
-            // is there at all.
+            // is there at all. ViewCastHand does its own dissolve on it, with
+            // the same writer BodyDissolve uses but its own curve -- out and
+            // back where a body only ever comes in.
             Transform castHand = CharacterBuilder.MakeCastHand(
                 pivot, EffectAssets.HandMaterial(), out Transform[] knuckles);
-
-            // The hand's own dissolve, so it assembles itself on the way up.
-            // On the pivot and not on the hand: ViewCastHand deactivates the
-            // hand between casts, and a dissolve that goes with it would be
-            // switched off at exactly the moment it is asked to start. The
-            // pivot is always there. No loadout -- ViewCastHand drives it, so
-            // the two cannot disagree about which casts the hand comes out
-            // for.
-            BodyDissolve handDissolve = pivot.gameObject.AddComponent<BodyDissolve>();
-            Set(handDissolve, "body", castHand.gameObject);
-            Set(handDissolve, "origin", castHand);
-            Set(handDissolve, "dissolveIn", 0.16f);
-
-            // Fully gone, where a body is only almost gone. A body that starts
-            // completely absent reads as a spawn rather than an arrival, but
-            // the hand genuinely was not there a moment ago.
-            Set(handDissolve, "startAt", 1f);
 
             ViewCastHand hand = root.AddComponent<ViewCastHand>();
             Set(hand, "loadout", loadout);
             Set(hand, "hand", castHand);
             Set(hand, "view", camera);
-            Set(hand, "dissolve", handDissolve);
             SetArray(hand, "knuckles", knuckles);
 
             ViewPerspective perspective = root.AddComponent<ViewPerspective>();
