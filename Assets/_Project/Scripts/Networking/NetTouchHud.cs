@@ -139,9 +139,11 @@ public class NetTouchHud : MonoBehaviour
         LookArea = BuildLookArea(root);
         Stick = BuildStick(root);
 
-        Fire = BuildButton(root, "Fire Button", new Vector2(1f, 0f), new Vector2(150f, 150f), new Vector2(-40f, 40f));
-        Jump = BuildButton(root, "Jump Button", new Vector2(1f, 0f), new Vector2(110f, 110f), new Vector2(-60f, 210f));
-        Crouch = BuildButton(root, "Crouch Button", new Vector2(0f, 0.5f), new Vector2(120f, 120f), new Vector2(40f, 0f));
+        // Sizes and offsets come from TouchLayout, shared with the HUD
+        // TestArenaBuilder lays out, so the two screens cannot drift apart.
+        Fire = BuildButton(root, "Fire Button", new Vector2(1f, 0f), TouchLayout.FireSize, TouchLayout.FireOffset);
+        Jump = BuildButton(root, "Jump Button", new Vector2(1f, 0f), TouchLayout.JumpSize, TouchLayout.JumpOffset);
+        Crouch = BuildButton(root, "Crouch Button", new Vector2(0f, 0.5f), TouchLayout.CrouchSize, TouchLayout.CrouchOffset);
 
         Controls = canvasObject.AddComponent<TouchControls>();
         RuntimeWire.Set(Controls, "mode", mode);
@@ -185,7 +187,7 @@ public class NetTouchHud : MonoBehaviour
         handle.anchorMin = new Vector2(0.5f, 0.5f);
         handle.anchorMax = new Vector2(0.5f, 0.5f);
         handle.pivot = new Vector2(0.5f, 0.5f);
-        handle.sizeDelta = new Vector2(80f, 80f);
+        handle.sizeDelta = TouchLayout.StickHandleSize;
 
         Image handleImage = handle.gameObject.AddComponent<Image>();
         handleImage.color = handleColour;

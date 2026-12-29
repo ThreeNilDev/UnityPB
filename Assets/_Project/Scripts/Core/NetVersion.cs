@@ -100,7 +100,17 @@ public static class NetVersion
     /// after the fact and read only by AbilityEffects and CharacterAnimator,
     /// neither of which can touch the simulation. It is on this list because
     /// the layout rule is about bytes, not about intent.
-    public const int Protocol = 8;
+    ///
+    /// 9: bodies come back. NetRespawn adds one [Networked] value, the tick a
+    /// body returns on, so a client can draw the countdown rather than
+    /// staring at a corpse. A new [Networked] property is a changed layout.
+    ///
+    /// The simulation changed too, and more than the layout did: an
+    /// eliminated body is now moved and healed by the host a few seconds
+    /// later, and a body below the floor is eliminated rather than falling
+    /// for ever. A peer on 8 would go on predicting a body lying where it
+    /// died while the host had already stood it up somewhere else.
+    public const int Protocol = 9;
 
     /// A session name nobody on another protocol can find. Keep every
     /// StartGameArgs.SessionName going through here rather than passing a

@@ -1,7 +1,7 @@
 # The network layers: what lives where, and what is on the wire
 
 The quick reference for two questions: **which half of this do I change**, and
-**do I have to bump the protocol**. Written 2026-12-29, at **protocol 8**.
+**do I have to bump the protocol**. Written 2026-12-29, at **protocol 9**.
 Ways to make the arrangement simpler are at the end, under
 [Options from here](#options-from-here).
 
@@ -23,7 +23,7 @@ nothing to do with Unity's physics layers, `Body` and `Hitbox`.)
 | --- | --- | --- | --- |
 | Movement and look | decides | guesses ahead | drawn |
 | Shots in the air | decides | guesses ahead | drawn |
-| Damage and health | decides | waits to be told | waits to be told |
+| Damage, health and respawning | decides | waits to be told | waits to be told |
 | Ability casts | decides | waits to be told | waits to be told |
 | Speed and jump boosts from abilities | decides | re-applied locally, because movement is guessed | not needed |
 
@@ -64,8 +64,8 @@ There are two reasons:
 
 ## "Net" in the name does not mean "on the wire"
 
-Twelve files in `Scripts/Networking` start with `Net`. **Five** of them define
-what is sent: four carry state from the host, and `NetInput` carries input to
+Thirteen files in `Scripts/Networking` start with `Net`. **Six** of them define
+what is sent: five carry state from the host, and `NetInput` carries input to
 it. The other seven are ordinary components that only make sense while a
 session is running.
 
@@ -75,6 +75,7 @@ session is running.
 | `NetHealth` | `NetInputCollector` — gathers input for the tick |
 | `NetMarker` | `NetLauncher` — starts and joins sessions |
 | `NetAbilityLoadout` | `NetLobbyUI`, `NetPlayerHud`, `NetTestHud`, `NetTouchHud` — screens |
+| `NetRespawn` | |
 | `NetInput` — the input struct and its button bits | |
 
 Changing something in the right-hand column does not change the *format*. It
@@ -95,6 +96,9 @@ the body, for instance. See the bump rules below.
 rules: movement was rewritten on Simple KCC rather than ported. A change to
 how movement feels has to be made in both.
 
+`NetRespawn` has no plain twin. It is a stopgap that sends the tick a body
+comes back on, until rounds take that decision over.
+
 There is one more pair, and it sends nothing. An ability needs to ask its body
 questions ("are you grounded?") and tell it things ("move here"), and the two
 kinds of body are built from different components. So `AbilityLoadout` and
@@ -111,7 +115,7 @@ first, not in the ability.
 
 ## Everything on the wire today
 
-This is everything our own code sends at protocol 8. If something is not here,
+This is everything our own code sends at protocol 9. If something is not here,
 it is not synchronised, and two machines may disagree about it. The one thing
 sent that is not ours is position and look, which Simple KCC sends itself.
 
@@ -123,8 +127,8 @@ than how many values there are**. That is the last column.
 | Where | Property | Type | Why it travels | Changes |
 | --- | --- | --- | --- | --- |
 | `NetPlayer` | `PreviousButtons` | `NetworkButtons` | to tell a new press from a held button, even on a tick that is run again | on press or release |
-| `NetHealth` | `Points` | `float` | the host does the arithmetic | when hurt or healed |
-| `NetHealth` | `Eliminated` | `bool` | asked inside a tick, so it must rewind | once |
+| `NetHealth` | `Points` | `float` | the host does the arithmetic | when hurt, healed or respawned |
+| `NetHealth` | `Eliminated` | `bool` | asked inside a tick, so it must rewind | on going out or coming back |
 | `NetMarker` | `Shots` | `NetworkArray<Shot>` ×32 | the shots in the air | twice per shot |
 | `NetMarker` | `NextFireTime` | `float` | when the trigger may go again | once per shot |
 | `NetMarker` | `FiredCount`, `StruckCount`, `LandedCount`, `DroppedCount` | `int` ×4 | diagnostics only, for `NetTestHud` | per shot |
@@ -132,6 +136,7 @@ than how many values there are**. That is the last column.
 | `NetAbilityLoadout` | `ActiveSlots` | `int` bitmask | which slots are running | on start or stop |
 | `NetAbilityLoadout` | `Casts` | `int` | that a cast happened, so it can be drawn | once per cast |
 | `NetAbilityLoadout` | `CastSlot` | `int` | which slot it came from | once per cast |
+| `NetRespawn` | `RespawnTick` | `int` | the tick a body comes back on, for the countdown | twice per death |
 
 `Shot` is three fields: `Origin`, `Velocity` and `FireTick`. Where the ball is
 now is worked out from those on every machine, so a shot in mid-air costs
@@ -234,7 +239,7 @@ If either is yes, bump.
 **No** for anything one machine decides alone: HUD, menus, colours, the
 catalogue, editor tooling, effects, animation, the hit-zone view.
 
-The guard is `NetVersion.Session()`, which appends `#p8` to the session name,
+The guard is `NetVersion.Session()`, which appends `#p9` to the session name,
 so builds on different protocols are in different rooms and never meet. There
 is no error message: if two builds cannot see each other, compare the protocol
 number on the two screens first. Photon's own app version is still not set —
@@ -255,6 +260,7 @@ desync. **Bump freely.**
 | 6 | abilities: three new `NetButton` bits, two new values per body |
 | 7 | a body that is out stops acting — layout untouched, tick behaviour changed on both sides |
 | 8 | `Casts` and `CastSlot`, so a machine that did not simulate a cast can still draw it |
+| 9 | `NetRespawn`: bodies come back a few seconds after going out, and falling out of the world counts as going out |
 
 5 and 7 are the ones worth remembering: **neither changed a single byte of
 the layout**, and both still needed a bump, because what a tick *does*
@@ -264,8 +270,7 @@ changed on both sides.
 
 `NetworkArena` has no match layer at all. None of this exists there:
 
-- rounds, the round clock, teams, the roster, win conditions;
-- respawning — an eliminated body stays frozen where it fell;
+- rounds, the round clock, teams, the roster, win conditions, score;
 - stances (crouch is a *button*, not a stance) and cover;
 - bots;
 - splats from shots a machine did not simulate;
@@ -274,6 +279,10 @@ changed on both sides.
 The `NetPlayer` prefab has no `Combatant`, no `Team` and no
 `EliminationHandler`, which is why `TeamId.None` applies and anybody can
 eliminate anybody.
+
+Respawning **is** in, as of protocol 9, and is deliberately not rounds:
+`NetRespawn` waits a few seconds and puts the body back. When rounds arrive
+they take that decision over.
 
 Also deferred on purpose: **a client does not predict its own casts.** You
 press teleport, the host hears it, the host moves you, and you find out one
@@ -285,10 +294,9 @@ same essence again on every re-simulation. Option 3 below is the way out.
 
 **The starting point is sound, and keeping it is a real option.** Host
 decides, client guesses its own movement and shots, and a small set of values
-is sent. There are no RPCs, and essence is the only value of ours that
-changes every tick. What grows is
-the number of *pairs*: each new system adds a plain component, a networked
-twin, and copying between them. "Simpler" here means fewer values sent, fewer
+is sent. There are no RPCs, and essence is the only value of ours that changes
+every tick. What grows is the number of *pairs*: each new system adds a plain
+component, a networked twin, and copying between them. "Simpler" here means fewer values sent, fewer
 code paths, and fewer twins.
 
 | # | Option | What gets simpler | What it costs | Bump | Verdict |
@@ -320,7 +328,7 @@ every frame, so looking round need not wait for a tick.
 
 Two things to get right. `Aim` is read back *from* the body today, so swapping
 the call alone would leave the view frozen; the collector has to own the angle
-first. And if the host turns a body, at a spawn or a respawn, the collector
+first. And when the host turns a body, as `NetRespawn` does, the collector
 has to be told, or the next input turns it straight back.
 
 ### 3. Load, run, save
@@ -385,11 +393,12 @@ Worth asking again only if the match layer turns out to need many more twins.
 
 ### Keeping the next systems small
 
-Rounds, teams and respawning are next, and they decide how big this gets.
+Rounds and teams are next, and they decide how big this gets.
 Before adding a `[Networked]` value, ask in this order:
 
 1. Can every machine work it out from something already sent? Do not send it.
-2. Is it a clock? Send the tick it started on, not the time left.
+2. Is it a clock? Send the tick it starts or ends on, not the time left, as
+   `RespawnTick` does.
 3. Did something happen that others must *see*? Send a counter, like `Casts`.
 4. Otherwise send the result, and only the host writes it.
 

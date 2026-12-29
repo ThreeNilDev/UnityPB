@@ -174,8 +174,32 @@ pull, and nothing to land while a bot runs about.
   prefab nor the `Paintball` prefab has a collider, so paint cannot block
   later shots and shots cannot hit each other's balls.
   Not in `NetworkArena` at all: stances, cover, the state machine, rounds,
-  bots, respawning, teams. The health bar and the essence meter are in, as
+  bots, teams. Respawning is, as of protocol 9, and is deliberately not
+  rounds. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
+- **Bodies come back, and teleport stops dropping you out of the world.
+  2026-12-29. Protocol 9.** Three things Chris reported after playing:
+  - *"when a player is out they are unable to move or shot but nothing happens
+    in the game and the player has to leave to rejoin"* — protocol 7 stopped a
+    dead body acting and nothing had ever been written to start it again.
+    `NetRespawn` waits `respawnDelay` and puts the body back on a spawn point,
+    whole. **It is not rounds** — no teams, no roster, no score — and its
+    header says so; `Revive` is the seam rounds will take over. The HUD draws
+    `OUT — back in 3` off the one new `[Networked]` value, the tick you
+    return on, so being out is a rule with a clock rather than a frozen body.
+  - *"you can fall of the screen quite easy with it"* — `TeleportAbility` goes
+    through walls on purpose, and the arena is a walled box standing in
+    nothing, so eight metres through the perimeter put you in the void.
+    It now requires something to land on within `maxDrop` (16 m) and tries the
+    shorter hops first, so teleporting at a wall stops you short of it.
+    `NetRespawn` also carries `OutOfBounds`'s job for this scene, as a
+    backstop for falling out any other way.
+  - *"make the shoot button bigger on mobile as its a bit awkward to hit"* —
+    150 → 220, with jump and the ability tiles moved up to clear it. The
+    numbers were duplicated in `TestArenaBuilder` and `NetTouchHud`; they are
+    `TouchLayout` now, one copy, which is also what a control-layout editor
+    would write to if that parked idea ever happens.
+  **Both scenes need rebuilding.**
 - **The hit zones are off by default, with a toggle in the menus. 2026-12-29.
   No protocol bump** — a view option, and two machines set differently must
   still agree about the game, which they do: the zones are drawn or not and

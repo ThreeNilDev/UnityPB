@@ -52,6 +52,10 @@ public class TeleportAbility : AbilityData
     [SerializeField]
     private float probeShrink = 0.9f;
 
+    [Tooltip("How far below the destination there still has to be something to land on. 0 switches the check off. Generous on purpose: this is meant to refuse the void outside the map, not to refuse a long drop.")]
+    [SerializeField]
+    private float maxDrop = 16f;
+
     public override bool Activate(ref AbilityContext context)
     {
         IAbilityBody body = context.Body;
@@ -66,6 +70,9 @@ public class TeleportAbility : AbilityData
             if (!body.Fits(candidate, blockers, probeShrink))
                 continue;
 
+            if (!HasFloorUnder(candidate))
+                continue;
+
             // MoveTo forgets the fall as well as moving, so a teleport is
             // also a way to survive a drop.
             body.MoveTo(candidate);
@@ -73,6 +80,42 @@ public class TeleportAbility : AbilityData
         }
 
         return false;
+    }
+
+    /// Is there anything at all to land on below here?
+    ///
+    /// Chris, after playing: "you can fall of the screen quite easy with it".
+    /// Passing through walls is the whole point of this ability, and the
+    /// arena is a walled box standing in nothing -- so eight metres through
+    /// the perimeter wall put you outside the world with no floor under you,
+    /// falling until something fetched you back. That is not a teleport with
+    /// a drawback, it is a teleport that kills you for using it in the
+    /// direction you happened to be running.
+    ///
+    /// So the destination now has to have *something* under it. The shorter
+    /// hops are tried in turn, which means teleporting at a perimeter wall
+    /// stops you short of it rather than refusing outright, and the refusal
+    /// only happens when every distance down to the minimum is over the void.
+    ///
+    /// Deliberately not a "can you survive the fall" check. maxDrop is far
+    /// taller than anything in either scene, so a legitimate drop from the
+    /// top of the test building still passes and still hurts. The one thing
+    /// being refused is the bottomless kind.
+    ///
+    /// Deterministic: a raycast against the same static geometry on every
+    /// machine. No Time, no Random.
+    private bool HasFloorUnder(Vector3 position)
+    {
+        if (maxDrop <= 0f)
+            return true;
+
+        // Started a little above the destination rather than at it. The
+        // body's origin is its feet on the networked body, and a ray that
+        // starts exactly on a surface can miss it.
+        Vector3 from = position + Vector3.up * 0.5f;
+
+        return Physics.Raycast(
+            from, Vector3.down, maxDrop + 0.5f, blockers, QueryTriggerInteraction.Ignore);
     }
 
     /// Up while airborne, down while crouched or prone, and otherwise the way
