@@ -1602,6 +1602,19 @@ public static class TestArenaBuilder
                 + "On touch the GEAR button still will.");
         }
 
+        // The way out, on its own object and its own canvas above everything
+        // else. Until this existed TestArena had no exit at all -- not to the
+        // menu, not out of the process -- so a build that started here could
+        // only be closed with alt+F4, which is the same trap NetworkArena was
+        // in before the lobby grew an Escape handler.
+        //
+        // Like BuyMenu, it lays itself out and only wants its references.
+        var pauseObject = new GameObject("Pause Menu");
+        PauseMenu pauseMenu = pauseObject.AddComponent<PauseMenu>();
+        Set(pauseMenu, "player", player.GetComponent<PlayerInputReader>());
+        Set(pauseMenu, "touchControls", touchControls);
+        Set(pauseMenu, "font", font);
+
         // Bake after everything is placed; only the field's own children count.
         surface.BuildNavMesh();
         string navPath = $"{Root}/Scenes/TestArena_NavMesh.asset";
@@ -1613,13 +1626,17 @@ public static class TestArenaBuilder
 
         // Add ourselves to the build without disturbing what is already
         // there. This used to assign over the whole list, which silently
-        // dropped NetworkArena — and with it the lobby a build boots into,
-        // since that scene is index 0. Appending rather than leading is the
-        // other half of that: NetworkArena keeps the front.
+        // dropped NetworkArena. Appending rather than leading is the other
+        // half of that: the front belongs to Menu.unity, which is the scene
+        // a build boots into and where offline or online is chosen.
         if (EditorBuildSettings.scenes.All(s => s.path != ScenePath))
             EditorBuildSettings.scenes = EditorBuildSettings.scenes
                 .Append(new EditorBuildSettingsScene(ScenePath, true))
                 .ToArray();
+
+        // And make sure the menu is still in front of us, in case this is the
+        // rebuild that follows an older project's saved order.
+        MenuBuilder.AddSceneToBuild();
     }
 
     private static GameObject Body(GameObject prefab, string name, TeamId team, Vector3 position, Material colour, PaintballPool pool, Transform parent)

@@ -127,12 +127,22 @@ public class NetLobbyUI : MonoBehaviour
             new Vector2(-32f, 56f), new Vector2(8f, -206f));
         join.onClick.AddListener(launcher.JoinOnly);
 
+        // Back to the front screen, so this build can go and play offline
+        // instead. It is in the *idle* group rather than beside LEAVE because
+        // this is where you land after a session ends under you -- LEAVE has
+        // its own route to the menu, and the one case that needs a button is
+        // the one where there is no session left to leave.
+        Button menu = MakeButton(idleGroup, "Main Menu", "MAIN MENU", buttonColour, textColour);
+        Anchor(menu.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 1f),
+            new Vector2(-32f, 48f), new Vector2(24f, -274f));
+        menu.onClick.AddListener(launcher.BackToMenu);
+
         // The way out of a standalone build. LEAVE only returns you here, and
         // from here there was nothing at all to press, which is the other
         // half of why alt+F4 was the only exit.
         Button quit = MakeButton(idleGroup, "Quit", "QUIT", buttonColour, textColour);
-        Anchor(quit.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
-            new Vector2(-48f, 48f), new Vector2(24f, -274f));
+        Anchor(quit.GetComponent<RectTransform>(), new Vector2(0.5f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+            new Vector2(-32f, 48f), new Vector2(8f, -274f));
         quit.onClick.AddListener(launcher.Quit);
 
         // --- connected ---
@@ -144,10 +154,12 @@ public class NetLobbyUI : MonoBehaviour
         Anchor(pingLabel.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
             new Vector2(-48f, 32f), new Vector2(24f, -120f));
 
+        // Ends the session and goes back to the front screen in one press,
+        // rather than dropping you in an empty lobby to press something else.
         Button leave = MakeButton(runningGroup, "Leave", "LEAVE", buttonColour, textColour);
         Anchor(leave.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
             new Vector2(-48f, 64f), new Vector2(24f, -206f));
-        leave.onClick.AddListener(launcher.Leave);
+        leave.onClick.AddListener(launcher.LeaveToMenu);
 
         // The discoverable half of the fix. This panel is on screen the whole
         // time you are playing, so it is where somebody finds out that Escape

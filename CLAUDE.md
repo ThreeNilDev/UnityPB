@@ -176,6 +176,12 @@ pull, and nothing to land while a bot runs about.
   Not in `NetworkArena` at all: stances, cover, the state machine, rounds,
   bots, respawning, teams. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
+- **One build plays both. 2026-12-29. No protocol bump** — menus are a single
+  machine's business. A new `Menu.unity` boots the build and offers PLAY
+  OFFLINE, PLAY ONLINE and QUIT; `TestArena` gains a `PauseMenu` and so an
+  exit of any kind for the first time; `NetworkArena`'s LEAVE returns here.
+  The whole of it is in "The three scenes, and getting between them".
+  **Needs `Tools > UnityPB > Rebuild Menu` and a TestArena rebuild.**
 - **Networked bodies are humanoids, not capsules. 2026-12-29. No protocol
   bump** — animation is presentation, the wire format and the simulation are
   both untouched. Chris asked for it after testing: "the players are capsules
@@ -261,11 +267,13 @@ pull, and nothing to land while a bot runs about.
   `RangeBoard` (the two readouts). Test instruments, not gameplay: they read
   `Time.deltaTime` and are not meant to survive a port to Fusion.
 - `Gameplay/UI`: `EssenceMeter`, `AbilitySlotTile`, `RoundTimer`, `BuyMenu`,
-  `ClickRelay`. Touch controls live in `Gameplay/Player` instead, with the
+  `ClickRelay`, `MainMenu` (the front screen) and `PauseMenu` (TestArena's
+  way out). Touch controls live in `Gameplay/Player` instead, with the
   reader that consumes them.
-- `Core`: static `EventBus`, `PaintballPool`, settings, and `NetVersion` —
-  the protocol version, which lives here rather than with the networking so
-  that it exists before the networking does.
+- `Core`: static `EventBus`, `PaintballPool`, settings, `SceneFlow` (the only
+  place that knows the three scene names) and `NetVersion` — the protocol
+  version, which lives here rather than with the networking so that it exists
+  before the networking does.
 - `Debug`: debug menu/HUD panels.
 - All scripts are in `Assembly-CSharp` / `Assembly-CSharp-Editor`; no asmdefs.
 
@@ -274,6 +282,48 @@ session if `Assets/_Project/Scenes/TestArena.unity` is missing, and is skipped
 in batch mode. `Build()` wraps `BuildCore()` in try/catch so a part-way
 failure still reports one readable line.
 
+
+## The three scenes, and getting between them
+
+Added 2026-12-29, because one build could be played offline *or* online and
+never both: a build boots at index 0 and stayed there, with no way to reach
+the other scene and — in `TestArena` — no way out of the process at all.
+
+- **`Menu.unity` is index 0** and `MainMenu` is the whole of it. `MenuBuilder`
+  owns that position: it is the one place that puts a scene at the front, and
+  both arena builders call `MenuBuilder.AddSceneToBuild()` after adding
+  themselves. `NetworkArenaBuilder` used to force *itself* to index 0 on every
+  rebuild; it now claims the front only among the arenas and hands it on.
+- **`SceneFlow` is the only place that knows the scene names**, and it moves
+  between them by **name, never by build index**. An index is a position in a
+  list three builders write to. Fusion is the one exception and has to stay
+  one: `NetLauncher` hands it `SceneRef.FromIndex` of the *active* scene, read
+  at runtime, so it survives any reordering.
+- **Every load is guarded** by `Application.CanStreamedLevelBeLoaded`. A scene
+  missing from Build Settings otherwise throws mid-frame with the old scene
+  already half gone; asking first turns it into one line naming the scene.
+- **The online button is dead rather than absent** when the networking is off.
+  `MainMenu` has no Fusion in it at all — it compiles in the no-Fusion
+  configuration — and asks `SceneFlow.CanLoad` instead, which is false exactly
+  when `UNITYPB_FUSION` is off, because `NetworkArenaBuilder` is itself behind
+  that define and so never builds or registers the scene.
+- **Both ways back share one bargain**, the one `BuyMenu` already struck:
+  opening the menu switches `PlayerInputReader` off, and *its* `OnDisable` is
+  what hands the cursor back and zeroes the move and fire intents. On desktop
+  the cursor is captured while you play, so a menu you cannot point at is a
+  menu you cannot use.
+  - `TestArena`: `PauseMenu` — Escape or Start, or a `MENU` chip top-right on
+    touch only (`GEAR` has top-left). Resume / Main Menu / Quit.
+  - `NetworkArena`: `NetLobbyUI`'s `LEAVE` now calls `NetLauncher.LeaveToMenu`,
+    which shuts the runner down and loads the menu **from `OnShutdown`**, not
+    beside it — Fusion's scene manager owns the loaded scene and must not have
+    it pulled out mid-teardown. An *unexpected* shutdown deliberately stays
+    put, because the status line is the only place the reason is written;
+    there is a `MAIN MENU` button in the idle lobby for that case.
+- **Nothing pauses, despite the name.** Over the wire it cannot — the
+  simulation is the host's — and one scene behaving differently from the other
+  would be worse than neither. Bots and the round clock keep running behind
+  `PauseMenu`.
 
 ## Characters and animation
 

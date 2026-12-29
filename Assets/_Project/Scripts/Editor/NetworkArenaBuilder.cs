@@ -652,15 +652,13 @@ public static class NetworkArenaBuilder
     ///
     /// A build always starts at scene 0, so appending it meant Build And Run
     /// launched TestArena: free roam, no lobby, and nothing to do with the
-    /// networking it was built to test. Testing two peers needs a build, and
-    /// a build is the only way to get a second peer, so the network arena is
-    /// the one that should boot. TestArena is tested in the editor, where
-    /// the build order does not matter.
+    /// networking it was built to test. It no longer boots the build, though:
+    /// Menu.unity does, and from there you pick offline or online, which is
+    /// the whole reason the menu exists. This only claims the front among the
+    /// arenas, and then hands it straight to the menu.
     ///
     /// Any existing entry is dropped first, so rebuilding does not leave a
-    /// duplicate behind. To build the single-player arena instead, drag it
-    /// back to the top in File > Build Settings -- rebuilding the network
-    /// arena will put this in front again.
+    /// duplicate behind.
     private static void AddSceneToBuild()
     {
         EditorBuildSettingsScene[] others =
@@ -669,6 +667,13 @@ public static class NetworkArenaBuilder
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) }
             .Concat(others)
             .ToArray();
+
+        // ...and then let the menu back in front. See the comment above: this
+        // scene led the list because a build could only ever be one thing,
+        // and now the menu is what chooses. Leading here is still right among
+        // the arenas, so that a project with no Menu.unity yet -- a clone
+        // mid-rebuild -- still boots into something that works.
+        MenuBuilder.AddSceneToBuild();
     }
 
     // ---------------------------------------------------------------- helpers

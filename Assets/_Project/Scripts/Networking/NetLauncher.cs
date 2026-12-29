@@ -181,11 +181,7 @@ public class NetLauncher : MonoBehaviour, INetworkRunnerCallbacks
         // shutdown first gives it a reason instead.
         Leave();
 
-#if UNITY_EDITOR
-        UnityEditor.EditorApplication.isPlaying = false;
-#else
-        Application.Quit();
-#endif
+        SceneFlow.Quit();
     }
 
     // ---- what the lobby reads ----
@@ -233,6 +229,36 @@ public class NetLauncher : MonoBehaviour, INetworkRunnerCallbacks
         if (runner != null)
             runner.Shutdown();
     }
+
+    /// Set by LeaveToMenu, read by OnShutdown. The scene load has to wait for
+    /// the shutdown to finish rather than happen beside it: Fusion's own
+    /// scene manager owns the loaded scene, so pulling it out from under a
+    /// runner that is still tearing down is asking for trouble. One flag and
+    /// the callback is the ordering, with no await to get wrong.
+    private bool leavingToMenu;
+
+    /// What LEAVE does: end the session and go back to the front screen.
+    ///
+    /// The distinction OnShutdown then draws is deliberate. Asked for, you
+    /// wanted to leave, so you leave. Not asked for -- a timeout, the host
+    /// going away -- and this scene stays up, because the lobby panel is
+    /// where the reason is written and whisking it away would turn "the host
+    /// quit" into "the game went back to the menu for no reason".
+    public void LeaveToMenu()
+    {
+        if (runner == null)
+        {
+            SceneFlow.LoadMenu();
+            return;
+        }
+
+        leavingToMenu = true;
+        runner.Shutdown();
+    }
+
+    /// For the idle lobby, where there is no session to leave: either you
+    /// never started one, or one ended under you.
+    public void BackToMenu() => SceneFlow.LoadMenu();
 
     // ---- players ----
 
@@ -284,6 +310,15 @@ public class NetLauncher : MonoBehaviour, INetworkRunnerCallbacks
         nextSpawn = 0;
         this.runner = null;
         Cursor.lockState = CursorLockMode.None;
+
+        // Only when it was asked for. An unexpected shutdown leaves you here
+        // instead, because the status line above is the only place the reason
+        // is written -- see LeaveToMenu.
+        if (leavingToMenu)
+        {
+            leavingToMenu = false;
+            SceneFlow.LoadMenu();
+        }
     }
 
     public void OnConnectedToServer(NetworkRunner runner) { }
