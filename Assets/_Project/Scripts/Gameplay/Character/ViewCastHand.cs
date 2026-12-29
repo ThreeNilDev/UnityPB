@@ -16,6 +16,17 @@ using UnityEngine;
  * burning edge and the sparkles are actually legible, where a whole body
  * across the room is mostly silhouette.
  *
+ * **It is the LEFT hand**, and that took two goes to get right. It was built
+ * as a right hand, which looked fine on its own and was wrong the moment it
+ * rested on the gun: the gun arm is the right arm, so both hands were on one
+ * arm. Chris, 2026-12-29: "The right hand is on the gun, i expect the left
+ * hand to look like this at the end of the movement, starting from it also
+ * being on the gun as well". So the hand mirrors (CharacterBuilder's
+ * `rightHand`, which moves the thumb and nothing else) and the pose mirrors
+ * with it -- the cast is left of centre now and the yaw and roll are negated,
+ * while the rest pose stays on the grip, because that is where a support hand
+ * goes whichever hand it is.
+ *
  * **It rests on the weapon**, and the gesture starts from there. Chris, with
  * a reference frame of the original: "here is a reference how the hand
  * movement, it starts from both hands on the pistol". So the beats are a hand
@@ -93,21 +104,21 @@ public class ViewCastHand : MonoBehaviour
     private Transform[] knuckles;
 
     [Header("Where it goes")]
-    [Tooltip("Where the hand rests, in the pivot's space: on the weapon, supporting it. Chris, with a reference frame of the original: \"here is a reference how the hand movement, it starts from both hands on the pistol\". The gun arm is at (0.25, -0.2, 0.3), so this sits just inboard and under it.")]
+    [Tooltip("Where the LEFT hand rests, in the pivot's space: wrapped round the grip under the right, supporting it. Chris, with a reference frame of the original: \"here is a reference how the hand movement, it starts from both hands on the pistol\". The gun arm is at (0.25, -0.2, 0.3), so this sits just inboard and under it -- the support hand goes to the weapon, not to its own side of the screen.")]
     [SerializeField]
     private Vector3 restPosition = new Vector3(0.21f, -0.25f, 0.43f);
 
-    [Tooltip("Where it is held, in the pivot's space. Up into the view and inboard of the weapon, so the travel from the grip is a clear arc rather than a nudge. Right of centre, because it is the right hand: Chris, \"i think its its the right hand then it should be a bit further right as it felt a bit central\".")]
+    [Tooltip("Where it is held, in the pivot's space. Up into the view, so the travel from the grip is a clear sweep rather than a nudge. LEFT of centre, and by the same margin it used to be right of it: Chris asked for it off centre when he thought it was the right hand -- \"it should be a bit further right as it felt a bit central\" -- and then found the mistake underneath that, which is that the right hand is the one on the gun. So it is the same distance from the middle, on the other side.")]
     [SerializeField]
-    private Vector3 castPosition = new Vector3(0.15f, -0.04f, 0.34f);
+    private Vector3 castPosition = new Vector3(-0.15f, -0.04f, 0.34f);
 
-    [Tooltip("How the hand is held at rest, in degrees: rolled onto its side with the fingers forward, wrapped round the grip.")]
+    [Tooltip("How the hand is held at rest, in degrees: rolled onto its side with the fingers forward, wrapped round the grip. Mirrored from the right hand's version, because a support hand comes at the grip from its own side -- a mirror about the pivot's YZ plane negates the yaw and the roll and leaves the pitch alone.")]
     [SerializeField]
-    private Vector3 restRotation = new Vector3(6f, -58f, -28f);
+    private Vector3 restRotation = new Vector3(6f, 58f, 28f);
 
     [Tooltip("How it is held while you look at it, in degrees. Palm toward you and fingers up -- Chris: \"it should be showing you the palm of the hand not pointing forward\". The hand's own axes are palm-normal along Y and fingers along Z, so a quarter turn back about X is what turns a hand lying flat into one held up facing you. The distance between this and restRotation is the point: it is most of what makes the gesture read.")]
     [SerializeField]
-    private Vector3 castRotation = new Vector3(-82f, 12f, 8f);
+    private Vector3 castRotation = new Vector3(-82f, -12f, -8f);
 
     [Tooltip("How far the fingers are curled in at rest, in degrees -- they are round a pistol grip. They open to nothing by the time the hand is up, which is the splay in the original.")]
     [SerializeField]

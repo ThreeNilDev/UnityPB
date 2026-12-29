@@ -243,6 +243,26 @@ public static class NetworkArenaBuilder
         AudioListener listener = camObject.AddComponent<AudioListener>();
         listener.enabled = false;
 
+        // The weapon viewmodel, which this body simply did not have. Chris,
+        // 2026-12-29: "In the network, then gun isnt showing". It was absent
+        // on purpose once -- the muzzle here is computed from the body's
+        // position and the networked aim rather than from a transform, so
+        // nothing in the simulation needed one -- but the cast gesture is a
+        // hand leaving a grip, and a hand gripping thin air is worse than no
+        // hand at all. Same placeholder cube and same place as TestArena's,
+        // on the pivot rather than the camera so it is held at the eyes
+        // whatever the camera is doing.
+        //
+        // No Muzzle child and no GunArmPlacement: there is no CharacterController
+        // on this body to read a crouch off, and NetMarker builds its own
+        // muzzle. See below.
+        var gunArmObject = new GameObject("GunArm");
+        gunArmObject.transform.SetParent(pivot, false);
+        gunArmObject.transform.localPosition = new Vector3(0.25f, -0.2f, 0.3f);
+        Primitive(PrimitiveType.Cube, "Viewmodel", gunArmObject.transform,
+            new Vector3(0f, 0f, 0.25f), new Vector3(0.08f, 0.1f, 0.5f),
+            MakeMaterial("Gun", new Color(0.15f, 0.15f, 0.15f)));
+
         // Written explicitly rather than left to the C# defaults, because the
         // prefab keeps its own serialised copy of every one of these: the
         // values were baked in when the component was first added, so changing
@@ -466,7 +486,8 @@ public static class NetworkArenaBuilder
         // same writer BodyDissolve uses but its own curve -- out and back
         // where a body only ever comes in.
         Transform castHand = CharacterBuilder.MakeCastHand(
-            pivot, EffectAssets.HandMaterial(), EffectAssets.SkinMaterial(), out Transform[] knuckles);
+            pivot, EffectAssets.HandMaterial(), EffectAssets.SkinMaterial(),
+            rightHand: false, out Transform[] knuckles);
 
         ViewCastHand hand = root.AddComponent<ViewCastHand>();
         Set(hand, "loadout", loadout);
@@ -474,17 +495,17 @@ public static class NetworkArenaBuilder
         Set(hand, "view", cam);
         SetArray(hand, "knuckles", knuckles);
 
-        // Nothing to rest on. This body has no weapon viewmodel at all, so a
-        // hand sitting in the rest pose would be gripping thin air; here it
-        // appears for the cast and goes again. TestArena, which has a gun
-        // arm, leaves this on.
-        Set(hand, "restOnWeapon", false);
+        // There is a grip to rest on now -- see the gun arm above, which this
+        // body went without until 2026-12-29. Both arenas are the same shape
+        // here again: the hand sits on the weapon and the cast takes it off.
+        Set(hand, "restOnWeapon", true);
 
         ViewPerspective perspective = root.AddComponent<ViewPerspective>();
         Set(perspective, "cameraPivot", pivot);
         Set(perspective, "cameraMount", camObject.transform);
         Set(perspective, "view", cam);
         Set(perspective, "loadout", loadout);
+        Set(perspective, "gunArm", gunArmObject.transform);
         Set(perspective, "castHand", castHand);
         Set(perspective, "ownBody", visual);
         // Default layer only. A LayerMask serialises as an int, so the plain
@@ -493,11 +514,21 @@ public static class NetworkArenaBuilder
         // someone would otherwise shove the camera forward into your own head.
         Set(perspective, "blockers", 1 << 0);
 
-        // No gun arm to hide: there is no weapon viewmodel on this body at
-        // all, and the muzzle is computed from the body's position and the
-        // networked aim rather than being a transform under the camera. See
-        // NetMarker. The casting hand above is the one thing the first-person
-        // view does own here, and the perspective hides that.
+        // The gun arm is a viewmodel and nothing else here: the muzzle is
+        // still computed from the body's position and the networked aim
+        // rather than being read off a transform under the camera, because a
+        // transform under the camera is only correct on the machine that owns
+        // the camera. See NetMarker. So nothing shoots from this cube; it is
+        // there to be looked at, and to be the thing the casting hand lets go
+        // of.
+        //
+        // Hiding it matters more over the wire than it does in TestArena.
+        // This is a prefab, so the arm is on every body in the session, and
+        // ViewPerspective leaves early on a body whose camera is disabled --
+        // which would have left a gun cube sticking out of every proxy's
+        // head, the same fault the casting hand's camera reference exists to
+        // avoid. ViewPerspective hides the first-person renderers on its way
+        // out for exactly this.
 
         PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
         Object.DestroyImmediate(root);

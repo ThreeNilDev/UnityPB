@@ -293,8 +293,23 @@ public class ViewPerspective : MonoBehaviour
         // no reason to pay for a sphere cast per body per frame.
         if (cameraPivot == null || cameraMount == null)
             return;
+
+        // Somebody else's body -- but put the first-person view away on the
+        // way out rather than only leaving. Over the wire the gun arm and the
+        // casting hand are on the prefab, so they are on every body in the
+        // session, and a proxy that is never ticked keeps whatever the prefab
+        // was saved with: a gun cube and a hand floating out of a stranger's
+        // head, seen by everyone. ViewCastHand deactivates its own root for
+        // the same reason and the two compose, this owning `enabled` and that
+        // owning whether the object is there at all.
+        //
+        // It costs one pass and then nothing: HideGunArm is guarded by its own
+        // flag, so every later frame is a bool test.
         if (view != null && !view.enabled)
+        {
+            HideGunArm();
             return;
+        }
 
         float dt = Time.deltaTime;
 

@@ -322,8 +322,12 @@ public static class CharacterBuilder
     /// weapon or out of sight -- but a hand that is inactive on the prefab is
     /// a hand nobody notices is broken, and this way it can be seen and
     /// positioned in the editor.
+    ///
+    /// `rightHand` mirrors it, and the thumb is the only thing it touches --
+    /// see below. Both callers pass false, because the casting hand is the
+    /// LEFT one: the right is holding the gun.
     public static Transform MakeCastHand(
-        Transform parent, Material glove, Material skin, out Transform[] knuckles)
+        Transform parent, Material glove, Material skin, bool rightHand, out Transform[] knuckles)
     {
         var root = new GameObject("Cast Hand");
         root.transform.SetParent(parent, false);
@@ -367,15 +371,23 @@ public static class CharacterBuilder
         // curl with the others, it is what makes the splayed hand read as
         // open rather than as a paddle.
         //
-        // On -x, which is what makes this a RIGHT hand. The hand is held palm
-        // toward you with the fingers up, so look at your own right palm: the
-        // thumb is on your left. It was on +x until 2026-12-29 and read as a
-        // left hand, which is the kind of thing nobody can name but everybody
-        // sees. The thumb is the only part that says which hand this is.
+        // **The thumb is the only part that says which hand this is**, which is
+        // why it is the only part `rightHand` touches. Held palm toward you
+        // with the fingers up, a right hand has its thumb on your left and a
+        // left hand has it on your right -- so the sign of x, and of the yaw
+        // that splays it, is the whole of the mirror. Everything else about a
+        // hand this crude is symmetrical.
+        //
+        // This is a LEFT hand in both arenas. It was built as a right one and
+        // that put both hands on the same arm -- Chris, 2026-12-29: "The right
+        // hand is on the gun, i expect the left hand to look like this at the
+        // end of the movement". The gun arm is the right arm, so the hand that
+        // comes off the grip to cast is the support hand, and that is the left.
+        float side = rightHand ? -1f : 1f;
         var thumb = new GameObject("Thumb");
         thumb.transform.SetParent(root.transform, false);
-        thumb.transform.localPosition = new Vector3(-0.045f, 0f, 0.015f);
-        thumb.transform.localRotation = Quaternion.Euler(0f, -42f, 0f);
+        thumb.transform.localPosition = new Vector3(0.045f * side, 0f, 0.015f);
+        thumb.transform.localRotation = Quaternion.Euler(0f, -42f * side, 0f);
         Box(thumb.transform, new Vector3(0f, 0f, 0.012f), new Vector3(0.022f, 0.022f, 0.024f), glove);
         Box(thumb.transform, new Vector3(0f, 0f, 0.037f), new Vector3(0.02f, 0.02f, 0.026f), skin);
 

@@ -270,21 +270,63 @@ pull, and nothing to land while a bot runs about.
       is a hand leaving a grip and coming back to it, not a hand appearing
       from nowhere. The side effect is worth as much as the gesture — the
       first-person view is a hand holding a gun rather than a grey cube
-      floating on its own. `restOnWeapon` is off on the networked body, which
-      has no weapon viewmodel at all to rest on.
+      floating on its own. `restOnWeapon` was off on the networked body, which
+      had no weapon viewmodel at all to rest on; it has one now, and the
+      entry below is why.
   - **Every number in the dissolve is in metres, and a hand is not a body.**
     A separate `Hand.mat`, because at the body's `_NoiseScale` of 6 one noise
     cell is about 17 cm — a whole hand sits inside one and simply pops — and
     `_SweepTop` of 1.8 m is a person's height, which across 10 cm of palm is
     no sweep at all. So 55, and the sweep set to the hand's own span. This is
     the thing to remember before putting the dissolve on anything else small.
-  - On the networked body the hand is the **only** viewmodel there has ever
-    been: that body has no weapon model at all, and the muzzle is computed
-    from the position and the networked aim.
-  **Needs rebuilding** after all of this: the geometry changed twice (the
-  thumb, then the glove-and-skin split), the pivot lost a component, and
-  there is a new material. Both arenas were rebuilt once on 2026-12-29, for
-  the first version of the hand, which is the build the feedback above came
+  - **It is the LEFT hand, and it was the right one for a day.** Chris,
+    2026-12-29: *"in the test arena the hands holding the gun is correct
+    however the hand raise isnt, i think its because its the right hand which
+    is raising, when it should be the left. The right hand is on the gun"*.
+    He is right, and the mistake is instructive: on its own a hand of either
+    chirality looks fine, and it only became wrong the moment it rested on
+    the grip, because the gun arm is the right arm — so both hands were on
+    one arm. The day before, the fix had gone the other way: *"i think its
+    its the right hand then it should be a bit further right"*, which moved
+    the thumb to −x and the pose to the right of centre. Both of those are
+    now mirrored back.
+    - **`rightHand` is one bool and touches the thumb and nothing else.**
+      That is not a shortcut, it is the finding: on a hand built from eight
+      cubes the thumb is the only asymmetric part, so chirality is the sign
+      of its x and of the yaw that splays it. The pose mirrors with it, and
+      a mirror about the pivot's YZ plane negates the yaw and the roll and
+      leaves the pitch alone — so `castRotation` went (−82, 12, 8) to
+      (−82, −12, −8) and `restRotation` (6, −58, −28) to (6, 58, 28), with
+      no new numbers invented.
+    - **The rest position did not move**, and that is the part worth not
+      getting wrong on the next pass. A support hand goes to the weapon
+      whichever hand it is, so it stays at x +0.21 on the grip; it is only
+      the raised pose that crosses to the other side of the view.
+  - **The networked body has a gun in front of it now, and never had one.**
+    Chris: *"In the network, then gun isnt showing"*. It was absent on
+    purpose and the purpose had expired: the muzzle over the wire is
+    computed from the body's position and the networked aim rather than read
+    off a transform, so nothing in the simulation ever needed a gun arm, and
+    the hand was the only viewmodel that body had. Then the gesture became a
+    hand leaving a grip, and a hand gripping thin air is worse than no hand.
+    Same placeholder cube, same place on the pivot, no `Muzzle` child and no
+    `GunArmPlacement` — there is no `CharacterController` here to read a
+    crouch off. It shoots nothing; it is there to be looked at and to be the
+    thing the hand lets go of.
+  - **And that needed `ViewPerspective` to stop leaving quietly.** It bails
+    out early on a body whose camera is disabled, which is every proxy, so the
+    first-person renderers kept whatever the prefab was saved with — fine
+    while the only one was a hand that `ViewCastHand` deactivates itself,
+    and a gun cube sticking out of every stranger's head the moment there
+    was a second. It hides them on the way out now: one pass, then a bool
+    test a frame, `HideGunArm` being guarded by its own flag. **The general
+    shape: an early-out that leaves presentation in its serialised state is
+    a bug waiting for the second thing to be added to that state.**
+  **Needs rebuilding** after all of this, and this is the third time in one
+  day: the hand's thumb has moved, both arenas' cast poses are mirrored, and
+  `NetworkArena` has a gun arm it has never had. Both arenas were rebuilt
+  twice on 2026-12-29 — once for the first hand, once for the glove-and-skin
+  split — and the second of those is the build the left-hand feedback came
   from.
 - **A body arrives in a flash now, and leaves embers. 2026-12-29. No protocol
   bump** — all of it presentation. Chris, after going back to the original:
