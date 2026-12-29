@@ -287,6 +287,12 @@ public static class CharacterBuilder
         so.FindProperty("leftLowerLeg").objectReferenceValue = b["LeftLowerLeg"];
         so.FindProperty("rightUpperLeg").objectReferenceValue = b["RightUpperLeg"];
         so.FindProperty("rightLowerLeg").objectReferenceValue = b["RightLowerLeg"];
+        // The feet, new on 2026-12-29. Without them the legs still swing and
+        // the soles ride round with them, which is skating rather than
+        // walking -- see PlaceholderPose.Leg, where the ankle undoes the
+        // thigh and the knee to keep the sole near the floor.
+        so.FindProperty("leftFoot").objectReferenceValue = b["LeftFoot"];
+        so.FindProperty("rightFoot").objectReferenceValue = b["RightFoot"];
         so.ApplyModifiedPropertiesWithoutUndo();
 
         return model;

@@ -177,6 +177,72 @@ pull, and nothing to land while a bot runs about.
   bots, teams. Respawning is, as of protocol 9, and is deliberately not
   rounds. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
+- **The body walks instead of marching, and is capsules instead of crates.
+  2026-12-29. No protocol bump** — a pose and a mesh, neither of which the
+  simulation reads. Chris, before testing the katana: *"i think the issue
+  with the character is that is doesnt really move like a human ... the arm
+  movement to me and the way it jumps feels like it should be for a robot
+  rather than a human"*.
+  - **All 21 clip slots are empty**, which is the finding that framed the
+    rest. Every body in both scenes is hand-posed by `PlaceholderPose`, and
+    the clip pipeline has been finished and waiting since 2026-12-29 — it
+    needs Mixamo files, which need an Adobe login, which is why it is
+    Chris's download and not something to work around. **He chose to have
+    the placeholder rewritten first anyway, knowing the first clip deletes
+    all of it**, because clips are all-or-nothing.
+  - **A sine is the shape of a pendulum, not of a walk**, and that is the
+    whole of why the old version read as a machine. A pendulum spends equal
+    time at every part of its swing, so both legs did the same thing at the
+    same rate for ever. A real stride is **two different motions**: the foot
+    is planted for about 60% of the cycle, during which the thigh rotates
+    slowly and EVENLY as the body passes over it, and in the air for the
+    other 40%, during which it whips through in less time. `stanceFraction`
+    is that split and `Leg()` is the two halves. Everything else here is
+    detail on top of it.
+  - **Four things each said "machine" on their own**, and they are worth
+    knowing as a checklist for the next procedural thing:
+    - *The arms did not move at all*, locked in a gun hold at every speed.
+      Even carrying a weapon the shoulders counter-rotate against the hips.
+      A body walking with dead arms is the clearest tell there is.
+    - *The trunk did not move at all.* Hips and chest counter-rotate each
+      step, the body rises **twice** a cycle (once per leg) and sways
+      **once** (weight crossing from foot to foot) — two rhythms on one
+      clock, which is what stops it reading as a single wobble.
+    - *The knee used `Max(0, cos)`, which has a corner in it.* A corner in
+      an angle is a visible snap at any amplitude, and reducing the swing
+      cannot hide it. Nothing in here has a corner now; `Smooth` and half
+      sines over whole phases are why.
+    - *The feet were not driven.* Flat feet on rotating legs skate. The
+      ankle now undoes the thigh and the knee as well as rolling heel to
+      toe, which is the difference between walking and sliding. This is why
+      the component gained two bone references and `CharacterBuilder` had to
+      change.
+  - **The jump was ONE pose held for the whole flight**, which is a
+    mannequin being carried through an arc. It is three shapes now — push
+    off, tuck at the apex, reach for the floor — all read from one number,
+    the vertical speed over `jumpSpeedScale`. Plus `airSplit`: the stride's
+    phase freezes on takeoff, so whichever leg was forward stays forward,
+    because two legs in exactly the same place is a doll.
+  - **Landing is an edge on `airW` falling, not a grounded test.** Reading
+    "grounded this frame" would fire on every ramp seam — the flicker
+    `airW` exists to smooth, and the same flicker jump's coyote window
+    exists for.
+  - **Stopping eases out rather than cutting.** The old version had
+    `if (speed < 0.1f) swing = 0`, so coming to a halt snapped the legs
+    straight. A threshold on a continuous value is a corner wearing a
+    disguise.
+  - **The trunk was three cubes and the joints were nothing.** Limbs and
+    head were already capsules and a sphere, so that was the blocky half
+    Chris meant. Capsules now, and balls at the shoulders, elbows, hips and
+    knees — a capsule's domed ends already meet cleanly at a STRAIGHT joint,
+    and it is the bent one that leaves a notch on the outside of the elbow.
+    Eight more renderers a body, 20 to 28, which is worth knowing with
+    mobile on the list.
+  - **The hitboxes cannot be affected by any of this**: they are fitted from
+    the bone *positions* before a single mesh is hung on, and the limb
+    widths are unchanged.
+  **Both arenas need rebuilding**, for the feet, the joint balls and the
+  capsule trunk.
 - **There is a katana, and a weapon to swap it with. 2026-12-29. Protocol
   11**, in two commits: `TestArena` first and the wire second. Chris: *"I think we should create the Katana next as I want
   to test the motion"*, and *"it can be a test of a 2nd weapon as we havent
