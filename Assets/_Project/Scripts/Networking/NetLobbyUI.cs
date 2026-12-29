@@ -170,6 +170,26 @@ public class NetLobbyUI : MonoBehaviour
         Anchor(hintLabel.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
             new Vector2(-48f, 48f), new Vector2(24f, -282f));
 
+        // The hit-zone option, in the *running* group on purpose: checking
+        // what is hittable is a thing you do against another player, and this
+        // scene is the only place there is one. Toggling takes effect where
+        // the bodies already stand -- HitboxView listens for the change --
+        // so the zones come up on the player you are looking at.
+        Button zones = MakeButton(runningGroup, "Hit Zones", string.Empty, new Color(1f, 1f, 1f, 0.06f), textColour);
+        Anchor(zones.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+            new Vector2(-48f, 40f), new Vector2(24f, -330f));
+
+        TextMeshProUGUI zoneCaption = zones.GetComponentInChildren<TextMeshProUGUI>();
+        zoneCaption.fontSize = 19f;
+        zoneCaption.color = new Color(textColour.r, textColour.g, textColour.b, 0.72f);
+        WriteZoneCaption(zoneCaption);
+
+        zones.onClick.AddListener(() =>
+        {
+            DebugOptions.ToggleHitZones();
+            WriteZoneCaption(zoneCaption);
+        });
+
         // --- shared ---
 
         // Outside both groups, because a failed start has to still be
@@ -349,6 +369,9 @@ public class NetLobbyUI : MonoBehaviour
             ? "ESC to go back to the game"
             : "ESC for the cursor, then LEAVE";
     }
+    private static void WriteZoneCaption(TextMeshProUGUI caption) =>
+        caption.SetText(DebugOptions.ShowHitZones ? "HIT ZONES   ON" : "HIT ZONES   OFF");
+
     // ------------------------------------------------------------- the pieces
 
     private static RectTransform Panel(RectTransform parent, string name, Color colour, bool raycast)

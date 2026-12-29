@@ -176,6 +176,20 @@ pull, and nothing to land while a bot runs about.
   Not in `NetworkArena` at all: stances, cover, the state machine, rounds,
   bots, respawning, teams. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
+- **The hit zones are off by default, with a toggle in the menus. 2026-12-29.
+  No protocol bump** — a view option, and two machines set differently must
+  still agree about the game, which they do: the zones are drawn or not and
+  the hitboxes are untouched either way. They were on in `NetworkArena` from
+  when that scene was nothing but a shooting test; once the bodies became
+  humanoids, the other player was an opaque stack of red, gold and blue
+  capsules. `DebugOptions.ShowHitZones` holds it, persisted in `PlayerPrefs`
+  so a phone build does not forget it on every launch, and it raises
+  `Changed` so `HitboxView` redraws where it stands rather than needing a
+  restart. The toggle is in all three menus — the front screen, `PauseMenu`
+  and the networked lobby's running panel — because the one that matters is
+  whichever is in front of you while you are looking at a body. The range
+  room's dummy sets `alwaysOn` and ignores the option: its zones are the
+  point of the room. **Both scenes need rebuilding** for the dummy's flag.
 - **Abilities are visible now. 2026-12-29. Protocol 8.** Chris: the teleport
   "feels like its a bug rather than feature, same with the other one". Both
   were drawn with nothing at all. `AbilityEffects` gives the blink a streak
@@ -1813,10 +1827,22 @@ weapons first, then the level, and only then details like these.
    before asking anything else — `NetTestHud`'s `last` line is there for it.
 10. **A shader keyword only set from code does not survive a build.** Unity
    strips the variants no asset uses, so `EnableKeyword` works in the editor
-   and silently does nothing on the phone. `HitboxView`'s zones were
-   see-through in the editor and solid in the Android build, hiding the body
-   inside them. Keep a committed material with the keyword on and copy it;
-   `Resources/HitZoneView.mat` is that for the zones.
+   and silently does nothing in a build. `HitboxView`'s zones were
+   see-through in the editor and solid in a build, hiding the body inside
+   them. Keep a committed material with the keyword on and copy it;
+   `Resources/HitZoneView.mat` is that for the zones. Verified 2026-12-29:
+   **not one** of this project's materials uses a transparent Standard
+   variant, so there was nothing to keep it in. It is editor-versus-build,
+   not phone-versus-PC — the PC development build showed the same solid
+   zones, which is what the cause predicts. The same trap caught the ability
+   effects' material, which is why `EffectAssets` generates an asset rather
+   than calling `Shader.Find` at runtime.
+11. **A material a builder generates is not a material a clone has.** Twice
+   now a prefab has been committed pointing at a `.mat` that was never added
+   to git — `NetJoint.mat`, referenced six times by `NetPlayer.prefab`, and
+   `AbilityEffect.mat`. It is invisible locally, because the file is sitting
+   right there in the working copy. After a change that makes a builder
+   create an asset, run `git status` and look for an untracked one.
 
 ## House rules
 

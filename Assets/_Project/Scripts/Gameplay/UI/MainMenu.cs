@@ -103,6 +103,17 @@ public class MainMenu : MonoBehaviour
         Button quit = MakeButton(root, "Quit", "QUIT", buttonColour, textColour);
         Place(quit, y);
         quit.onClick.AddListener(SceneFlow.Quit);
+        y -= step;
+
+        // The hit-zone option. Smaller and dimmer than the three above it,
+        // because it is a thing you look at the game with rather than a thing
+        // you do: it belongs on the screen, not level with PLAY.
+        //
+        // A button whose caption flips rather than a tick box. There is no
+        // toggle widget in this project and one control that reads "HIT
+        // ZONES  OFF" says both the state and what pressing it does, which a
+        // tick box only manages with a label beside it.
+        BuildHitZoneToggle(root, y + 14f);
 
         // The protocol, for the same reason the lobby shows it: a mismatch
         // has no other symptom. Two builds on different protocols simply
@@ -115,6 +126,37 @@ public class MainMenu : MonoBehaviour
         Anchor(footer.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(600f, 28f), new Vector2(0f, 28f));
     }
+
+    /// Draws the hit zones over every body: the coloured shapes that show
+    /// what can actually be shot, as against what you can see.
+    ///
+    /// Off by default. It used to be on in NetworkArena, from when that scene
+    /// was nothing but a shooting test, and now that the bodies are humanoids
+    /// it just made the other player a stack of boxes.
+    private void BuildHitZoneToggle(RectTransform parent, float y)
+    {
+        // A faint fill rather than none. Fully clear would still be clickable
+        // and would look like text nobody can press, and Unity's own pressed
+        // tint multiplies the base colour -- so a clear button gives no
+        // feedback on press either.
+        Button toggle = MakeButton(parent, "Hit Zones", string.Empty, new Color(1f, 1f, 1f, 0.06f), textColour);
+        Anchor(toggle.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f), new Vector2(460f, 40f), new Vector2(0f, y));
+
+        TextMeshProUGUI caption = toggle.GetComponentInChildren<TextMeshProUGUI>();
+        caption.fontSize = 20f;
+        caption.color = new Color(textColour.r, textColour.g, textColour.b, 0.75f);
+        WriteHitZoneCaption(caption);
+
+        toggle.onClick.AddListener(() =>
+        {
+            DebugOptions.ToggleHitZones();
+            WriteHitZoneCaption(caption);
+        });
+    }
+
+    private static void WriteHitZoneCaption(TextMeshProUGUI caption) =>
+        caption.SetText(DebugOptions.ShowHitZones ? "HIT ZONES   ON" : "HIT ZONES   OFF");
 
     // -------------------------------------------------------------- the pieces
 

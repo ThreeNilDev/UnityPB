@@ -142,7 +142,7 @@ public class PauseMenu : MonoBehaviour
 
         RectTransform panel = Panel(root, "Panel", panelColour, raycast: true);
         Anchor(panel, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(460f, 320f), Vector2.zero);
+            new Vector2(460f, 380f), Vector2.zero);
 
         TextMeshProUGUI title = Label(panel, "Title", 28f, TextAlignmentOptions.Center);
         title.color = accentColour;
@@ -165,6 +165,26 @@ public class PauseMenu : MonoBehaviour
             new Vector2(-48f, 60f), new Vector2(0f, -220f));
         quit.onClick.AddListener(SceneFlow.Quit);
 
+        // The hit-zone option, and this is the place it actually earns its
+        // keep: the menu opens over the game, so you can flick the zones on
+        // while looking at the body you are unsure about and watch them
+        // appear. Resuming is not required -- HitboxView listens for the
+        // change and redraws where it stands.
+        Button zones = MakeButton(panel, "Hit Zones", string.Empty, new Color(1f, 1f, 1f, 0.06f), textColour);
+        Anchor(zones.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(-48f, 40f), new Vector2(0f, -296f));
+
+        TextMeshProUGUI zoneCaption = zones.GetComponentInChildren<TextMeshProUGUI>();
+        zoneCaption.fontSize = 19f;
+        zoneCaption.color = new Color(textColour.r, textColour.g, textColour.b, 0.72f);
+        WriteZoneCaption(zoneCaption);
+
+        zones.onClick.AddListener(() =>
+        {
+            DebugOptions.ToggleHitZones();
+            WriteZoneCaption(zoneCaption);
+        });
+
         BuildChip(canvasRect);
     }
 
@@ -182,6 +202,9 @@ public class PauseMenu : MonoBehaviour
         TextMeshProUGUI caption = chip.GetComponentInChildren<TextMeshProUGUI>();
         caption.fontSize = 16f;
     }
+
+    private static void WriteZoneCaption(TextMeshProUGUI caption) =>
+        caption.SetText(DebugOptions.ShowHitZones ? "HIT ZONES   ON" : "HIT ZONES   OFF");
 
     // ------------------------------------------------------------- the pieces
 

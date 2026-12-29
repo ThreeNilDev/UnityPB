@@ -1988,7 +1988,10 @@ public static class TestArenaBuilder
         // The zone draw is on here, unlike on the field's bodies. "How much of
         // what I can see can I hit" is the question this room exists to
         // answer, so the answer should be visible without ticking anything.
-        root.AddComponent<HitboxView>();
+        // alwaysOn, so the global Hit Zones option does not switch off the
+        // one body whose zones are the point of the room it stands in.
+        HitboxView dummyZones = root.AddComponent<HitboxView>();
+        Set(dummyZones, "alwaysOn", true);
         return root;
     }
 

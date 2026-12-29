@@ -29,6 +29,9 @@ public class HitboxView : MonoBehaviour
     [Tooltip("Off hides every mark without destroying anything, so it can be ticked live in the Hierarchy.")]
     [SerializeField] private bool visible = true;
 
+    [Tooltip("Ignore the global Hit Zones option and always draw. For the range room's dummy, which exists to answer 'how much of what I can see can I hit' and would be pointless with its zones off.")]
+    [SerializeField] private bool alwaysOn;
+
     [SerializeField] private Color headColour = new Color(1f, 0.25f, 0.25f, 0.38f);
     [SerializeField] private Color torsoColour = new Color(1f, 0.72f, 0.2f, 0.3f);
     [SerializeField] private Color legColour = new Color(0.35f, 0.65f, 1f, 0.3f);
@@ -49,9 +52,18 @@ public class HitboxView : MonoBehaviour
     {
         Build();
         Apply();
+
+        // So a menu toggled mid-game takes effect on bodies already standing
+        // there, which is the only way this is any use: you flick it on while
+        // looking at the thing you are unsure about.
+        DebugOptions.Changed += Apply;
     }
 
-    private void OnDisable() => Apply();
+    private void OnDisable()
+    {
+        DebugOptions.Changed -= Apply;
+        Apply();
+    }
 
     private void OnValidate()
     {
@@ -155,9 +167,15 @@ public class HitboxView : MonoBehaviour
         if (marks == null)
             return;
 
-        // enabled as well as visible: NetPlayer switches the component off on
-        // your own body, and that has to hide the marks too.
-        bool show = visible && enabled;
+        // Three things have to agree before a mark is drawn.
+        //
+        //   visible    the per-body tick, for the Hierarchy.
+        //   enabled    NetPlayer switches the component off on your own body,
+        //              and that has to hide the marks too.
+        //   the option the global one, off by default, which is what stops a
+        //              build from drawing every player as a stack of boxes.
+        //              alwaysOn opts out of it, for the range dummy.
+        bool show = visible && enabled && (alwaysOn || DebugOptions.ShowHitZones);
 
         foreach (GameObject mark in marks)
         {
