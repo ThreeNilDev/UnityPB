@@ -387,6 +387,15 @@ public static class NetworkArenaBuilder
 
         SetArray(loadout, "slots", new[] { teleport, wired, null, null });
 
+        // What a cast looks like, and the half of the abilities that was
+        // missing over the wire. It needs nothing networked of its own: it
+        // reads the cast counter and the running mask, which NetAbilityLoadout
+        // mirrors onto the plain loadout on every machine, so a proxy body
+        // somebody else is driving draws its own teleport.
+        AbilityEffects effects = root.AddComponent<AbilityEffects>();
+        Set(effects, "loadout", loadout);
+        Set(effects, "lineMaterial", EffectAssets.LineMaterial());
+
         root.AddComponent<NetAbilityLoadout>();
 
         PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);

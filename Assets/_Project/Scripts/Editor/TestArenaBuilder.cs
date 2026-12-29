@@ -398,6 +398,7 @@ public static class TestArenaBuilder
         so.FindProperty("stepBack").floatValue = 0.5f;
         so.FindProperty("probeShrink").floatValue = 0.9f;
         so.FindProperty("blockers").intValue = 1 << 0;
+        so.FindProperty("look").enumValueIndex = (int)AbilityLook.Blink;
         so.ApplyModifiedPropertiesWithoutUndo();
         return asset;
     }
@@ -433,6 +434,7 @@ public static class TestArenaBuilder
         so.FindProperty("surgeJumpScale").floatValue = 1.12f;
         so.FindProperty("surgeHealthCost").floatValue = 15f;
         so.FindProperty("duration").floatValue = 5f;
+        so.FindProperty("look").enumValueIndex = (int)AbilityLook.Surge;
         so.ApplyModifiedPropertiesWithoutUndo();
         return asset;
     }
@@ -893,6 +895,14 @@ public static class TestArenaBuilder
         AbilityLoadout loadout = root.AddComponent<AbilityLoadout>();
         Set(loadout, "essence", essence);
         SetArray(loadout, "slots", abilities);
+
+        // What a cast looks like. On every body, not just the player's: a
+        // bot's teleport should read from across the field for the same
+        // reason yours should, and it is the only way to see the effect from
+        // outside without a second machine.
+        AbilityEffects effects = root.AddComponent<AbilityEffects>();
+        Set(effects, "loadout", loadout);
+        Set(effects, "lineMaterial", EffectAssets.LineMaterial());
 
         if (humanoid)
         {

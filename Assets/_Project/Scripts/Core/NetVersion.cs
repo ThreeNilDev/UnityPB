@@ -85,7 +85,18 @@ public static class NetVersion
     /// on 6 would keep predicting a dead body walking and shooting while the
     /// host had already stopped it, which is the rubber-band the rules above
     /// describe rather than an error anyone would see reported.
-    public const int Protocol = 7;
+    ///
+    /// 8: a cast says so on the wire. NetAbilityLoadout adds two [Networked]
+    /// values -- a counter of casts and the slot the last one came from -- so
+    /// that a machine which did not simulate the cast can still draw it. Two
+    /// new [Networked] properties is a changed layout outright: a peer on 7
+    /// would look for the running mask where this one keeps the counter.
+    ///
+    /// Nothing about the simulation moved. The values are written by the host
+    /// after the fact and read only by AbilityEffects and CharacterAnimator,
+    /// neither of which can touch the simulation. It is on this list because
+    /// the layout rule is about bytes, not about intent.
+    public const int Protocol = 8;
 
     /// A session name nobody on another protocol can find. Keep every
     /// StartGameArgs.SessionName going through here rather than passing a

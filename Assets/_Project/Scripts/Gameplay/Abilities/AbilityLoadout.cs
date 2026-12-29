@@ -69,6 +69,11 @@ public class AbilityLoadout : MonoBehaviour
 
     /// What the most recent successful cast was, for choosing its gesture.
     public AbilityKind LastActivatedKind { get; private set; }
+
+    /// Which slot the most recent successful cast came out of, or -1 before
+    /// anything has been cast. Presentation reads it to find out which
+    /// *effect* to play, where the kind only says which gesture.
+    public int LastActivatedSlot { get; private set; } = -1;
     public Essence Essence => essence;
 
     public AbilityData Slot(int index) =>
@@ -298,6 +303,7 @@ public class AbilityLoadout : MonoBehaviour
         lastRefusal = null;
         Activations++;
         LastActivatedKind = ability.Kind;
+        LastActivatedSlot = index;
 
         if (!ability.Sustained)
             return;
@@ -400,6 +406,32 @@ public class AbilityLoadout : MonoBehaviour
             active[i] = (mask & (1 << i)) != 0;
 
         PushReserves();
+    }
+
+    /// The cast counter and the slot it came from, as the host has them.
+    ///
+    /// Needed because only the host runs TryActivate: on a client the counter
+    /// never moved, so everything watching it saw nothing. That is not only
+    /// the new effects -- CharacterAnimator's cast gesture has been written
+    /// since 2026-12-06 and had never once played on a client, including for
+    /// your own body, because a client does not simulate its own casts
+    /// either. An animation nobody watching you ever sees is the whole of
+    /// what Chris meant by it not feeling like a feature.
+    ///
+    /// The kind is derived rather than sent: the slot indexes an array that
+    /// is on the prefab, so every machine already has the ability and can ask
+    /// it. Same bargain WriteActiveMask strikes.
+    ///
+    /// Assigns rather than increments, so a client that missed ticks lands on
+    /// the right number instead of accumulating its own.
+    public void WriteCasts(int count, int slot)
+    {
+        Activations = count;
+        LastActivatedSlot = slot;
+
+        AbilityData ability = Slot(slot);
+        if (ability != null)
+            LastActivatedKind = ability.Kind;
     }
 
     /// The running slots as a bitmask, for whoever has to put it on a wire.

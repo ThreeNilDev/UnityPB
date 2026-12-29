@@ -176,6 +176,19 @@ pull, and nothing to land while a bot runs about.
   Not in `NetworkArena` at all: stances, cover, the state machine, rounds,
   bots, respawning, teams. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
+- **Abilities are visible now. 2026-12-29. Protocol 8.** Chris: the teleport
+  "feels like its a bug rather than feature, same with the other one". Both
+  were drawn with nothing at all. `AbilityEffects` gives the blink a streak
+  and two rings, and the surge a trail, a FOV punch and a vignette; the whole
+  of it is in "What a cast looks like". The bump is for two new `[Networked]`
+  values — a cast counter and the slot it came from — because a one-shot
+  ability leaves no trace in the running mask, so a client was told nothing
+  about a teleport at all. **That also fixes a gap nobody had noticed:**
+  `CharacterAnimator`'s cast gesture has existed since 2026-12-06 and had
+  never once played on a client, including for your own body, because a
+  client does not simulate its own casts either. **Both scenes need
+  rebuilding** — TestArena also writes `AbilityLook` onto the two ability
+  assets, which NetworkArena then loads.
 - **One build plays both. 2026-12-29. No protocol bump** — menus are a single
   machine's business. A new `Menu.unity` boots the build and offers PLAY
   OFFLINE, PLAY ONLINE and QUIT; `TestArena` gains a `PauseMenu` and so an
@@ -256,7 +269,8 @@ pull, and nothing to land while a bot runs about.
   `AbilityLoadout` (slots + the tick loop), `TeleportAbility`,
   `WiredReflexesAbility`, and `IAbilityBody` — the seam between an ability
   and the kind of body it is on, with `PlayerAbilityBody` and
-  `NetAbilityBody` as the two adapters.
+  `NetAbilityBody` as the two adapters. `AbilityEffects` and `AbilityLook`
+  are the presentation half, and read-only: see "What a cast looks like".
 - `Gameplay/Match`: Red/Blue teams, `RoundManager`, `MatchManager`, spawns.
 - `Gameplay/Bots`: utility-AI bots (vision, hearing, cover, peek, advance).
 - `Gameplay/Catalogue`: `GameCatalogue` (the asset) and `CatalogueEntry`:
@@ -1305,6 +1319,57 @@ does not line up with the fixed step; a tap between two steps would
 otherwise be dropped. Over the wire the latch is `NetInputCollector`'s
 instead — "a button counts as held if it was held in any of [the frames]" —
 which is the same latch on the other side of the seam.
+
+### What a cast looks like
+
+Added 2026-12-29, because both abilities were **invisible**. Chris: the
+teleport "feels like its a bug rather than feature, same with the other one,
+its only because i know what to expect i know its working". A body moving
+eight metres between two frames with nothing to say why is exactly what a
+dropped packet looks like, and a 1.25× speed multiplier is not something
+anyone can see without a reference.
+
+- **`AbilityEffects` is presentation and nothing else.** It reads the loadout
+  and the body and writes nothing either will read back; delete it from a
+  body and the game is identical. Nothing in it is deterministic and nothing
+  needs to be — every machine draws its own.
+- **It runs in `LateUpdate`, not `Update`.** The blink's streak is drawn from
+  where the body was to where it is, so everything that moves the body this
+  frame has to have finished: TestArena's `CharacterController` moves in
+  `FixedUpdate`, and a proxy's position is interpolated in Fusion's `Render`.
+  `Update` would be a race that happens to work on the host and not a client.
+- **`AbilityLook` on the asset says which effect to play**, never the
+  ability's C# type. The point of `AbilityData` is that ability twelve is a
+  subclass and an asset and nothing else; a presentation component full of
+  `is TeleportAbility` would quietly undo that.
+- **The arrival end of the streak follows the body for `blinkSettle`
+  seconds.** This is the one non-obvious bit. On the machine that owns the
+  body a teleport is one frame's eight metres; on every *other* machine the
+  KCC interpolates it across a frame or two, so a single-frame delta can fall
+  under the minimum and draw nothing — for exactly the players who most need
+  to see what happened. Bounds either side keep it honest: under
+  `blinkMinimum` is movement, over `blinkMaximum` is a respawn or an
+  out-of-bounds recovery, and both draw nothing.
+- **The surge is driven by the running mask, not the cast counter**, so a
+  body that was already surging when you joined reads correctly.
+- **The camera is the test for "is this me"** on both kinds of body: exactly
+  one body per machine has an enabled `Camera` in its children. That is what
+  gates the FOV punch and the vignette, which are the owner's cues; the trail
+  is on the body, so it works on a proxy with no camera and no HUD.
+- **Everything is generated** — `LineRenderer`s, a `TrailRenderer`, and a
+  64×64 vignette texture written a pixel at a time. The one thing that cannot
+  be made at runtime is the material: `Shader.Find` returns null in a build
+  for a shader nothing references, so `EffectAssets` generates it as an asset
+  the prefabs point at, which is the reference that makes the shader ship.
+
+**Not done, and deliberately:** there is still **no audio anywhere in this
+project** — no `AudioClip`, no `AudioSource`, no mixer. Sound is half of what
+makes an ability feel like one, and adding the first of it is its own
+decision (procedural clips, or real assets, plus volume settings and a mobile
+budget) rather than something to slip into a visual change. **Refusal
+feedback is also still missing over the wire**: `AbilityLoadout.lastRefusal`
+only reaches the debug HUD, and a client cannot tell a refused cast from
+latency.
 
 ### Abilities over the wire
 

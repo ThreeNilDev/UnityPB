@@ -52,6 +52,23 @@ public class NetAbilityLoadout : NetworkBehaviour
     /// something starts or stops and at no other time.
     [Networked] private int ActiveSlots { get; set; }
 
+    /// How many casts this body has got through, and which slot the last one
+    /// came out of. Both change only when something is actually cast.
+    ///
+    /// These break the "two values and no more" rule above, so here is the
+    /// argument for them. A one-shot ability leaves no trace in ActiveSlots:
+    /// Teleport is not sustained, so the mask never moves and a client is
+    /// told nothing at all about it. What it sees is a body that was over
+    /// there and is now over here, in one frame, with no cause -- which is
+    /// exactly what a dropped packet looks like, and exactly what Chris
+    /// reported: "it feels like its a bug rather than feature".
+    ///
+    /// So the cause goes on the wire, and the effect is drawn from it.
+    /// Nothing in the simulation reads either value; they are a cue for
+    /// presentation and they are the minimum that can carry one.
+    [Networked] private int Casts { get; set; }
+    [Networked] private int CastSlot { get; set; }
+
     private AbilityLoadout loadout;
     private Essence essence;
 
@@ -142,6 +159,8 @@ public class NetAbilityLoadout : NetworkBehaviour
             Available = essence.Available;
 
         ActiveSlots = loadout.ActiveMask();
+        Casts = loadout.Activations;
+        CastSlot = loadout.LastActivatedSlot;
     }
 
     private void Mirror()
@@ -152,6 +171,13 @@ public class NetAbilityLoadout : NetworkBehaviour
 
         if (essence != null)
             essence.WriteAvailable(Available);
+
+        // Last, and after the position has been interpolated for this frame,
+        // which Render guarantees. AbilityEffects reads the counter in
+        // LateUpdate and takes the body's position either side of the change
+        // as the ends of the streak, so the arrival has to be in place before
+        // the cause of it is announced.
+        loadout.WriteCasts(Casts, CastSlot);
     }
 }
 #endif

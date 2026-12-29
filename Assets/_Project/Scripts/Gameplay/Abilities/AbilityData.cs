@@ -61,6 +61,11 @@ public abstract class AbilityData : ScriptableObject
     [SerializeField]
     private float duration;
 
+    [Header("Presentation")]
+    [Tooltip("Which effect AbilityEffects plays for this. Nothing in the simulation reads it, so changing it cannot change the game.")]
+    [SerializeField]
+    private AbilityLook look = AbilityLook.None;
+
     public string DisplayName => string.IsNullOrEmpty(displayName) ? name : displayName;
     public AbilityKind Kind => kind;
     public float EssenceCost => essenceCost;
@@ -68,6 +73,11 @@ public abstract class AbilityData : ScriptableObject
     public float EssenceLocked => essenceLocked;
     public float AssignedRegenScale => assignedRegenScale;
     public bool Sustained => sustained;
+
+    /// Presentation only, and safe to read from anywhere: it is a constant on
+    /// a shared asset, the same on every machine, and nothing writes it at
+    /// runtime. See AbilityLook.
+    public AbilityLook Look => look;
 
     /// How long a sustained ability runs before ending itself, or 0 for "as
     /// long as you like".
