@@ -82,14 +82,40 @@ public class NetPlayer : NetworkBehaviour
                 listener.enabled = mine;
         }
 
+        // Your own body is drawn as a shadow and nothing else, rather than
+        // switched off. It used to be switched off, which was fine while the
+        // camera was always at the eyes and wrong the moment it was not:
+        // ViewPerspective pulls the camera out behind the shoulder for a blink
+        // or a jump, and an inactive body means third person looks at an empty
+        // patch of floor.
+        //
+        // Shadows-only is also what TestArena has always done with the local
+        // body -- see CharacterBuilder.MakeMannequin's firstPerson flag -- so
+        // the two bodies now rest in the same state and one component can
+        // reveal either. It costs a shadow being cast and buys the oldest
+        // cheap cue in a first-person game: being able to see where you are
+        // standing.
+        //
+        // Whether the body is active at all stays this component's business.
+        // ViewPerspective only ever changes how it is drawn.
         if (body != null)
-            body.SetActive(!mine);
+        {
+            if (mine)
+                foreach (Renderer r in body.GetComponentsInChildren<Renderer>(true))
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+            else
+                body.SetActive(true);
+        }
 
-        // The zone view goes with it. The hitboxes are not children of the
-        // visual, so hiding the body leaves them behind -- and your own
-        // torso box is 0.4 m in front of your own eyes, which fills the
-        // screen with translucent orange. Other people's are the ones worth
-        // seeing.
+        // Your own zone view goes too, and separately: the hitboxes are not
+        // children of the visual, so nothing done to the body reaches them --
+        // and your own torso box is 0.4 m in front of your own eyes, which
+        // fills the screen with translucent orange. Other people's are the
+        // ones worth seeing.
+        //
+        // Left off even in third person. The camera is behind your shoulder
+        // for about a second at a time, and zones blinking on and off with it
+        // would read as a glitch rather than as information.
         if (mine && TryGetComponent(out HitboxView zones))
             zones.enabled = false;
 

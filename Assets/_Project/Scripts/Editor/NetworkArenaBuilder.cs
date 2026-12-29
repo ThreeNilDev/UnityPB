@@ -405,6 +405,34 @@ public static class NetworkArenaBuilder
 
         root.AddComponent<NetAbilityLoadout>();
 
+        // The camera swings out behind the shoulder for a blink and while
+        // airborne. The same component TestArena uses; see ViewPerspective for
+        // why there is no toggle.
+        //
+        // Two things differ from TestArena here. "view" is the disabled
+        // camera, which is how the component tells your own body from the
+        // proxies it is also on -- without it every proxy would sphere-cast
+        // once a frame to move a camera that does not exist. And "ownBody" is
+        // wired, because NetPlayer.Spawned hides your own body at spawn: in
+        // first person you would otherwise be looking at the inside of your
+        // own head. ViewPerspective switches it back on once the camera is
+        // far enough out to see it from outside, and off again on the way in.
+        ViewPerspective perspective = root.AddComponent<ViewPerspective>();
+        Set(perspective, "cameraPivot", pivot);
+        Set(perspective, "cameraMount", camObject.transform);
+        Set(perspective, "view", cam);
+        Set(perspective, "loadout", loadout);
+        Set(perspective, "ownBody", visual);
+        // Default layer only. A LayerMask serialises as an int, so the plain
+        // overload is the right one -- the same way the KCC's collision mask
+        // is set above. It must not include Body or Hitbox: standing next to
+        // someone would otherwise shove the camera forward into your own head.
+        Set(perspective, "blockers", 1 << 0);
+
+        // No gun arm to hide: there is no viewmodel on this body at all, and
+        // the muzzle is computed from the body's position and the networked
+        // aim rather than being a transform under the camera. See NetMarker.
+
         PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
         Object.DestroyImmediate(root);
 

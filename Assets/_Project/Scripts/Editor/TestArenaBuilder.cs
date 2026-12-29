@@ -802,6 +802,17 @@ public static class TestArenaBuilder
         }
 
         Transform pivot = Child("CameraPivot", root.transform, new Vector3(0f, 0.7f, 0f));
+
+        // The camera hangs off the pivot rather than being the pivot, so that
+        // ViewPerspective can slide it back for a third-person look without
+        // fighting PlayerLook, which owns the pivot's own position. The
+        // networked body has always been built this way; this is TestArena
+        // catching up, so one component can drive both.
+        //
+        // The gun arm stays on the pivot, not on the camera: it is held at the
+        // eyes whatever the camera is doing, and the muzzle under it is where
+        // shots come from. ViewPerspective hides its renderers instead.
+        Transform cameraMount = Child("View Camera", pivot, Vector3.zero);
         Transform gunArm = Child("GunArm", pivot, new Vector3(0.25f, -0.2f, 0.3f));
         Primitive(PrimitiveType.Cube, "Viewmodel", gunArm, new Vector3(0f, 0f, 0.25f), new Vector3(0.08f, 0.1f, 0.5f), gunMat);
         Transform muzzle = Child("Muzzle", gunArm, new Vector3(0f, 0f, 0.55f));
@@ -921,15 +932,34 @@ public static class TestArenaBuilder
 
         if (human)
         {
-            Camera camera = pivot.gameObject.AddComponent<Camera>();
+            Camera camera = cameraMount.gameObject.AddComponent<Camera>();
             camera.nearClipPlane = 0.05f;
             camera.fieldOfView = 70f;
-            pivot.gameObject.AddComponent<AudioListener>();
-            pivot.gameObject.tag = "MainCamera";
+            cameraMount.gameObject.AddComponent<AudioListener>();
+            cameraMount.gameObject.tag = "MainCamera";
 
             GunArmPlacement arm = root.AddComponent<GunArmPlacement>();
             Set(arm, "gunArm", gunArm);
             Set(arm, "controller", controller);
+
+            // The camera goes out behind the shoulder for a blink and while
+            // airborne, and comes back on its own. See ViewPerspective: there
+            // is no toggle, because the move is the cue.
+            //
+            // ownBody is the visual, and it is not optional here despite this
+            // body being "visible" already: MakeMannequin's firstPerson flag
+            // put every renderer on it into ShadowsOnly, so the local body is
+            // a shadow and nothing else. Without this wired, pulling the
+            // camera back would show an empty patch of floor with a shadow
+            // under it.
+            ViewPerspective perspective = root.AddComponent<ViewPerspective>();
+            Set(perspective, "cameraPivot", pivot);
+            Set(perspective, "cameraMount", cameraMount);
+            Set(perspective, "view", camera);
+            Set(perspective, "loadout", loadout);
+            Set(perspective, "gunArm", gunArm);
+            Set(perspective, "ownBody", visual);
+            SetMask(perspective, "blockers", 1 << 0);
 
             PlayerInputReader input = root.AddComponent<PlayerInputReader>();
             Set(input, "stateMachine", machine);

@@ -177,6 +177,47 @@ pull, and nothing to land while a bot runs about.
   bots, teams. Respawning is, as of protocol 9, and is deliberately not
   rounds. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
+- **Third person, the way Shadowrun does it. 2026-12-29. No protocol bump**
+  — where the camera sits is one machine's business; see the worked example in
+  `docs/network-layers.md`. Chris: *"lets do the third person camera next,
+  following shadow runs idea of it only being with certain items"*.
+  - Checked first, because Chris had it slightly differently: Shadowrun (2007)
+    is a **first-person** shooter that drops to third person for particular
+    things — the katana, and while smoke is up. So the idea is right and it is
+    not a toggle: the camera moves *because of what you are doing*.
+  - `ViewPerspective` is that. A reason asks for the camera with
+    `Request(reason, hold)`; when every reason has let go it comes back. Two
+    reasons are detected rather than pushed in — `Airborne` off
+    `ICharacterBody`, `Blink` off the loadout's cast counter and the
+    `AbilityLook` on the asset, the same signal `AbilityEffects` draws from.
+    `Melee` is a third slot with nothing calling it yet, which is what a
+    katana will use. Each has a flag so it can be switched off without code.
+  - **One component, both bodies**, which is the whole point: it needed
+    nothing on the wire, because everything it reads already arrives
+    everywhere.
+  - Two structural changes it needed. `TestArena`'s camera was *on* the pivot;
+    it is now a `View Camera` child of it, matching how `NetworkArena` has
+    always built it, so the camera can slide back without fighting
+    `PlayerLook` over the pivot. And your own body now rests **shadows-only**
+    on both bodies rather than being switched off over the wire — otherwise
+    third person looks at an empty patch of floor. A side benefit worth
+    having: online you now cast your own shadow, which you never did.
+  - It never calls `SetActive`. Whether a body is in play belongs to one owner
+    — `EliminationHandler` offline, `NetPlayer` over the wire — and a camera
+    that activated the body would undress a corpse: be eliminated while
+    airborne and the mesh of a body that is out comes back with the camera.
+  - `[DefaultExecutionOrder(100)]`, the only execution order in the project,
+    because it sphere-casts from the pivot and the pivot is written in
+    `LateUpdate` by somebody else. Losing that coin toss does not look like a
+    race; it looks like the camera snagging on walls while you turn.
+  - Aiming is untouched and was checked both ways: offline a shot leaves the
+    `Muzzle` transform under the pivot, online `NetMarker` builds the muzzle
+    from the body's position and the networked aim. Neither reads the camera.
+    What *does* change is that the centre-screen crosshair stops agreeing with
+    where the shot lands while the camera is out — which is why `distance` is
+    2.6 m and not 5. **Not yet solved**; it would need the aim converging on
+    what the camera is pointing at.
+  **Both scenes need rebuilding.**
 - **Bodies come back, and teleport stops dropping you out of the world.
   2026-12-29. Protocol 9.** Three things Chris reported after playing:
   - *"when a player is out they are unable to move or shot but nothing happens

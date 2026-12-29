@@ -54,13 +54,20 @@ wire format.
 | `ICharacterBody`: `PlayerAbilityBody` | `NetAbilityBody` | nothing — presentation reads it |
 
 The last two are the same idea one level down: **one piece of logic, an
-adapter either side**. `AbilityLoadout` and `CharacterAnimator` are each a
-single component used by both kinds of body, and the only things that differ
-are the two adapters.
+adapter either side**. `AbilityLoadout`, `CharacterAnimator` and
+`ViewPerspective` are each a single component used by both kinds of body, and
+the only things that differ are the two adapters.
+
+`ViewPerspective` is worth calling out as the pattern working: it moves the
+camera out behind the shoulder for a blink or a jump, and it needed **nothing
+on the wire at all**. It reads `ICharacterBody.IsGrounded` for airborne and
+the loadout's cast counter for a blink, and both of those already arrive on
+every machine. Where the camera sits is a fact about one screen, so two
+machines disagreeing about it costs nothing.
 
 ## Everything on the wire today
 
-This is the whole of it at protocol 8. If something is not in this section,
+This is the whole of it at protocol 9. If something is not in this section,
 it is not synchronised, and two machines may disagree about it.
 
 ### State, per body
@@ -140,6 +147,29 @@ body was against where it is, so everything that moves the body this frame
 has to have finished first — `FixedUpdate` in `TestArena`, Fusion's `Render`
 over the wire. `Update` would be a race that happens to work on the host.
 
+### Presentation runs in a fixed order
+
+Three components read the body to draw it, and they have to run in this
+order. The first two rely on Unity's default, which is arbitrary **across**
+GameObjects; the third asks for its place explicitly.
+
+| Order | Component | Callback | Why there |
+| --- | --- | --- | --- |
+| default | `CharacterAnimator` | `Update` | sets the pose parameters |
+| default | `PlaceholderPose` | `LateUpdate` | bends the bones from them |
+| default | `AbilityEffects` | `LateUpdate` | needs the body moved first |
+| **100** | `ViewPerspective` | `LateUpdate` | needs the camera pivot placed first |
+
+`ViewPerspective` carries `[DefaultExecutionOrder(100)]` because it
+sphere-casts from the camera pivot, and the pivot is written in `LateUpdate`
+by somebody else — `PlayerLook` offline, `NetPlayer` over the wire. At the
+default order, which of the two ran first would be a coin toss, and losing it
+means casting from where the pivot was last frame. That does not look like a
+race; it looks like the camera snagging on walls while you turn.
+
+It is the only execution order set anywhere in the project. If a second one
+is ever needed, add it to this table rather than to a comment.
+
 Inside `FixedUpdateNetwork`, read the **networked** value and never the
 mirrored plain one. `NetHealth.IsOut` exists for exactly this: `Health` is
 mirrored in `Render` and never rolls back, so a client re-running an old tick
@@ -158,7 +188,17 @@ would get today's answer to a question about the past.
   prediction that disagrees with the host is a rubber-band, not an error.
 
 **No** for anything one machine decides alone: HUD, menus, colours, the
-catalogue, editor tooling, effects, animation, the hit-zone view.
+catalogue, editor tooling, effects, animation, the hit-zone view, where the
+camera sits.
+
+A worked example of **no**, because it looks like it should be a yes.
+`ViewPerspective` pulls the camera out behind your shoulder when you blink or
+jump, and it also changed `NetPlayer.Spawned` — your own body now rests as a
+shadow instead of being switched off. That touches a `NetworkBehaviour`, a
+spawn path and what is drawn on every machine, and it still needs no bump:
+`Spawned` is not a tick, no `[Networked]` property moved, and nothing a client
+predicts came out differently. Two machines disagreeing about where a camera
+is costs nothing, because neither one ever asks the other.
 
 The guard is `NetVersion.Session()`, which appends `#p9` to the session name,
 so builds on different protocols are simply in different rooms and never meet.
