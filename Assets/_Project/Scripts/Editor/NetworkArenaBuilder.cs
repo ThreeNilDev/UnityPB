@@ -464,12 +464,28 @@ public static class NetworkArenaBuilder
         // forehead, since NetPlayer leaves the camera disabled on a body that
         // is not yours.
         Transform castHand = CharacterBuilder.MakeCastHand(
-            pivot, MakeMaterial("Hand", new Color(0.16f, 0.17f, 0.2f)), out Transform[] knuckles);
+            pivot, EffectAssets.HandMaterial(), out Transform[] knuckles);
+
+        // The hand's own dissolve, so it assembles itself on the way up. On
+        // the pivot and not on the hand: ViewCastHand deactivates the hand
+        // between casts, and a dissolve that went with it would be switched
+        // off at exactly the moment it is asked to start. No loadout --
+        // ViewCastHand drives it, so the two cannot disagree about which
+        // casts the hand comes out for.
+        BodyDissolve handDissolve = pivot.gameObject.AddComponent<BodyDissolve>();
+        Set(handDissolve, "body", castHand.gameObject);
+        Set(handDissolve, "origin", castHand);
+        Set(handDissolve, "dissolveIn", 0.16f);
+
+        // Fully gone, where a body is only almost gone: the hand genuinely
+        // was not there a moment ago.
+        Set(handDissolve, "startAt", 1f);
 
         ViewCastHand hand = root.AddComponent<ViewCastHand>();
         Set(hand, "loadout", loadout);
         Set(hand, "hand", castHand);
         Set(hand, "view", cam);
+        Set(hand, "dissolve", handDissolve);
         SetArray(hand, "knuckles", knuckles);
 
         ViewPerspective perspective = root.AddComponent<ViewPerspective>();

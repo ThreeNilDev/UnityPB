@@ -1,7 +1,11 @@
 using UnityEngine;
 
 /*
- * Makes a body materialise after a teleport.
+ * Makes a body materialise after a teleport -- and, since 2026-12-29, the
+ * casting hand too, which is the only way the effect is visible on yourself.
+ * Chris: "can we not see the hand disolve when he holds it up?" In first
+ * person your own body is shadows-only, so your own dissolve was something
+ * only other players ever saw.
  *
  * Chris's dissolve, from the price-ceiling project, driven by the thing it was
  * asked for: "the disolve is on all objects when they teleport".
@@ -42,8 +46,8 @@ public class BodyDissolve : MonoBehaviour
     [SerializeField]
     private Transform origin;
 
-    [Tooltip("Watched for casts. Without it nothing ever triggers.")]
-    [SerializeField, Required]
+    [Tooltip("Watched for casts. Optional: left empty, this dissolves nothing on its own and waits to be told by Play. That is how the casting hand uses it -- the hand is only on screen for a third of a second and has to be timed to the gesture rather than to the cast.")]
+    [SerializeField]
     private AbilityLoadout loadout;
 
     [Tooltip("How long the body takes to come back, in seconds. Shorter than the streak's fade, so the body is whole again before the effect marking where it came from has gone.")]
@@ -90,6 +94,16 @@ public class BodyDissolve : MonoBehaviour
         remaining = Mathf.Infinity;
         Write(0f);
     }
+
+    /// Start the effect now, without waiting to see a cast.
+    ///
+    /// For something whose timing is not the cast's. ViewCastHand calls it:
+    /// the hand has to be whole by the time it is at full reach, which is a
+    /// sixth of a second, where a body has the streak's whole fade to
+    /// assemble in. Restarting mid-effect is deliberate and correct -- two
+    /// casts in quick succession should each put the hand back together, not
+    /// leave the second one half-built.
+    public void Play() => remaining = dissolveIn;
 
     private void LateUpdate()
     {

@@ -23,6 +23,7 @@ public static class EffectAssets
     private const string Path = "Assets/_Project/Materials/AbilityEffect.mat";
     private const string PortalPath = "Assets/_Project/Materials/Portal.mat";
     private const string SparkPath = "Assets/_Project/Materials/AbilitySpark.mat";
+    private const string HandPath = "Assets/_Project/Materials/Hand.mat";
 
     /// The spiral tunnel, for the ends of a teleport. Ported from Chris's
     /// price-ceiling portal; see Shaders/Portal.shader.
@@ -36,6 +37,67 @@ public static class EffectAssets
     /// screenshots to find the first time.
     public static Material PortalMaterial() =>
         LoadOrCreate(PortalPath, "UnityPB/Portal");
+
+    /// The casting hand's, on the dissolve shader and tuned for something the
+    /// size of a hand.
+    ///
+    /// A separate material rather than a body one, because every number in the
+    /// dissolve is in metres and the two are an order of magnitude apart. At
+    /// the body's `_NoiseScale` of 6 one noise cell is about 17 cm, so a whole
+    /// hand sits inside one and simply pops; and `_SweepTop` of 1.8 is a
+    /// person's height, which across 10 cm of palm is no sweep at all. So the
+    /// noise goes fine enough to break up a finger and the sweep is set to the
+    /// hand's own span.
+    ///
+    /// One material shared by every body, unlike the per-team body ones: there
+    /// is only ever one casting hand on screen, your own.
+    public static Material HandMaterial()
+    {
+        // A grey hand beats no hand. If the dissolve shader will not compile
+        // the whole effect is broken and the builders already say so loudly;
+        // what must not also happen is the gesture drawing in magenta, or not
+        // at all, on top of it.
+        Shader dissolve = Shader.Find("UnityPB/Dissolve") ?? Shader.Find("Standard");
+        if (dissolve == null)
+        {
+            Debug.LogError(
+                "EffectAssets: no UnityPB/Dissolve and no Standard shader, so the casting hand " +
+                "has no material at all. Check the console for a compile error in " +
+                "Assets/_Project/Shaders/Dissolve.shader.");
+            return null;
+        }
+
+        Material mat = AssetDatabase.LoadAssetAtPath<Material>(HandPath);
+        if (mat == null)
+        {
+            mat = new Material(dissolve);
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(HandPath));
+            AssetDatabase.CreateAsset(mat, HandPath);
+        }
+        else if (mat.shader != dissolve)
+        {
+            // Reassigned every build, like the builders' MakeBodyMaterial: a
+            // material on disk keeps its own shader, so one made before the
+            // hand had a dissolve would never pick it up.
+            mat.shader = dissolve;
+        }
+
+        mat.color = new Color(0.16f, 0.17f, 0.2f);
+
+        mat.SetFloat("_NoiseScale", 55f);
+        mat.SetFloat("_Sweep", 0.2f);
+        mat.SetFloat("_SweepBottom", -0.06f);
+        mat.SetFloat("_SweepTop", 0.1f);
+
+        // Wider than a body's, because the burning band is a fraction of the
+        // dissolve rather than a distance: a third of something on screen for
+        // a sixth of a second is what makes it register at all.
+        mat.SetFloat("_EdgeWidth", 0.3f);
+        mat.SetFloat("_Sparkle", 1f);
+
+        EditorUtility.SetDirty(mat);
+        return mat;
+    }
 
     /// Additive, for the embers a teleport leaves behind.
     ///

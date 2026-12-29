@@ -49,6 +49,10 @@ public class ViewCastHand : MonoBehaviour
     [SerializeField]
     private Camera view;
 
+    [Tooltip("Optional. The hand's own dissolve, started as the gesture starts so the hand assembles itself on the way up. Chris: \"can we not see the hand disolve when he holds it up?\" -- in first person your own body is shadows-only, so this is the only place you ever see your own. It is a BodyDissolve with no loadout of its own, driven from here, because the hand's timing is the gesture's and not the cast's.")]
+    [SerializeField]
+    private BodyDissolve dissolve;
+
     [Tooltip("The knuckles, one per finger. Rotated from curled to splayed as the hand goes out. Optional: without them the hand still travels, it just does not open.")]
     [SerializeField]
     private Transform[] knuckles;
@@ -152,8 +156,16 @@ public class ViewCastHand : MonoBehaviour
 
         seenCasts = casts;
 
-        if (loadout.LastActivatedKind == AbilityKind.Magic)
-            age = 0f;
+        if (loadout.LastActivatedKind != AbilityKind.Magic)
+            return;
+
+        age = 0f;
+
+        // Started here rather than letting the dissolve watch the loadout
+        // itself, so the two can never disagree about whether this cast was
+        // one the hand comes out for.
+        if (dissolve != null)
+            dissolve.Play();
     }
 
     /// 0 at the hip, 1 at full reach.

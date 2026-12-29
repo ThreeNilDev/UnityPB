@@ -177,11 +177,11 @@ pull, and nothing to land while a bot runs about.
   bots, teams. Respawning is, as of protocol 9, and is deliberately not
   rounds. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
-- **A blink stays in first person and throws a hand instead. 2026-12-29. No
-  protocol bump** — presentation. Chris, after going back to the original:
-  *"Also it only looks like that with the sword, when first person it does a
-  hand animation"*, and then, asked which way to take it, **match the
-  original**.
+- **A blink stays in first person and throws a hand, and the hand dissolves.
+  2026-12-29. No protocol bump** — presentation. Chris, after going back to
+  the original: *"Also it only looks like that with the sword, when first
+  person it does a hand animation"*, and then, asked which way to take it,
+  **match the original**.
   - **`ViewPerspective.onBlink` is off.** The camera now only pulls back when
     you are airborne, and later for the sword when melee exists — which is
     Shadowrun's actual rule. Everything under it still works and is still
@@ -207,16 +207,40 @@ pull, and nothing to land while a bot runs about.
     Wired Reflexes is a wire in your spine and already says so with the view
     opening up and the edges going dark. One comparison to change if that is
     too fine a distinction in play.
-  - **The cost Chris accepted, written down so it is not rediscovered:** you
-    no longer see your *own* dissolve, because in first person your own body
-    is shadows-only. The flash and the embers are world-space, so the arrival
-    still has a cue on your own screen — and everyone else sees the whole
-    thing on you.
+  - **The cost, and how Chris got rid of it an hour later.** Switching the
+    blink to first person meant you no longer saw your *own* dissolve, because
+    in first person your own body is shadows-only — it was something only
+    other players ever saw on you. Chris: *"can we not see the hand disolve
+    when he holds it up?"* So **the hand dissolves**. It assembles itself on
+    the way up and is whole by the time it is at full reach, which puts the
+    effect back in first person on the one thing you are actually looking at.
+    Better than what it replaced: at arm's length you can see the burning edge
+    and the sparkles, where a whole body across the room is mostly silhouette.
+  - **The hand's dissolve is a second `BodyDissolve`, on the camera pivot.**
+    Two things worth keeping about that:
+    - **On the pivot, not on the hand.** `ViewCastHand` deactivates the hand
+      between casts, so a dissolve living on it would be switched off at
+      exactly the moment it is asked to start.
+    - **No loadout of its own; `ViewCastHand` calls `Play()`.** The hand's
+      timing is the gesture's — 0.16 s, finishing at full reach — not the
+      cast's 0.3 s, and one driver means the two cannot disagree about which
+      casts the hand even comes out for. `BodyDissolve`'s `loadout` is
+      optional now for exactly this.
+    - `startAt` is 1 where a body's is 0.92. A body that starts completely
+      absent reads as a spawn rather than an arrival; the hand genuinely was
+      not there a moment ago.
+  - **Every number in the dissolve is in metres, and a hand is not a body.**
+    A separate `Hand.mat`, because at the body's `_NoiseScale` of 6 one noise
+    cell is about 17 cm — a whole hand sits inside one and simply pops — and
+    `_SweepTop` of 1.8 m is a person's height, which across 10 cm of palm is
+    no sweep at all. So 55, and the sweep set to the hand's own span. This is
+    the thing to remember before putting the dissolve on anything else small.
   - On the networked body the hand is the **only** viewmodel there has ever
     been: that body has no weapon model at all, and the muzzle is computed
     from the position and the networked aim.
-  **Needs a rebuild** for the hand itself. `onBlink` is patched into both
-  prefabs, so the camera stops pulling back immediately either way.
+  **Needs a rebuild** for the hand, its material and its dissolve. `onBlink`
+  is patched into both prefabs, so the camera stops pulling back immediately
+  either way.
 - **A body arrives in a flash now, and leaves embers. 2026-12-29. No protocol
   bump** — all of it presentation. Chris, after going back to the original:
   *"it looks like they include some bright light after it appears, maybe we
