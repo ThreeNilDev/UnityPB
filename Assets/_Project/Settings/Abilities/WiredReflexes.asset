@@ -19,9 +19,10 @@ MonoBehaviour:
   essenceLocked: 25
   assignedRegenScale: 1
   sustained: 1
+  duration: 5
+  look: 2
   passiveSpeedScale: 1.15
   passiveJumpScale: 1.08
   surgeSpeedScale: 1.25
   surgeJumpScale: 1.12
   surgeHealthCost: 15
-  duration: 5

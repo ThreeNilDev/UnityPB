@@ -19,6 +19,8 @@ MonoBehaviour:
   essenceLocked: 0
   assignedRegenScale: 1
   sustained: 0
+  duration: 0
+  look: 1
   distance: 8
   minimumDistance: 2
   stepBack: 0.5
