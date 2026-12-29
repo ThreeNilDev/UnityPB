@@ -177,6 +177,50 @@ pull, and nothing to land while a bot runs about.
   bots, teams. Respawning is, as of protocol 9, and is deliberately not
   rounds. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
+- **The dissolve is on the bodies, and the teleport reads better. 2026-12-29.
+  No protocol bump** — all three are presentation. Chris, after playing the
+  port: *"yes switch the bodies over to the dissolve. I can see the portal but
+  the timing doesnt quite seem right (i think it needs to go to third person
+  quicker) and also i think it would be better if the portal was 2d and you're
+  jumping into it rather than being around it"*.
+  - **The bodies dissolve in on arrival, not out on departure**, and that is
+    not a shortcut. A teleport moves the body between two ticks: by the time
+    anything knows a cast happened the body is already at the far end, so
+    there is no interval to dissolve it away in. Faking one means holding the
+    body back, which is a gameplay change made for a visual effect. The
+    arrival is also the better half — a body assembling itself out of nothing
+    is what sells having been somewhere else.
+  - **The shader works in body space, not object space, and that was a real
+    bug avoided.** price-ceiling's items are one mesh each, so object space is
+    fine there. A mannequin here is forty-odd primitives parented to bones,
+    each with its own tiny object space — in object space every limb would
+    have dissolved identically and simultaneously, a row of little independent
+    dissolves rather than one body going. World space alone anchors the
+    pattern to the map, so a walking body swims through it and the
+    bottom-to-top sweep becomes an absolute altitude. So the shader takes
+    world position minus `_Origin`, and `BodyDissolve` writes `_Origin` every
+    frame — which is the whole reason that component exists rather than the
+    shader doing it alone.
+  - `MakeBodyMaterial` reassigns the shader on **every** build, unlike
+    `MakeMaterial`, which returns early on a material that already exists.
+    `Mannequin.mat` and the rest have been Standard since the first build, so
+    a load-and-return would have left them there and the dissolve would have
+    silently never happened. Same shape of mistake as a prefab keeping its own
+    serialised copy of a field, which is how `crouchSpeedMultiplier` survived.
+  - **Third person now snaps out 65% of the way instantly**, then eases the
+    rest, and `pullOut` is 0.16 → 0.07. Smoothing alone could not be quick
+    enough: a blink has no run-up, so nothing knows a cast happened until the
+    body is already at the far end, and a smooth pull-out arrives after the
+    0.35 s streak has finished. Jumping outright would be worse than late, so
+    it takes most of the distance at once and eases the last — which reads as
+    the camera being knocked back by the teleport rather than as a cut.
+  - **The spirals are offset along the travel** by `portalStandoff`, instead
+    of being centred on the body. That is the whole difference between a door
+    and an aura: the departure one now sits ahead of where you left, so it is
+    the thing you jumped into, and the arrival one sits behind where you
+    landed — which is exactly where the third-person camera is looking from,
+    so you see yourself come out of it. The two changes feed each other, which
+    is why Chris noticed both at once.
 - **The price-ceiling dissolve and portal, ported to built-in. 2026-12-29. No
   protocol bump** — effects. Chris pointed at his other project,
   `ThreeNilDev/price-ceiling`: *"using the disolve i created in another game
@@ -207,10 +251,12 @@ pull, and nothing to land while a bot runs about.
     shares the one material, so writing to the material would fade two
     players' teleports together, and `renderer.material` would leak a clone
     per body per cast.
-  - **The dissolve is NOT wired in, deliberately.** Using it means the bodies
-    render with it instead of Standard, which changes how every body in both
-    scenes looks. That is Chris's call to make with his eyes, not mine to
-    guess at. The shader and `EffectAssets.DissolveMaterial()` are ready.
+  - The dissolve was held back for Chris to decide on, since using it means
+    the bodies render with it instead of Standard. He said yes the same day —
+    see the entry above, which is where the body-space fix and `BodyDissolve`
+    live. `EffectAssets` has no `DissolveMaterial`: a body needs a material per team
+    colour rather than one shared one, so each builder's `MakeBodyMaterial`
+    makes them — and those are what keep the shader referenced by the build.
   - Materials are generated assets, per known risk 11: nothing else
     references `UnityPB/Portal`, so without a material on disk pointing at it
     the build strips the shader and it draws magenta on the phone while

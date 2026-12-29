@@ -33,6 +33,7 @@ Shader "UnityPB/Dissolve"
 
         [Header(Dissolve)]
         _Dissolve ("Dissolve (0 = solid, 1 = gone)", Range(0, 1)) = 0
+        [HideInInspector] _Origin ("Body Origin (world, set per body)", Vector) = (0, 0, 0, 0)
         _NoiseScale ("Noise Scale", Float) = 6
         _Blockiness ("Block Size (0 = smooth)", Range(0, 0.25)) = 0
         _Sweep ("Bottom-to-Top Sweep", Range(0, 1)) = 0.35
@@ -66,6 +67,7 @@ Shader "UnityPB/Dissolve"
         fixed4 _Color;
 
         float _Dissolve, _NoiseScale, _Blockiness, _Sweep, _SweepBottom, _SweepTop;
+        float4 _Origin;
         float4 _EdgeColor, _EdgeCoreColor, _RimColor;
         float _EdgeWidth, _Sparkle;
         float _Affine, _ColorSteps, _Dither;
@@ -100,11 +102,23 @@ Shader "UnityPB/Dissolve"
         }
 
         // 0..1 per point on the body; lower values dissolve first.
-        float DissolveValue(float3 posOS)
+        //
+        // Takes a position in BODY space: world position minus the body's own
+        // origin, which a driver sets through _Origin per body per frame.
+        //
+        // Object space would have been simpler and is what price-ceiling uses,
+        // because an item there is one mesh. A mannequin here is forty-odd
+        // primitives parented to bones, each with its own tiny object space --
+        // so in object space every limb would dissolve identically and
+        // simultaneously, a row of little independent dissolves rather than one
+        // body going. World space alone fixes that but anchors the pattern to
+        // the map, so a body walking across the arena would swim through it,
+        // and the bottom-to-top sweep would be an absolute altitude.
+        float DissolveValue(float3 posBS)
         {
-            float3 p = posOS;
+            float3 p = posBS;
             if (_Blockiness > 0.0001)
-                p = (floor(posOS / _Blockiness) + 0.5) * _Blockiness;
+                p = (floor(posBS / _Blockiness) + 0.5) * _Blockiness;
 
             float n = ValueNoise(p * _NoiseScale) * 0.65
                     + ValueNoise(p * _NoiseScale * 2.3 + 17.0) * 0.35;
@@ -115,9 +129,9 @@ Shader "UnityPB/Dissolve"
 
         // Discards dissolved pixels; returns how close this one is to the
         // burning edge, 0..1.
-        float ApplyDissolve(float3 posOS)
+        float ApplyDissolve(float3 posBS)
         {
-            float v = DissolveValue(posOS);
+            float v = DissolveValue(posBS);
             float cutoff = lerp(-_EdgeWidth, 1.001, _Dissolve);
             float d = v - cutoff;
             clip(d);
@@ -168,7 +182,7 @@ Shader "UnityPB/Dissolve"
                 float4 pos      : SV_POSITION;
                 float3 uvw      : TEXCOORD0;   // uv * w and w, for the affine warp
                 float2 uvPersp  : TEXCOORD1;
-                float3 posOS    : TEXCOORD2;
+                float3 posBS    : TEXCOORD2;   // world position minus _Origin
                 float3 normalWS : TEXCOORD3;
                 float3 viewWS   : TEXCOORD4;
                 SHADOW_COORDS(5)
@@ -184,7 +198,7 @@ Shader "UnityPB/Dissolve"
                 o.uvw = float3(uv * o.pos.w, o.pos.w);
                 o.uvPersp = uv;
 
-                o.posOS = v.vertex.xyz;
+                o.posBS = mul(unity_ObjectToWorld, v.vertex).xyz - _Origin.xyz;
                 o.normalWS = UnityObjectToWorldNormal(v.normal);
                 o.viewWS = WorldSpaceViewDir(v.vertex);
 
@@ -195,7 +209,7 @@ Shader "UnityPB/Dissolve"
 
             fixed4 frag (v2f i) : SV_Target
             {
-                float edge = ApplyDissolve(i.posOS);
+                float edge = ApplyDissolve(i.posBS);
 
                 float2 uv = lerp(i.uvPersp, i.uvw.xy / i.uvw.z, _Affine);
                 fixed4 tex = tex2D(_MainTex, uv) * _Color;
@@ -220,7 +234,7 @@ Shader "UnityPB/Dissolve"
                                       smoothstep(0.6, 1.0, edge));
 
                 // Twinkling sparkles inside the edge band.
-                float3 cell = floor(i.posOS * _NoiseScale * 4.0);
+                float3 cell = floor(i.posBS * _NoiseScale * 4.0);
                 float twinkle = Hash31(cell + floor(_Time.y * 12.0));
                 edgeCol += _EdgeCoreColor.rgb * step(1.0 - _Sparkle * 0.3, twinkle);
 
@@ -269,20 +283,22 @@ Shader "UnityPB/Dissolve"
             struct v2fShadow
             {
                 V2F_SHADOW_CASTER;
-                float3 posOS : TEXCOORD1;
+                float3 posBS : TEXCOORD1;
             };
 
             v2fShadow vertShadow (appdataShadow v)
             {
                 v2fShadow o;
-                o.posOS = v.vertex.xyz;
+                // Before the transfer macro, which moves v.vertex for the normal
+                // offset -- after it the world position would be the nudged one.
+                o.posBS = mul(unity_ObjectToWorld, v.vertex).xyz - _Origin.xyz;
                 TRANSFER_SHADOW_CASTER_NORMALOFFSET(o)
                 return o;
             }
 
             float4 fragShadow (v2fShadow i) : SV_Target
             {
-                ApplyDissolve(i.posOS);
+                ApplyDissolve(i.posBS);
                 SHADOW_CASTER_FRAGMENT(i)
             }
             ENDCG

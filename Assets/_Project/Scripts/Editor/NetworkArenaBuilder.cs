@@ -81,7 +81,7 @@ public static class NetworkArenaBuilder
 
         Material ground = MakeMaterial("Ground", new Color(0.35f, 0.5f, 0.3f));
         Material block = MakeMaterial("Bunker", new Color(0.75f, 0.7f, 0.55f));
-        Material playerMat = MakeMaterial("NetPlayer", new Color(0.9f, 0.55f, 0.15f));
+        Material playerMat = MakeBodyMaterial("NetPlayer", new Color(0.9f, 0.55f, 0.15f));
 
         MakePlayerPrefab(playerMat);
 
@@ -201,7 +201,7 @@ public static class NetworkArenaBuilder
             // whose screen you asked. They come back when Fusion's lag
             // compensation does; see docs/characters-and-animation.md.
             model = CharacterBuilder.MakeMannequin(
-                visual.transform, mat, MakeMaterial("NetJoint", new Color(0.12f, 0.12f, 0.14f)),
+                visual.transform, mat, MakeBodyMaterial("NetJoint", new Color(0.12f, 0.12f, 0.14f)),
                 firstPerson: false, HitboxLayer, avatar, clips, fitHitboxes: false);
 
             // Presentation only, and the same component TestArena uses. It
@@ -416,6 +416,25 @@ public static class NetworkArenaBuilder
         Set(effects, "loadout", loadout);
         Set(effects, "lineMaterial", EffectAssets.LineMaterial());
         Set(effects, "portalMaterial", EffectAssets.PortalMaterial());
+
+        // The body puts itself back together on arrival, as in TestArena.
+        //
+        // "body" is the visual rather than the model, so it matches what
+        // ViewPerspective reveals and what NetPlayer rests shadows-only: in
+        // first person the only part of your own dissolve you can see is its
+        // shadow, and Dissolve.shader's ShadowCaster pass clips with the same
+        // function so that it is there to see.
+        //
+        // origin falls back to the body's own transform when there is no
+        // model, which for this body is the feet: the KCC's origin is the
+        // floor, unlike TestArena's, whose pivot is its middle.
+        if (model != null)
+        {
+            BodyDissolve dissolve = root.AddComponent<BodyDissolve>();
+            Set(dissolve, "body", visual);
+            Set(dissolve, "origin", model.transform);
+            Set(dissolve, "loadout", loadout);
+        }
 
         root.AddComponent<NetAbilityLoadout>();
 
@@ -750,6 +769,42 @@ public static class NetworkArenaBuilder
         if (found == null)
             Debug.LogError($"NetworkArenaBuilder: no '{action}' action in {InputPath}.");
         return found;
+    }
+
+    /// A body material, on Chris's dissolve shader, so BodyDissolve has
+    /// something to drive when a teleport lands. See TestArenaBuilder's copy
+    /// for why the shader is reassigned on every build rather than only at
+    /// creation -- these materials already exist on Standard from every
+    /// previous build, and MakeMaterial below returns early on an existing
+    /// one, so without this they would quietly stay as they were.
+    private static Material MakeBodyMaterial(string name, Color colour)
+    {
+        string path = $"{Root}/Materials/{name}.mat";
+        Shader dissolve = Shader.Find("UnityPB/Dissolve");
+
+        if (dissolve == null)
+        {
+            Debug.LogWarning(
+                "NetworkArenaBuilder: no UnityPB/Dissolve shader, so bodies keep their old " +
+                "material and teleports will not dissolve. Check the console for a compile error " +
+                "in Assets/_Project/Shaders/Dissolve.shader.");
+            return MakeMaterial(name, colour);
+        }
+
+        Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (mat == null)
+        {
+            mat = new Material(dissolve);
+            AssetDatabase.CreateAsset(mat, path);
+        }
+        else if (mat.shader != dissolve)
+        {
+            mat.shader = dissolve;
+        }
+
+        mat.color = colour;
+        EditorUtility.SetDirty(mat);
+        return mat;
     }
 
     private static Material MakeMaterial(string name, Color colour)

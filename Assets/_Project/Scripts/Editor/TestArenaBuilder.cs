@@ -175,8 +175,8 @@ public static class TestArenaBuilder
         {
             mannequinAvatar = CharacterBuilder.MakeAvatar();
             characterClips = CharacterBuilder.MakeAnimation();
-            jointMaterial = MakeMaterial("Joint", new Color(0.12f, 0.12f, 0.14f));
-            mannequinMaterial = MakeMaterial("Mannequin", new Color(0.6f, 0.6f, 0.6f));
+            jointMaterial = MakeBodyMaterial("Joint", new Color(0.12f, 0.12f, 0.14f));
+            mannequinMaterial = MakeBodyMaterial("Mannequin", new Color(0.6f, 0.6f, 0.6f));
         }
 
         GameObject playerPrefab = MakeBodyPrefab("Player", true, stances, coverSettings, weapon, damage, gun, move, look, attack, crouch, coverSelect, jump, abilityActions, new AbilityData[] { teleport, wired, null, null });
@@ -633,6 +633,48 @@ public static class TestArenaBuilder
             plannedCost = cost,
             plannedReserve = reserve,
         };
+    /// A body material: the same as MakeMaterial but on Chris's dissolve
+    /// shader, so BodyDissolve has something to drive when a teleport lands.
+    ///
+    /// The shader is assigned on every build and not only at creation, unlike
+    /// MakeMaterial below. These materials already exist on Standard from
+    /// every previous build, so a load-and-return would leave them there and
+    /// the dissolve would silently never happen -- the same shape of mistake
+    /// as a prefab keeping its own serialised copy of a field.
+    ///
+    /// Falls back to leaving the material alone if the shader is missing,
+    /// which in practice means it failed to compile: better a body that looks
+    /// as it did yesterday than a magenta one.
+    private static Material MakeBodyMaterial(string name, Color colour)
+    {
+        string path = $"{Root}/Materials/{name}.mat";
+        Shader dissolve = Shader.Find("UnityPB/Dissolve");
+
+        if (dissolve == null)
+        {
+            Debug.LogWarning(
+                "TestArenaBuilder: no UnityPB/Dissolve shader, so bodies keep their old material " +
+                "and teleports will not dissolve. Check the console for a compile error in " +
+                "Assets/_Project/Shaders/Dissolve.shader -- a shader that fails to compile is not found.");
+            return MakeMaterial(name, colour);
+        }
+
+        Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (mat == null)
+        {
+            mat = new Material(dissolve);
+            AssetDatabase.CreateAsset(mat, path);
+        }
+        else if (mat.shader != dissolve)
+        {
+            mat.shader = dissolve;
+        }
+
+        mat.color = colour;
+        EditorUtility.SetDirty(mat);
+        return mat;
+    }
+
     private static Material MakeMaterial(string name, Color colour)
     {
         string path = $"{Root}/Materials/{name}.mat";
@@ -916,6 +958,22 @@ public static class TestArenaBuilder
         Set(effects, "loadout", loadout);
         Set(effects, "lineMaterial", EffectAssets.LineMaterial());
         Set(effects, "portalMaterial", EffectAssets.PortalMaterial());
+
+        // The body puts itself back together on arrival. Only on a humanoid:
+        // the capsule fallback has no material of ours to drive, so the
+        // component would sit there writing to nothing.
+        //
+        // origin is the model root, which MakeMannequin leaves with the feet
+        // at its own origin -- that is what the shader's bottom-to-top sweep
+        // measures from, and what keeps the pattern on the body instead of
+        // anchored to the map.
+        if (humanoid)
+        {
+            BodyDissolve dissolve = root.AddComponent<BodyDissolve>();
+            Set(dissolve, "body", visual);
+            Set(dissolve, "origin", visual.transform);
+            Set(dissolve, "loadout", loadout);
+        }
 
         if (humanoid)
         {

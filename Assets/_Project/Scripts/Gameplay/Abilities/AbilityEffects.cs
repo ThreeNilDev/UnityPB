@@ -73,6 +73,9 @@ public class AbilityEffects : MonoBehaviour
     [Tooltip("How far above the body's pivot the spiral's centre sits, in metres. Both bodies measure their pivot differently, so this is relative to the blink's own positions and not to either body's middle.")]
     [SerializeField] private float portalLift = 0.9f;
 
+    [Tooltip("How far along the blink each spiral sits from the body, in metres. Chris, after watching it: \"i think it would be better if the portal was 2d and you're jumping into it rather than being around it\" -- at zero the disc is centred on the body, which reads as an aura round you rather than a door. Pushed along the travel it becomes the doorway you went into, and the one you came out of sits behind you where the third-person camera can see you emerge from it.")]
+    [SerializeField] private float portalStandoff = 1.3f;
+
     [Header("Surge")]
     [SerializeField] private Color surgeColour = new Color(1f, 0.72f, 0.2f, 1f);
 
@@ -331,19 +334,25 @@ public class AbilityEffects : MonoBehaviour
         DrawRing(fromRing, blinkFrom, Mathf.Clamp01(life * 1.25f), colour);
         DrawRing(toRing, blinkTo, life, colour);
 
-        // The two spirals: the door you left by and the one you came out of,
-        // both facing along the travel so you see into them from the side you
-        // would have gone through.
+        // The two spirals: the door you went into, and the one you came out
+        // of. Both face along the travel, so each is seen flat from the side
+        // the body would have passed through it.
         //
-        // The departure one is given the faster fade, like its ring, so the
-        // eye is handed from where you were to where you are rather than
-        // being asked to watch both die together.
+        // Offset along the blink rather than centred on the body, which is the
+        // difference between a door and an aura. The departure one sits ahead
+        // of where you left, so it is the thing you jumped into; the arrival
+        // one sits behind where you landed, which is where the third-person
+        // camera is looking from -- so you see yourself come out of it.
+        //
+        // The departure one fades faster, like its ring, so the eye is handed
+        // from where you were to where you are rather than being asked to
+        // watch both die together.
         Vector3 along = blinkTo - blinkFrom;
         if (along.sqrMagnitude > 0.0001f)
         {
             along.Normalize();
-            DrawPortal(fromPortal, blinkFrom, along, alpha * (1f - life * 0.5f));
-            DrawPortal(toPortal, blinkTo, along, alpha);
+            DrawPortal(fromPortal, blinkFrom + along * portalStandoff, along, alpha * (1f - life * 0.5f));
+            DrawPortal(toPortal, blinkTo - along * portalStandoff, along, alpha);
         }
     }
 

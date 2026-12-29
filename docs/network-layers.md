@@ -159,6 +159,7 @@ GameObjects; the third asks for its place explicitly.
 | default | `CharacterAnimator` | `Update` | sets the pose parameters |
 | default | `PlaceholderPose` | `LateUpdate` | bends the bones from them |
 | default | `AbilityEffects` | `LateUpdate` | needs the body moved first |
+| default | `BodyDissolve` | `LateUpdate` | writes `_Origin` from where the body ended up |
 | **100** | `ViewPerspective` | `LateUpdate` | needs the camera pivot placed first |
 | — | `ViewMotion` | none — called by `ViewPerspective` | both want the same frame's velocity |
 

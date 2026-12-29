@@ -113,7 +113,7 @@ public class ViewPerspective : MonoBehaviour
     [Header("Timing")]
     [Tooltip("Seconds for the camera to swing out. Quick: this is reacting to something that already happened.")]
     [SerializeField]
-    private float pullOut = 0.16f;
+    private float pullOut = 0.07f;
 
     [Tooltip("Seconds for the camera to come back. Slower than going out, so the return settles instead of snapping and you get a moment to see where you landed.")]
     [SerializeField]
@@ -126,6 +126,10 @@ public class ViewPerspective : MonoBehaviour
     [Tooltip("How long the camera stays out after a teleport, in seconds.")]
     [SerializeField]
     private float blinkHold = 1f;
+
+    [Tooltip("How far out the camera jumps the instant a teleport lands, as a fraction of the full distance, before easing the rest of the way. Chris, after watching it: \"i think it needs to go to third person quicker\". Smoothing alone cannot be quick enough here -- see the note in Detect.")]
+    [SerializeField, Range(0f, 1f)]
+    private float blinkSnap = 0.65f;
 
     [SerializeField]
     private bool onAirborne = true;
@@ -337,8 +341,32 @@ public class ViewPerspective : MonoBehaviour
         seenCasts = casts;
 
         AbilityData cast = loadout.Slot(loadout.LastActivatedSlot);
-        if (cast != null && cast.Look == AbilityLook.Blink)
-            Request(PerspectiveReason.Blink, blinkHold);
+        if (cast == null || cast.Look != AbilityLook.Blink)
+            return;
+
+        Request(PerspectiveReason.Blink, blinkHold);
+
+        // Jump most of the way out at once, then ease the rest.
+        //
+        // Smoothing alone cannot be quick enough for this one, and shortening
+        // pullOut until it is would make the jump reason snap too. The reason
+        // is that a blink has no run-up: a teleport happens between two ticks,
+        // and nothing knows a cast occurred until the body is already at the
+        // far end, so there is no warning to start moving the camera on. By
+        // the time a smooth pull-out arrives the thing it was meant to show
+        // has finished -- the streak fades in 0.35 s.
+        //
+        // Jumping outright would be worse than late, so this takes most of the
+        // distance immediately and eases the last of it, which reads as the
+        // camera being knocked back by the teleport rather than as a cut.
+        //
+        // Only ever outward: Max, so a camera already further out for a jump
+        // is not dragged in by a blink.
+        if (Enabled(PerspectiveReason.Blink))
+        {
+            current = Mathf.Max(current, distance * blinkSnap);
+            currentRate = 0f;
+        }
     }
 
     /// Put the camera at a distance, stopping it short of anything solid.

@@ -22,7 +22,6 @@ public static class EffectAssets
 {
     private const string Path = "Assets/_Project/Materials/AbilityEffect.mat";
     private const string PortalPath = "Assets/_Project/Materials/Portal.mat";
-    private const string DissolvePath = "Assets/_Project/Materials/Dissolve.mat";
 
     /// The spiral tunnel, for the ends of a teleport. Ported from Chris's
     /// price-ceiling portal; see Shaders/Portal.shader.
@@ -37,12 +36,12 @@ public static class EffectAssets
     public static Material PortalMaterial() =>
         LoadOrCreate(PortalPath, "UnityPB/Portal");
 
-    /// The dissolve. Ported from Chris's price-ceiling item dissolve; see
-    /// Shaders/Dissolve.shader. Nothing uses this yet — wiring it to the
-    /// teleport means the bodies render with it instead of Standard, which is
-    /// a change to how every body looks and so is Chris's call.
-    public static Material DissolveMaterial() =>
-        LoadOrCreate(DissolvePath, "UnityPB/Dissolve");
+    // No DissolveMaterial here, deliberately. A body needs a material per team
+    // colour rather than one shared one, so the dissolve materials are made by
+    // each builder's MakeBodyMaterial instead -- and those are what keep
+    // UnityPB/Dissolve referenced by the build, which is the job this file
+    // exists to do. One shared dissolve material would have been dead weight
+    // and a second place to look.
 
     private static Material LoadOrCreate(string path, string shaderName)
     {
