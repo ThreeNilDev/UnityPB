@@ -307,26 +307,40 @@ public static class CharacterBuilder
     /// the middle of itself. That is the same trick the mannequin's limbs
     /// use, and it is the only reason a cube can be a finger.
     ///
+    /// Two materials, not one. Chris, on the first version: "its so dark it
+    /// doesnt really look like a hand". A single near-black material left a
+    /// hand-shaped silhouette and nothing else, and the reference is a
+    /// fingerless glove with bare fingers coming out of it -- that contrast
+    /// is most of what says "hand" at this size. So the palm is the glove and
+    /// the digits are skin.
+    ///
     /// Returned knuckles-and-all, because the component has to rotate them
     /// and finding them by name afterwards would be a second place for the
     /// hierarchy to be written down.
     ///
-    /// It is left ACTIVE here. ViewCastHand deactivates it in OnEnable, which
-    /// is the first thing that happens in play -- but a hand that is inactive
-    /// on the prefab is a hand nobody notices is broken, and this way it can
-    /// be seen and positioned in the editor.
-    public static Transform MakeCastHand(Transform parent, Material mat, out Transform[] knuckles)
+    /// It is left ACTIVE here. ViewCastHand decides whether it rests on the
+    /// weapon or out of sight -- but a hand that is inactive on the prefab is
+    /// a hand nobody notices is broken, and this way it can be seen and
+    /// positioned in the editor.
+    public static Transform MakeCastHand(
+        Transform parent, Material glove, Material skin, out Transform[] knuckles)
     {
         var root = new GameObject("Cast Hand");
         root.transform.SetParent(parent, false);
 
-        // The palm. Thin, and a little longer than it is wide, because the
-        // thing that says "hand" at this size is the proportion rather than
-        // any detail.
-        Box(root.transform, new Vector3(0f, 0f, 0.02f), new Vector3(0.085f, 0.028f, 0.1f), mat);
+        // The palm, in the glove. Thin, and a little longer than it is wide,
+        // because the thing that says "hand" at this size is the proportion
+        // rather than any detail.
+        Box(root.transform, new Vector3(0f, 0f, 0.02f), new Vector3(0.085f, 0.028f, 0.1f), glove);
+
+        // A back to the glove, a shade proud of the palm. It is what you are
+        // looking at for most of the gesture and a flat slab reads as a
+        // paddle; this gives the silhouette an edge to catch the light on.
+        Box(root.transform, new Vector3(0f, 0.018f, 0.015f), new Vector3(0.075f, 0.012f, 0.08f), glove);
 
         // Four fingers across the front edge of the palm, each on its own
-        // knuckle at the edge so it bends from there.
+        // knuckle at the edge so it bends from there. The first segment keeps
+        // the glove, the rest is skin, which is where a fingerless glove ends.
         float[] across = { -0.03f, -0.01f, 0.01f, 0.03f };
         float[] lengths = { 0.055f, 0.065f, 0.062f, 0.05f };
 
@@ -337,10 +351,14 @@ public static class CharacterBuilder
             knuckle.transform.SetParent(root.transform, false);
             knuckle.transform.localPosition = new Vector3(across[i], 0f, 0.07f);
 
+            float stub = lengths[i] * 0.3f;
+            Box(knuckle.transform, new Vector3(0f, 0f, stub * 0.5f),
+                new Vector3(0.02f, 0.02f, stub), glove);
+
             // Half a length forward of the knuckle, so the cube's own centre
             // lands where the finger's middle should be.
-            Box(knuckle.transform, new Vector3(0f, 0f, lengths[i] * 0.5f),
-                new Vector3(0.018f, 0.018f, lengths[i]), mat);
+            Box(knuckle.transform, new Vector3(0f, 0f, stub + (lengths[i] - stub) * 0.5f),
+                new Vector3(0.018f, 0.018f, lengths[i] - stub), skin);
 
             found[i] = knuckle.transform;
         }
@@ -358,7 +376,8 @@ public static class CharacterBuilder
         thumb.transform.SetParent(root.transform, false);
         thumb.transform.localPosition = new Vector3(-0.045f, 0f, 0.015f);
         thumb.transform.localRotation = Quaternion.Euler(0f, -42f, 0f);
-        Box(thumb.transform, new Vector3(0f, 0f, 0.025f), new Vector3(0.02f, 0.02f, 0.05f), mat);
+        Box(thumb.transform, new Vector3(0f, 0f, 0.012f), new Vector3(0.022f, 0.022f, 0.024f), glove);
+        Box(thumb.transform, new Vector3(0f, 0f, 0.037f), new Vector3(0.02f, 0.02f, 0.026f), skin);
 
         knuckles = found;
         return root.transform;

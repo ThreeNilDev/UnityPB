@@ -466,13 +466,19 @@ public static class NetworkArenaBuilder
         // same writer BodyDissolve uses but its own curve -- out and back
         // where a body only ever comes in.
         Transform castHand = CharacterBuilder.MakeCastHand(
-            pivot, EffectAssets.HandMaterial(), out Transform[] knuckles);
+            pivot, EffectAssets.HandMaterial(), EffectAssets.SkinMaterial(), out Transform[] knuckles);
 
         ViewCastHand hand = root.AddComponent<ViewCastHand>();
         Set(hand, "loadout", loadout);
         Set(hand, "hand", castHand);
         Set(hand, "view", cam);
         SetArray(hand, "knuckles", knuckles);
+
+        // Nothing to rest on. This body has no weapon viewmodel at all, so a
+        // hand sitting in the rest pose would be gripping thin air; here it
+        // appears for the cast and goes again. TestArena, which has a gun
+        // arm, leaves this on.
+        Set(hand, "restOnWeapon", false);
 
         ViewPerspective perspective = root.AddComponent<ViewPerspective>();
         Set(perspective, "cameraPivot", pivot);
@@ -888,6 +894,9 @@ public static class NetworkArenaBuilder
 
     private static void Set(Object target, string field, Vector2 value)
         => Write(target, field, p => p.vector2Value = value);
+
+    private static void Set(Object target, string field, bool value)
+        => Write(target, field, p => p.boolValue = value);
 
     private static void Write(Object target, string field, System.Action<SerializedProperty> write)
     {

@@ -24,6 +24,7 @@ public static class EffectAssets
     private const string PortalPath = "Assets/_Project/Materials/Portal.mat";
     private const string SparkPath = "Assets/_Project/Materials/AbilitySpark.mat";
     private const string HandPath = "Assets/_Project/Materials/Hand.mat";
+    private const string SkinPath = "Assets/_Project/Materials/HandSkin.mat";
 
     /// The spiral tunnel, for the ends of a teleport. Ported from Chris's
     /// price-ceiling portal; see Shaders/Portal.shader.
@@ -49,9 +50,23 @@ public static class EffectAssets
     /// noise goes fine enough to break up a finger and the sweep is set to the
     /// hand's own span.
     ///
-    /// One material shared by every body, unlike the per-team body ones: there
-    /// is only ever one casting hand on screen, your own.
-    public static Material HandMaterial()
+    /// Two of them, not one: the glove and the skin. Chris, on the first
+    /// version: "its so dark it doesnt really look like a hand". It was one
+    /// near-black material over the whole thing, so a hand-shaped silhouette
+    /// was all there was to go on -- and the reference is a fingerless glove
+    /// with bare fingers coming out of it, which is most of what makes it
+    /// read as a hand rather than a dark shape. The glove is also a good deal
+    /// lighter than it was, because this is lit by whatever the room has and
+    /// a first-person hand is usually in its own shadow.
+    ///
+    /// Shared by every body, unlike the per-team body ones: there is only
+    /// ever one casting hand on screen, your own.
+    public static Material HandMaterial() => CastHandMaterial(HandPath, new Color(0.34f, 0.35f, 0.39f));
+
+    /// The bare fingers coming out of the glove. See HandMaterial.
+    public static Material SkinMaterial() => CastHandMaterial(SkinPath, new Color(0.82f, 0.66f, 0.56f));
+
+    private static Material CastHandMaterial(string path, Color colour)
     {
         // A grey hand beats no hand. If the dissolve shader will not compile
         // the whole effect is broken and the builders already say so loudly;
@@ -67,12 +82,12 @@ public static class EffectAssets
             return null;
         }
 
-        Material mat = AssetDatabase.LoadAssetAtPath<Material>(HandPath);
+        Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
         if (mat == null)
         {
             mat = new Material(dissolve);
-            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(HandPath));
-            AssetDatabase.CreateAsset(mat, HandPath);
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            AssetDatabase.CreateAsset(mat, path);
         }
         else if (mat.shader != dissolve)
         {
@@ -82,7 +97,7 @@ public static class EffectAssets
             mat.shader = dissolve;
         }
 
-        mat.color = new Color(0.16f, 0.17f, 0.2f);
+        mat.color = colour;
 
         mat.SetFloat("_NoiseScale", 55f);
         mat.SetFloat("_Sweep", 0.2f);

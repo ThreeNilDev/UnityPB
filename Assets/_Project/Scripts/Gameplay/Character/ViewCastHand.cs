@@ -16,16 +16,30 @@ using UnityEngine;
  * burning edge and the sparkles are actually legible, where a whole body
  * across the room is mostly silhouette.
  *
+ * **It rests on the weapon**, and the gesture starts from there. Chris, with
+ * a reference frame of the original: "here is a reference how the hand
+ * movement, it starts from both hands on the pistol". So the beats are a hand
+ * leaving a grip and coming back to it, not a hand appearing and vanishing --
+ * and in the meantime the first-person view is a hand holding a gun rather
+ * than a gun floating on its own. `restOnWeapon` turns that off for a body
+ * with no weapon viewmodel to rest on, which is the networked one.
+ *
  * **Five beats, in this order**, which is Chris's: "starting the teleport
  * should show the hand, after you see the palm of the hand it should disolve
  * then teleport, you could see the hand going back to normal for the reverse
  * disolve".
  *
- *   raise    the hand comes up, solid, and turns its palm toward you
+ *   raise    off the grip, up into view, turning its palm toward you
  *   show     held still, so there is a moment where it is just a hand
  *   fade     it burns away to nothing
  *   return   it burns back, the same dissolve run backwards
- *   lower    it drops out of the bottom of the view, solid again
+ *   lower    it goes back to the grip, solid again
+ *
+ * `raise` is the number that was wrong first time round. At 0.08 s it is four
+ * frames at sixty, and a quarter turn in four frames is a cut rather than a
+ * movement -- Chris: "The hand isnt rotating". It was rotating; there was
+ * simply nothing to see. Most of what makes the gesture read is the distance
+ * between restRotation and castRotation, and that needs time to cross.
  *
  * **One thing in that list is a lie and it is worth knowing which.** The
  * teleport does not happen between `fade` and `return`; it has already
@@ -79,30 +93,34 @@ public class ViewCastHand : MonoBehaviour
     private Transform[] knuckles;
 
     [Header("Where it goes")]
-    [Tooltip("Where the hand sits at the start and end of the gesture, in the pivot's space. Low and to the right, just out of the bottom of the view.")]
+    [Tooltip("Where the hand rests, in the pivot's space: on the weapon, supporting it. Chris, with a reference frame of the original: \"here is a reference how the hand movement, it starts from both hands on the pistol\". The gun arm is at (0.25, -0.2, 0.3), so this sits just inboard and under it.")]
     [SerializeField]
-    private Vector3 restPosition = new Vector3(0.24f, -0.3f, 0.1f);
+    private Vector3 restPosition = new Vector3(0.21f, -0.25f, 0.43f);
 
-    [Tooltip("Where it is held, in the pivot's space. To the right of centre, because it is the right hand: Chris, after watching it, \"i think its its the right hand then it should be a bit further right as it felt a bit central\".")]
+    [Tooltip("Where it is held, in the pivot's space. Up into the view and inboard of the weapon, so the travel from the grip is a clear arc rather than a nudge. Right of centre, because it is the right hand: Chris, \"i think its its the right hand then it should be a bit further right as it felt a bit central\".")]
     [SerializeField]
-    private Vector3 castPosition = new Vector3(0.17f, -0.07f, 0.36f);
+    private Vector3 castPosition = new Vector3(0.15f, -0.04f, 0.34f);
 
-    [Tooltip("How the hand is held at the start, in degrees. Angled down and away, as if it were by your side.")]
+    [Tooltip("How the hand is held at rest, in degrees: rolled onto its side with the fingers forward, wrapped round the grip.")]
     [SerializeField]
-    private Vector3 restRotation = new Vector3(-20f, 30f, 10f);
+    private Vector3 restRotation = new Vector3(6f, -58f, -28f);
 
-    [Tooltip("How it is held while you look at it, in degrees. Palm toward you and fingers up -- Chris: \"it should be showing you the palm of the hand not pointing forward\". The hand's own axes are palm-normal along Y and fingers along Z, so a quarter turn back about X is what turns a hand lying flat into one held up facing you.")]
+    [Tooltip("How it is held while you look at it, in degrees. Palm toward you and fingers up -- Chris: \"it should be showing you the palm of the hand not pointing forward\". The hand's own axes are palm-normal along Y and fingers along Z, so a quarter turn back about X is what turns a hand lying flat into one held up facing you. The distance between this and restRotation is the point: it is most of what makes the gesture read.")]
     [SerializeField]
     private Vector3 castRotation = new Vector3(-82f, 12f, 8f);
 
-    [Tooltip("How far the fingers are curled in at the start, in degrees. They open to nothing by the time the hand is up, which is the splay in the original.")]
+    [Tooltip("How far the fingers are curled in at rest, in degrees -- they are round a pistol grip. They open to nothing by the time the hand is up, which is the splay in the original.")]
     [SerializeField]
-    private float curl = 70f;
+    private float curl = 78f;
+
+    [Tooltip("Whether the hand sits on the weapon when nothing is being cast, instead of being out of sight. On, because that is where the original starts from and a hand that pops into existence at the grip is a worse first frame than one that was already there. Switch it off for a view with no hand in it at all.")]
+    [SerializeField]
+    private bool restOnWeapon = true;
 
     [Header("Timing")]
-    [Tooltip("Seconds to bring the hand up. Fast: this is a reflex, and anything slower reads as reaching for something.")]
+    [Tooltip("Seconds to bring the hand up off the weapon. Chris, on the first version: \"The hand isnt rotating\" -- it was 0.08, which at sixty frames is four frames, and a quarter turn in four frames is a cut rather than a movement. This is the number that was wrong.")]
     [SerializeField]
-    private float raise = 0.08f;
+    private float raise = 0.17f;
 
     [Tooltip("Seconds held still, solid, before anything happens to it. This is the beat Chris asked for -- \"after you see the palm of the hand\" -- and without it the dissolve starts before the eye has found the hand at all.")]
     [SerializeField]
@@ -149,17 +167,19 @@ public class ViewCastHand : MonoBehaviour
             seenCasts = loadout.Activations;
 
         age = Mathf.Infinity;
-        Rest();
+        Idle();
     }
 
-    private void OnDisable() => Rest();
+    private void OnDisable() => Hide();
 
     private void LateUpdate()
     {
-        // Somebody else's body. Not this machine's hand to throw.
+        // Somebody else's body. Not this machine's hand to throw -- and not
+        // one to leave resting on a weapon it has not got, either, which is
+        // why this hides outright rather than going to the rest pose.
         if (view != null && !view.enabled)
         {
-            Rest();
+            Hide();
             return;
         }
 
@@ -167,7 +187,7 @@ public class ViewCastHand : MonoBehaviour
 
         if (age >= Length)
         {
-            Rest();
+            Idle();
             return;
         }
 
@@ -274,16 +294,49 @@ public class ViewCastHand : MonoBehaviour
                 knuckles[i].localRotation = bend;
     }
 
-    /// Out of the way, solid, and out of the renderer's hands entirely.
-    private void Rest()
+    /// Nothing being cast: back on the weapon, solid, fingers round the grip.
+    ///
+    /// Resting there rather than out of sight is Chris's reference -- "it
+    /// starts from both hands on the pistol" -- and it earns its keep twice
+    /// over. The gesture becomes a hand *leaving* the weapon instead of a
+    /// hand appearing from nowhere at the grip, and the view stops being a
+    /// grey cube floating on its own.
+    private void Idle()
     {
-        // Solid first, while the renderers can still be written to. A hand
-        // deactivated mid-fade comes back half-dissolved otherwise, and the
-        // next cast opens on a hand with a hole in it.
-        if (writer != null && writer.Dirty && hand != null)
-            writer.Write(hand.position, 0f);
+        Solid();
+
+        if (hand == null)
+            return;
+
+        if (!restOnWeapon)
+        {
+            if (hand.gameObject.activeSelf)
+                hand.gameObject.SetActive(false);
+
+            return;
+        }
+
+        hand.gameObject.SetActive(true);
+        Place(0f);
+    }
+
+    /// Gone, because this is not a hand this machine owns.
+    private void Hide()
+    {
+        Solid();
 
         if (hand != null && hand.gameObject.activeSelf)
             hand.gameObject.SetActive(false);
+    }
+
+    /// Clears a dissolve left part-way through.
+    ///
+    /// While the renderers can still be written to, and before anything is
+    /// deactivated: a hand put away mid-fade comes back half-dissolved
+    /// otherwise, and the next cast opens on a hand with a hole in it.
+    private void Solid()
+    {
+        if (writer != null && writer.Dirty && hand != null)
+            writer.Write(hand.position, 0f);
     }
 }

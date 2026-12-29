@@ -249,6 +249,29 @@ pull, and nothing to land while a bot runs about.
     palm-normal along Y and fingers along Z, so a quarter turn back about X is
     what turns a hand lying flat into one held up facing you — `castRotation`
     is −82° there.
+  - **Three things wrong with the first hand, 2026-12-29.** Chris: *"The hand
+    isnt rotating, plus its so dark it doesnt really look like a hand but its
+    good i can see the disolve and it is better than what it was like, here is
+    a reference how the hand movement, it starts from both hands on the
+    pistol"*.
+    - **It was rotating. There was nothing to see.** `raise` was 0.08 s, which
+      at sixty frames is four, and a quarter turn in four frames is a cut
+      rather than a movement — the hand was at its cast rotation by the second
+      frame. 0.17 s now. Worth remembering as a shape: "it isn't animating" is
+      often "it animated between two frames".
+    - **One near-black material is a silhouette, not a hand.** It is a
+      fingerless glove with bare fingers in the reference, and that contrast
+      is most of what says "hand" at this size. Two materials now — `Hand.mat`
+      for the glove, a good deal lighter than it was, and `HandSkin.mat` for
+      the digits — with the glove covering the first third of each finger,
+      which is where a fingerless glove ends. Both on the dissolve shader, so
+      both burn together.
+    - **It rests on the weapon now**, which is Chris's reference: the gesture
+      is a hand leaving a grip and coming back to it, not a hand appearing
+      from nowhere. The side effect is worth as much as the gesture — the
+      first-person view is a hand holding a gun rather than a grey cube
+      floating on its own. `restOnWeapon` is off on the networked body, which
+      has no weapon viewmodel at all to rest on.
   - **Every number in the dissolve is in metres, and a hand is not a body.**
     A separate `Hand.mat`, because at the body's `_NoiseScale` of 6 one noise
     cell is about 17 cm — a whole hand sits inside one and simply pops — and
@@ -258,10 +281,11 @@ pull, and nothing to land while a bot runs about.
   - On the networked body the hand is the **only** viewmodel there has ever
     been: that body has no weapon model at all, and the muzzle is computed
     from the position and the networked aim.
-  **Needs rebuilding again** after the five beats: the thumb moved, so the
-  geometry changed, and the pivot lost a component. Both arenas were rebuilt
-  once on 2026-12-29 for the first version of the hand, which is the build
-  Chris gave the feedback above from.
+  **Needs rebuilding** after all of this: the geometry changed twice (the
+  thumb, then the glove-and-skin split), the pivot lost a component, and
+  there is a new material. Both arenas were rebuilt once on 2026-12-29, for
+  the first version of the hand, which is the build the feedback above came
+  from.
 - **A body arrives in a flash now, and leaves embers. 2026-12-29. No protocol
   bump** — all of it presentation. Chris, after going back to the original:
   *"it looks like they include some bright light after it appears, maybe we

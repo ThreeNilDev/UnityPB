@@ -1042,13 +1042,18 @@ public static class TestArenaBuilder
             // the same writer BodyDissolve uses but its own curve -- out and
             // back where a body only ever comes in.
             Transform castHand = CharacterBuilder.MakeCastHand(
-                pivot, EffectAssets.HandMaterial(), out Transform[] knuckles);
+                pivot, EffectAssets.HandMaterial(), EffectAssets.SkinMaterial(), out Transform[] knuckles);
 
             ViewCastHand hand = root.AddComponent<ViewCastHand>();
             Set(hand, "loadout", loadout);
             Set(hand, "hand", castHand);
             Set(hand, "view", camera);
             SetArray(hand, "knuckles", knuckles);
+
+            // Resting on the weapon between casts, which is where the
+            // original starts from. It also means the first-person view is a
+            // hand holding a gun rather than a gun floating on its own.
+            Set(hand, "restOnWeapon", true);
 
             ViewPerspective perspective = root.AddComponent<ViewPerspective>();
             Set(perspective, "cameraPivot", pivot);
