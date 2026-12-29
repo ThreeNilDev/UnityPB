@@ -177,6 +177,35 @@ pull, and nothing to land while a bot runs about.
   bots, teams. Respawning is, as of protocol 9, and is deliberately not
   rounds. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
+- **Clips are the next animation step, not Kinect. 2026-12-29. No protocol
+  bump** — editor tooling and a doc. Chris chose this over acceleration when
+  asked, on the strength of one finding: **the clip pipeline is already
+  finished and waiting.** `CharacterClips.overrideController` has 21 named
+  slots, blend trees already driven by the parameters `CharacterAnimator`
+  writes, and `HasRealClips` switches `PlaceholderPose` off the moment **one**
+  slot is filled. Free Mixamo clips retarget onto it today — the Avatar is
+  humanoid — with no code at all. Kinect is a later, better capture source for
+  the Gesture layer, not the way in.
+  - `ClipCheck` — **Tools > UnityPB > Check Animation Clips**. 21 slots × 4
+    import settings is 84 tick boxes and every one fails *silently*: a wrong
+    rig does not retarget, an unbaked root walks the body off its collider a
+    few centimetres at a time, and neither prints anything. It lists every
+    slot, what is in it, and what is wrong — reading only, because the fix is
+    a tick box and a human deciding which clip belongs where.
+  - The **stance summary** is the part to read. Clips are all or nothing: one
+    clip anywhere switches the placeholder off for the whole body, and every
+    unfilled slot then plays Unity's default humanoid pose, a half-crouch with
+    the arms out — which offline the hitboxes take too. So the question is
+    never "how many clips" but "which stances are safe to test".
+  - **Found while checking the blend positions against the code, and not yet
+    fixed:** `StanceSettings` crouches at ×0.6 of 5 m/s = 3 m/s, which is what
+    the crouch blend tree is built for, but `NetPlayer.crouchSpeedMultiplier`
+    is **0.5**, so a networked body crouch-walks at 2.5 m/s into a tree topping
+    out at 3. It would never reach the full crouch clip and the legs would run
+    slower than the body travels — foot sliding, online only, crouched only.
+    The fix is to make the two bodies agree, since the same game should not
+    crouch at two speeds, and that is a simulation change: **protocol bump,
+    Chris's call.** Queued with the acceleration question below.
 - **The view reacts to the body moving. 2026-12-29. No protocol bump** — it is
   a camera. Chris: *"improving how the players move as it does feel a bit AI /
   generic in its current state, i dont know what we can do before we move to

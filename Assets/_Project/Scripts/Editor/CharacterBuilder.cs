@@ -326,6 +326,17 @@ public static class CharacterBuilder
         new Slot("Gesture_Magic", false), new Slot("Gesture_Tech", false),
     };
 
+    /// The slots, for anything that needs to walk them without owning them.
+    /// Exposed one field at a time rather than as the array, so that the list
+    /// has exactly one definition and a reader cannot reorder it. ClipCheck
+    /// reports against these.
+    public static int SlotCount => Slots.Length;
+
+    public static string SlotName(int index) => Slots[index].Name;
+
+    /// Whether the slot wants Loop Time ticked on the clip in it.
+    public static bool SlotLoops(int index) => Slots[index].Loop;
+
     // Blend positions, in m/s, matched to how fast the body actually moves
     // in each stance (PlayerMovement 5 m/s, crouched x0.6, prone x0.3). If
     // a clip's feet slide, move its position to the clip's own speed.

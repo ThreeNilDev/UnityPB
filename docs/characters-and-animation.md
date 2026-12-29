@@ -91,6 +91,20 @@ local velocity in m/s, plus an Air state blended on vertical speed:
 | Prone | Idle, Crawl forward and back | 1.5 m/s |
 | Air | JumpUp (going up), Fall (coming down) | ±4 m/s |
 
+Checked against the code on 2026-12-29, and the crouch row is **wrong over
+the wire**. The blend positions come from `PlayerMovement`'s 5 m/s and
+`StanceSettings`: standing ×1 = 5, crouched ×0.6 = 3, prone ×0.3 = 1.5, which
+all match. But `NetPlayer` has its own `crouchSpeedMultiplier` of **0.5**, so
+a networked body crouch-walks at 2.5 m/s into a tree that tops out at 3 —
+it would never reach the full crouch clip, and the legs would move a little
+slower than the body travels. Visible as foot sliding, only online, only
+crouched.
+
+The fix is to make the two bodies agree rather than to move the blend
+position, since the same game should not crouch at two different speeds. That
+is a **simulation** change on the networked side, so it is a protocol bump and
+Chris's call; it is listed with the acceleration question in CLAUDE.md.
+
 The stance comes from `PlayerStance`, and the transitions fire from Any
 State, so crouching mid-stride cuts straight across. The ground check is
 smoothed, because the raw one flickers on ramps and the legs would twitch
@@ -165,6 +179,24 @@ has a clip, the Animator drives the whole body, and every slot still empty
 plays Unity's default humanoid pose: a half-crouch with the arms out. The
 hitboxes take that pose too. So fill a stance completely before you test it,
 and expect prone to look wrong until it has prone clips.
+
+## Checking what you have
+
+**Tools > UnityPB > Check Animation Clips.**
+
+Twenty-one slots and four settings per clip is eighty-four tick boxes, and
+every one of them fails *silently* — a clip with the wrong rig simply does not
+retarget, and one without its root baked walks the body off its own collider a
+few centimetres at a time. Neither prints anything.
+
+The checker lists every slot, what is in it, and what is wrong with it: rig
+not Humanoid, Loop Time off where the slot loops, and each of the three Bake
+Into Pose channels. It only reads — the fix for most of what it finds is a
+tick box and a human deciding which clip belongs where.
+
+Read the **stance summary** at the end first. Given that clips are all or
+nothing, the useful question is never "how many clips do I have" but "which
+stances are safe to test", which is what it answers.
 
 ## Using a real character model instead of the mannequin
 
