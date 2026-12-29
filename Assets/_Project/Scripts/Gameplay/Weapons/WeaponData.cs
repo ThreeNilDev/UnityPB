@@ -9,9 +9,28 @@ using UnityEngine;
  * the hit zone multipliers are one shared DamageSettings asset, for the
  * reasons in that file.
  */
+/// What kind of thing a weapon is, which decides whether it fires at all.
+///
+/// **Append only.** Unity serialises an enum as its integer, so every
+/// committed weapon asset holds a position rather than a meaning -- known
+/// risk 8, and the same rule GlyphShape, AbilityKind and HitZone live by.
+/// Projectile is 0 so that every asset written before this existed, which is
+/// all of them, reads back as what it was.
+public enum WeaponKind
+{
+    Projectile = 0,
+    Melee = 1,
+}
+
 [CreateAssetMenu(menuName = "Paintball/Weapon Data")]
 public class WeaponData : ScriptableObject
 {
+    [Tooltip("Whether this throws something or is swung. A melee weapon never fires: Marker and NetMarker refuse the trigger outright rather than spawning a shot with a silly muzzle velocity, and the ballistics below are simply unread on one.")]
+    [SerializeField] private WeaponKind kind = WeaponKind.Projectile;
+
+    [Tooltip("Whether holding this pulls the camera back behind the shoulder. Shadowrun's rule, and the reason ViewPerspective exists at all: the katana is a third-person weapon and the guns are not. A property of the weapon rather than a flag on the body, so a second melee weapon gets it for nothing.")]
+    [SerializeField] private bool thirdPerson = false;
+
     [Header("Ballistics")]
     [SerializeField] private float muzzleVelocity = 60f;
     [SerializeField] private float shotsPerSecond = 8f;
@@ -37,6 +56,16 @@ public class WeaponData : ScriptableObject
 
     [Tooltip("The least a shot does at any distance, as a fraction of damage. Never 0: a weapon that does nothing at range is a weapon with a hard edge the player cannot see.")]
     [SerializeField, Range(0f, 1f)] private float minimumFraction = 0.5f;
+
+    public WeaponKind Kind => kind;
+
+    /// Whether this is swung rather than fired. The one question the rest of
+    /// the code asks, so it is asked once here rather than compared against an
+    /// enum value in four places.
+    public bool IsMelee => kind == WeaponKind.Melee;
+
+    /// Whether holding this puts the camera behind the shoulder.
+    public bool ThirdPerson => thirdPerson;
 
     public float MuzzleVelocity => muzzleVelocity;
     public float ShotsPerSecond => shotsPerSecond;

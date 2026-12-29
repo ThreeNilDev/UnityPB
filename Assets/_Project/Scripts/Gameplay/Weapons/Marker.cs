@@ -65,6 +65,10 @@ public class Marker : MonoBehaviour
     /// Fusion delivers the same bits in its tick input, so the latch goes
     /// away with the adapter -- the same arrangement AbilityLoadout uses, for
     /// the same reason.
+    [Tooltip("Optional. What the body is holding, which decides whether the trigger does anything at all. Without it this fires whatever `data` says, which is how every body behaved before the katana.")]
+    [SerializeField]
+    private WeaponSlots slots;
+
     private bool triggerHeld;
     private bool triggerLatched;
 
@@ -178,6 +182,18 @@ public class Marker : MonoBehaviour
     private void StepTrigger(bool triggerIsHeld, int atTick, float deltaTime)
     {
         if (!triggerIsHeld)
+            return;
+
+        // A katana does not fire. The weapon says so, not this component:
+        // WeaponData.kind, so a second melee weapon needs an asset and no
+        // code. It stops the TRIGGER only -- shots already in the air are
+        // stepped and resolved above, exactly as they are for a body that
+        // has been eliminated, because a shot in flight belongs to the
+        // world rather than to whoever is holding what now.
+        //
+        // A body with no WeaponSlots at all fires, which is every body built
+        // before today and the bots.
+        if (slots != null && !slots.CanFire)
             return;
 
         // Time derived from the tick rather than read from a clock, so this

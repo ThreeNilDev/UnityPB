@@ -158,6 +158,7 @@ public static class TestArenaBuilder
         Material gun = MakeMaterial("Gun", new Color(0.15f, 0.15f, 0.15f));
 
         WeaponData weapon = MakeWeapon();
+        WeaponData katana = MakeKatanaData();
         DamageSettings damage = MakeDamageSettings();
         CoverSettings coverSettings = MakeAsset<CoverSettings>("Settings/CoverSettings.asset");
         MatchRules rules = MakeAsset<MatchRules>("Settings/MatchRules.asset");
@@ -347,6 +348,31 @@ public static class TestArenaBuilder
         // hitbox that capsule encloses.
         so.FindProperty("radius").floatValue = 0.05f;
         so.FindProperty("hitLayers").intValue = (1 << 0) | (1 << HitboxLayer);
+        so.ApplyModifiedPropertiesWithoutUndo();
+        return asset;
+    }
+
+    /// The katana, which is the first weapon here that is not a gun.
+    ///
+    /// Its ballistics are left at their defaults and are simply never read:
+    /// a melee weapon's trigger is refused outright by both markers, so a
+    /// muzzle velocity on this asset would be a number that looks like it
+    /// means something. Damage is left alone for the same reason -- there is
+    /// no swing yet, and a damage figure nobody has decided is worse than an
+    /// obvious default.
+    ///
+    /// It is NOT called Katana on the HUD by accident: the catalogue's
+    /// placeholder-name rule says the source's names are development
+    /// stand-ins with a proposedName to swap in, and \"Blade\" is what that
+    /// entry already proposes. A katana is also an ordinary Japanese word for
+    /// a sword and belongs to nobody, which is why it is safe here where
+    /// Smartlink and Wired Reflexes are not.
+    private static WeaponData MakeKatanaData()
+    {
+        WeaponData asset = MakeAsset<WeaponData>("Settings/Katana.asset");
+        SerializedObject so = new SerializedObject(asset);
+        so.FindProperty("kind").enumValueIndex = (int)WeaponKind.Melee;
+        so.FindProperty("thirdPerson").boolValue = true;
         so.ApplyModifiedPropertiesWithoutUndo();
         return asset;
     }
@@ -872,7 +898,7 @@ public static class TestArenaBuilder
         // shots come from. ViewPerspective hides its renderers instead.
         Transform cameraMount = Child("View Camera", pivot, Vector3.zero);
         Transform gunArm = Child("GunArm", pivot, new Vector3(0.25f, -0.2f, 0.3f));
-        Primitive(PrimitiveType.Cube, "Viewmodel", gunArm, new Vector3(0f, 0f, 0.25f), new Vector3(0.08f, 0.1f, 0.5f), gunMat);
+        GameObject gunModel = Primitive(PrimitiveType.Cube, "Viewmodel", gunArm, new Vector3(0f, 0f, 0.25f), new Vector3(0.08f, 0.1f, 0.5f), gunMat);
         Transform muzzle = Child("Muzzle", gunArm, new Vector3(0f, 0f, 0.55f));
 
         // Hitboxes. On the mannequin they are already on its bones, and the
@@ -937,6 +963,46 @@ public static class TestArenaBuilder
         Set(marker, "muzzle", muzzle);
         Set(marker, "owner", root);
         // "pool" is a scene object, wired on each instance.
+
+        // What this body carries. Every body gets both, bots included, for
+        // the same reason every body gets ability slots: handing a bot a
+        // katana later should be a decision rather than a rebuild. Nothing
+        // but PlayerInputReader presses swap, so a bot simply keeps the gun.
+        WeaponSlots slots = root.AddComponent<WeaponSlots>();
+        SetArray(slots, "weapons", new Object[] { weapon, MakeKatanaData() });
+        Set(slots, "startIndex", 0);
+        Set(marker, "slots", slots);
+
+        // The first-person half: the gun cube is put away when the katana is
+        // out. There is deliberately no first-person katana. Holding it pulls
+        // the camera behind the shoulder, and ViewPerspective switches off
+        // every renderer in the first-person view on its way out, so a katana
+        // built here would be hidden exactly when it is wanted. The one on
+        // the body below is the one you see.
+        WeaponViews armViews = gunArm.gameObject.AddComponent<WeaponViews>();
+        Set(armViews, "slots", slots);
+        SetArray(armViews, "models", new Object[] { gunModel, null });
+
+        // The third-person half, on the body's own right hand, so it is
+        // animated by whatever poses the arm and seen by everybody. The
+        // component goes on the HAND and not on the katana: a component on
+        // the thing it deactivates cannot switch it back on, which is the
+        // trap the casting hand's dissolve already walked into once.
+        Transform swordHand = humanoid ? CharacterBuilder.FindBone(visual, "RightHand") : null;
+        if (swordHand != null)
+        {
+            Transform katanaModel = CharacterBuilder.MakeKatana(
+                swordHand, MakeMaterial("Blade", new Color(0.78f, 0.8f, 0.84f)), gunMat);
+            WeaponViews bodyViews = swordHand.gameObject.AddComponent<WeaponViews>();
+            Set(bodyViews, "slots", slots);
+            SetArray(bodyViews, "models", new Object[] { null, katanaModel.gameObject });
+        }
+        else if (humanoid)
+        {
+            Debug.LogWarning(
+                $"TestArenaBuilder: no RightHand bone on {name}, so the katana has no model. "
+                    + "CharacterBuilder.Bones has been renamed, or the mannequin did not build.");
+        }
 
         PlayerStateMachine machine = root.AddComponent<PlayerStateMachine>();
         Set(machine, "movement", movement);
@@ -1080,6 +1146,8 @@ public static class TestArenaBuilder
             Set(input, "jumpAction", jump);
             Set(input, "abilities", loadout);
             SetArray(input, "abilityActions", abilityActions);
+            Set(input, "swapWeaponAction", ActionRef("SwapWeapon"));
+            Set(input, "weapons", slots);
             Set(input, "look", playerLook);
             // "coverMarkers" is a scene object, wired on the instance.
 
@@ -1702,6 +1770,85 @@ public static class TestArenaBuilder
         Set(healthBar, "fill", healthFill);
         Set(healthBar, "fillImage", healthFillImage);
         Set(healthBar, "label", healthText);
+
+
+        // What you are holding, directly above the health bar.
+        //
+        // NOT bottom-right, where the source puts the weapon and where
+        // hud-reference.md element 9 says it belongs. That corner is the one
+        // place on a phone that is completely spoken for -- fire owns the
+        // bottom 252 px of it, jump sits from 272 to 402, and the four
+        // ability tiles are stacked above that. It is the same clash that
+        // moved essence to the top-left, the round clock to the top-centre
+        // and the health bar here, and it has the same answer: bottom-centre
+        // is empty on both devices, so one layout serves both.
+        //
+        // Above the bar rather than beside it, so the two of them read as one
+        // block of \"what I am\" rather than as two things that happen to be
+        // near each other.
+        //
+        // On touch the tile IS the swap button, because there is no X key on a
+        // phone. On desktop the cursor is captured while you play so nothing
+        // here can be clicked, and the key label is the control. Same two
+        // captions, one rect -- the arrangement the lobby chip and the ability
+        // tiles both already use.
+        RectTransform weaponRect = new GameObject("Weapon Tile", typeof(RectTransform)).GetComponent<RectTransform>();
+        weaponRect.SetParent(canvasGo.transform, false);
+        weaponRect.anchorMin = new Vector2(0.5f, 0f);
+        weaponRect.anchorMax = new Vector2(0.5f, 0f);
+        weaponRect.pivot = new Vector2(0.5f, 0f);
+        weaponRect.sizeDelta = new Vector2(220f, 40f);
+        weaponRect.anchoredPosition = new Vector2(0f, 72f);
+
+        Image weaponPanel = weaponRect.gameObject.AddComponent<Image>();
+        weaponPanel.color = new Color(1f, 0.72f, 0.26f, 0.5f);
+
+        TextMeshProUGUI weaponName = Label(weaponRect, "Name", font, 20f, TextAlignmentOptions.MidlineLeft);
+        RectTransform weaponNameRect = weaponName.rectTransform;
+        weaponNameRect.anchorMin = new Vector2(0f, 0f);
+        weaponNameRect.anchorMax = new Vector2(1f, 1f);
+        weaponNameRect.offsetMin = new Vector2(12f, 0f);
+        weaponNameRect.offsetMax = new Vector2(-40f, 0f);
+
+        TextMeshProUGUI weaponKey = Label(weaponRect, "Key", font, 16f, TextAlignmentOptions.MidlineRight);
+        RectTransform weaponKeyRect = weaponKey.rectTransform;
+        weaponKeyRect.anchorMin = new Vector2(1f, 0f);
+        weaponKeyRect.anchorMax = new Vector2(1f, 1f);
+        weaponKeyRect.pivot = new Vector2(1f, 0.5f);
+        weaponKeyRect.sizeDelta = new Vector2(34f, 0f);
+        weaponKeyRect.anchoredPosition = new Vector2(-10f, 0f);
+        weaponKey.SetText("X");
+
+        // One mark per carried weapon, along the top edge. How many you have
+        // is worth saying when only one of their names is ever on screen.
+        var weaponMarks = new Object[2];
+        for (int i = 0; i < weaponMarks.Length; i++)
+        {
+            RectTransform mark = new GameObject($"Slot {i + 1}", typeof(RectTransform)).GetComponent<RectTransform>();
+            mark.SetParent(weaponRect, false);
+            mark.anchorMin = new Vector2(0f, 1f);
+            mark.anchorMax = new Vector2(0f, 1f);
+            mark.pivot = new Vector2(0f, 1f);
+            mark.sizeDelta = new Vector2(22f, 3f);
+            mark.anchoredPosition = new Vector2(12f + i * 26f, -5f);
+            Image markImage = mark.gameObject.AddComponent<Image>();
+            markImage.raycastTarget = false;
+            weaponMarks[i] = markImage;
+        }
+
+        WeaponTile weaponTile = weaponRect.gameObject.AddComponent<WeaponTile>();
+        Set(weaponTile, "slots", player.GetComponent<WeaponSlots>());
+        Set(weaponTile, "tile", weaponPanel);
+        Set(weaponTile, "nameLabel", weaponName);
+        Set(weaponTile, "keyLabel", weaponKey);
+        SetArray(weaponTile, "slotMarks", weaponMarks);
+        Set(weaponTile, "touchControls", touchControls);
+
+        // Deliberately NOT added to TouchControls' list, which is the same
+        // exception the ability tiles take: everything in that list is
+        // deactivated outright on a desktop, and this has to stay legible
+        // there. Only its raycasting follows the input model, which the
+        // component decides for itself.
 
         // A centre dot. Nothing ever drew one, which was survivable while the
         // only thing aim did was shoot, but picking cover by aim needs the

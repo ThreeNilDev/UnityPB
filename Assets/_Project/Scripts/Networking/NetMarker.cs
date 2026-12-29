@@ -62,6 +62,11 @@ public class NetMarker : NetworkBehaviour
     private SimpleKCC kcc;
     private NetHealth health;
 
+    /// What the body is holding. Found rather than wired: these bodies are
+    /// spawned at runtime, and this is the same reason the splat pool is
+    /// found in Awake rather than referenced on the prefab.
+    private WeaponSlots slots;
+
     /// Rate limit for the aim-drift warning. Not simulation state: a
     /// diagnostic that fires on a re-run would say the same thing twice.
     private int lastDriftWarningTick = -1000;
@@ -189,6 +194,7 @@ public class NetMarker : NetworkBehaviour
     {
         kcc = GetComponent<SimpleKCC>();
         health = GetComponent<NetHealth>();
+        slots = GetComponent<WeaponSlots>();
 
         if (pool == null)
             pool = FindAnyObjectByType<PaintballPool>();
@@ -283,6 +289,18 @@ public class NetMarker : NetworkBehaviour
         // the world rather than to the shooter, and deleting it mid-flight
         // would let a player save a team-mate by dying.
         if (health != null && health.IsOut)
+            return;
+
+        // A katana does not fire. The weapon says so, not this component:
+        // WeaponData.kind, so a second melee weapon needs an asset and no
+        // code. It stops the TRIGGER only -- shots already in the air are
+        // stepped and resolved above, exactly as they are for a body that
+        // has been eliminated, because a shot in flight belongs to the
+        // world rather than to whoever is holding what now.
+        //
+        // A body with no WeaponSlots at all fires, which is every body built
+        // before today and the bots.
+        if (slots != null && !slots.CanFire)
             return;
 
         if (!GetInput(out NetInput input) || !input.Buttons.IsSet(NetButton.Fire))

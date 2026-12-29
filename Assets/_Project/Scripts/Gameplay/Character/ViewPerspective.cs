@@ -81,6 +81,10 @@ public class ViewPerspective : MonoBehaviour
     [SerializeField]
     private AbilityLoadout loadout;
 
+    [Tooltip("Optional. What the body is holding, which is what decides the Melee reason. Without it the camera never pulls back for a katana. Found beside this component if left empty, because both bodies carry one.")]
+    [SerializeField]
+    private WeaponSlots weapons;
+
     [Tooltip("Optional. Its renderers are switched off while the camera is out, because a viewmodel hanging in mid-air beside you is worse than no gun at all. The object stays active: the muzzle under it is where shots come from.")]
     [SerializeField]
     private Transform gunArm;
@@ -148,8 +152,13 @@ public class ViewPerspective : MonoBehaviour
     [SerializeField]
     private float airborneHold = 0.35f;
 
+    [Tooltip("Whether holding a melee weapon pulls the camera back. This is Shadowrun's actual rule and, since the blink and the jump both gave theirs up, the only reason left switched on. Which weapons count is not decided here: WeaponData.thirdPerson says so per weapon, and this is the master switch over all of them.")]
     [SerializeField]
     private bool onMelee = true;
+
+    [Tooltip("How long the camera stays out after the katana goes away, in seconds. Short, because unlike a jump or a blink this reason ends on a decision rather than on an event -- the hold is only here so that the state can be re-requested every frame instead of being remembered.")]
+    [SerializeField]
+    private float meleeHold = 0.12f;
 
     [Header("Your own body")]
     [Tooltip("How far out the camera must be before your own body appears, in metres. Not zero: between the eyes and here the camera is inside the head, and switching the body on there shows the inside of a skull.")]
@@ -237,6 +246,11 @@ public class ViewPerspective : MonoBehaviour
     {
         body = GetComponent<ICharacterBody>();
         motion = GetComponent<ViewMotion>();
+
+        // Both bodies carry one, so finding it is better than two
+        // builders remembering to wire it.
+        if (weapons == null)
+            weapons = GetComponent<WeaponSlots>();
 
         // Both collected with includeInactive, because over the wire your own
         // body may already be switched off by the time this runs.
@@ -346,6 +360,18 @@ public class ViewPerspective : MonoBehaviour
     /// The two reasons this component can see for itself.
     private void Detect(float dt)
     {
+        // What you are holding. A state rather than an event, so it is asked
+        // again every frame and never remembered: putting the katana away
+        // brings the camera in because the hold runs out, with nothing to
+        // switch off and nothing that can get stuck on. Same shape as the
+        // airborne reason below.
+        //
+        // The weapon decides, not this component -- WeaponData.thirdPerson.
+        // A second melee weapon then costs an asset and no code, which is the
+        // same bargain AbilityLook strikes for what a cast looks like.
+        if (weapons != null && weapons.WantsThirdPerson)
+            Request(PerspectiveReason.Melee, meleeHold);
+
         bool grounded = body == null || body.IsGrounded;
         ungroundedFor = grounded ? 0f : ungroundedFor + dt;
         if (ungroundedFor > airborneAfter)

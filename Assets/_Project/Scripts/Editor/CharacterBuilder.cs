@@ -297,6 +297,67 @@ public static class CharacterBuilder
         go.GetComponent<Renderer>().sharedMaterial = mat;
     }
 
+    // --------------------------------------------------------------- katana
+
+    /// A bone of a generated mannequin, by name. Deep, because the skeleton is
+    /// a chain and the hand is five levels down.
+    ///
+    /// By name rather than by HumanBodyBones because the roles are only
+    /// resolved while the skeleton is being built -- see MakeMannequin, which
+    /// throws its lookup away once the hitboxes are fitted. The names are this
+    /// builder's own (see Bones), so they are as stable as the roles are.
+    public static Transform FindBone(GameObject model, string bone)
+    {
+        if (model == null)
+            return null;
+
+        foreach (Transform t in model.GetComponentsInChildren<Transform>(true))
+            if (t.name == bone)
+                return t;
+
+        return null;
+    }
+
+    /// A katana, in a fist.
+    ///
+    /// **It goes on the BODY's hand, not on the gun arm**, and that is the
+    /// whole trick rather than an oversight. Holding this pulls the camera
+    /// behind the shoulder -- that is what a melee weapon is for here -- and
+    /// ViewPerspective switches off every renderer in the first-person view on
+    /// its way out, so a katana built as a viewmodel would be hidden exactly
+    /// when you are meant to be looking at it. On the bone it is animated by
+    /// whatever is posing the arm, seen by everyone, and seen by you too.
+    ///
+    /// Blade along the bone's +y, which is up out of the fist. The mannequin's
+    /// bones are identity-rotation, so +y is the world's up in the rest pose,
+    /// and an arm hanging at the side then carries the sword upright rather
+    /// than dragging its point along the floor -- which is what +x, straight
+    /// out of the fist, would do. Worth checking by eye once there are real
+    /// clips, because a clip can rotate the hand to anywhere.
+    ///
+    /// Built from three boxes like everything else here. No curve: that is a
+    /// mesh, and the first question about a katana is whether it changes how
+    /// the game plays, not whether its spine is right.
+    public static Transform MakeKatana(Transform parent, Material blade, Material grip)
+    {
+        var root = new GameObject("Katana");
+        root.transform.SetParent(parent, false);
+
+        // The grip, in the fist. Long enough for two hands, which is what the
+        // silhouette of this sword is.
+        Box(root.transform, new Vector3(0f, 0.05f, 0f), new Vector3(0.028f, 0.2f, 0.028f), grip);
+
+        // The guard, which is the one feature that stops a long box reading as
+        // a plank. Wide across, thin along the blade.
+        Box(root.transform, new Vector3(0f, 0.16f, 0f), new Vector3(0.1f, 0.016f, 0.038f), blade);
+
+        // The blade. 0.72 m, so it is a sword against a 1.8 m body rather than
+        // a greatsword or a knife.
+        Box(root.transform, new Vector3(0f, 0.53f, 0f), new Vector3(0.026f, 0.72f, 0.013f), blade);
+
+        return root.transform;
+    }
+
     // --------------------------------------------------------- casting hand
 
     /// The off hand, for the first-person cast gesture. See ViewCastHand.

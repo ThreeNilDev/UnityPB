@@ -177,6 +177,69 @@ pull, and nothing to land while a bot runs about.
   bots, teams. Respawning is, as of protocol 9, and is deliberately not
   rounds. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
+- **There is a katana, and a weapon to swap it with. 2026-12-29. No protocol
+  bump yet** — this half is `TestArena` only; the wire comes next and that
+  one does bump. Chris: *"I think we should create the Katana next as I want
+  to test the motion"*, and *"it can be a test of a 2nd weapon as we havent
+  tested how to swap"*. Both halves of that are the point: it is the first
+  second weapon this project has had, and it is the only thing that puts the
+  camera behind the shoulder now.
+  - **It does not swing and does not hurt anybody, on purpose.** Chris chose
+    that scope when asked: he wants it to walk around with, not to fight
+    with. Melee damage is new combat code on both bodies, a networked swing
+    and balance numbers nobody has decided, and doing it now would have
+    delayed the motion test the katana exists for. `WeaponData.kind` is the
+    seam it slots into.
+  - **The weapon decides what the camera does, not the body.**
+    `WeaponData.thirdPerson` is a flag on the asset and `ViewPerspective`
+    asks `WeaponSlots.WantsThirdPerson` every frame. So a second melee weapon
+    costs an asset and no code — the same bargain `AbilityLook` strikes for
+    what a cast looks like, and the reason neither component grows a switch.
+  - **The Melee reason is a state, re-requested every frame.** Like the
+    airborne one and unlike the blink: putting the katana away brings the
+    camera in because the hold runs out, so there is nothing to switch off
+    and nothing that can get stuck on. `meleeHold` is 0.12 s, which is only
+    there so the state can be asked rather than remembered.
+  - **`WeaponSlots` has two ways in and that is not duplication.** `Swap` is
+    a request from a player; `Select` is a statement of fact from whoever
+    owns the decision. Offline that is the same component. Over the wire the
+    index is `[Networked]` and only `NetPlayer` may call `Select` — one
+    method for both would let a client's keypress change what it thought it
+    was holding until the next tick corrected it, which is the rubber-band
+    the acceleration work went out of its way to avoid. `Select` is also
+    silent when nothing changes, because over the wire it is called every
+    tick and raising `Changed` on each would rebuild the HUD text fifty
+    times a second.
+  - **The katana is on the BODY's right hand, not on the gun arm**, and that
+    is the one piece of this that is not obvious. Holding it pulls the camera
+    back, and `ViewPerspective` switches off every renderer in the
+    first-person view on its way out — so a katana built as a viewmodel would
+    be hidden at exactly the moment you are meant to be looking at it. On the
+    bone it is posed by whatever is animating the arm and everybody sees it.
+    The gun arm's own `WeaponViews` only has the gun cube to put away.
+  - **A third component that hides by deactivating rather than by disabling
+    renderers.** `ViewPerspective` owns `enabled` across the first-person
+    view; `ViewCastHand` and now `WeaponViews` both deactivate instead, so
+    the two mechanisms never meet. Three is a rule rather than a coincidence:
+    **anything hanging off the gun arm hides by `SetActive`.**
+  - **`WeaponViews` goes on the hand, never on the model it hides**, for the
+    reason the casting hand's dissolve found the hard way: a component on the
+    object it deactivates cannot switch it back on.
+  - **Swap is X, pad d-pad down, or the HUD tile.** Chris picked the tile
+    over a key alone — *"i wonder if we should do the same as shadowrun as it
+    looks like a button in their UI"* — and on a phone it is the only way
+    there is, since there is no X key and the ability keys already own 1–4.
+    Q was taken by cover and pad north by an ability, which is worth knowing
+    before adding the next binding.
+  - **The tile is bottom-CENTRE, not bottom-right**, against the source and
+    against `hud-reference.md` element 9. That corner is the one place on a
+    phone that is completely spoken for: fire owns the bottom 252 px, jump
+    272–402, and four ability tiles above that. Same clash that moved
+    essence, the round clock and the health bar, and the same answer.
+  - **`WeaponKind` is append-only**, like every other enum here — known
+    risk 8. `Projectile` is 0 so that `Marker.asset`, written before this
+    existed, reads back as what it was.
+  **Needs a TestArena rebuild** for all of it, and `Katana.asset` is new.
 - **A blink stays in first person and throws a hand, and the hand dissolves.
   2026-12-29. No protocol bump** — presentation. Chris, after going back to
   the original: *"Also it only looks like that with the sword, when first
@@ -1092,7 +1155,7 @@ into the tick's input.
 
 Canvas child order on the HUD is load-bearing. In order: stick, look area,
 **cover markers**, fire, crouch, jump, essence meter, ability tiles, round
-timer, health bar, crosshair, **catalogue menu**. uGUI picks the later
+timer, health bar, weapon tile, crosshair, **catalogue menu**. uGUI picks the later
 sibling, so the markers must sit above the look surfaces and below the
 buttons, the ability tiles above everything they could be mistaken for, and
 the menu last of all because it covers the whole screen. That is why

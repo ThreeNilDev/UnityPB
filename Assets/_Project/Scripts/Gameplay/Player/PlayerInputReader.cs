@@ -43,6 +43,14 @@ public class PlayerInputReader : MonoBehaviour
     [SerializeField]
     private AbilityLoadout abilities;
 
+    [Tooltip("Optional. Cycles the held weapon. Without it there is no way to change weapon, which is how this behaved until the katana.")]
+    [SerializeField]
+    private InputActionReference swapWeaponAction;
+
+    [Tooltip("Optional. What the body is carrying. Without one the swap key does nothing.")]
+    [SerializeField]
+    private WeaponSlots weapons;
+
     [Tooltip("Optional. The on-screen control overlay, which decides whether this reads touch at all.")]
     [SerializeField]
     private TouchControls touchControls;
@@ -110,6 +118,8 @@ public class PlayerInputReader : MonoBehaviour
             coverSelectAction.action.Enable();
         if (jumpAction != null)
             jumpAction.action.Enable();
+        if (swapWeaponAction != null)
+            swapWeaponAction.action.Enable();
         EnableAbilityActions(true);
 
         touchDevice = touchControls != null && touchControls.IsTouchDevice;
@@ -155,6 +165,8 @@ public class PlayerInputReader : MonoBehaviour
             coverSelectAction.action.Disable();
         if (jumpAction != null)
             jumpAction.action.Disable();
+        if (swapWeaponAction != null)
+            swapWeaponAction.action.Disable();
         EnableAbilityActions(false);
 
         // Let go of everything on the way out. Nothing else zeroes these, so
@@ -257,6 +269,17 @@ public class PlayerInputReader : MonoBehaviour
                     abilities.RequestActivate(i);
             }
         }
+
+        // The press edge, not the hold, like jump and the ability keys. A
+        // weapon swap held down is still one swap.
+        //
+        // Offline this component IS the authority on which weapon is out, so
+        // it calls Swap directly. Over the wire the equivalent press becomes
+        // a bit in NetInput and the host decides -- see NetInputCollector and
+        // NetPlayer. This file never runs on a networked body.
+        if (weapons != null && swapWeaponAction != null
+            && swapWeaponAction.action.WasPressedThisFrame())
+            weapons.Swap();
     }
 
     private void EnableAbilityActions(bool enable)

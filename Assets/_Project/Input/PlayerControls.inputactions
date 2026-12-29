@@ -103,6 +103,15 @@
 					"processors": "",
 					"interactions": "",
 					"initialStateCheck": false
+				},
+				{
+					"name": "SwapWeapon",
+					"type": "Button",
+					"id": "c7f0a21b-48d6-4e35-9a7c-1f2b6d0e83a4",
+					"expectedControlType": "Button",
+					"processors": "",
+					"interactions": "",
+					"initialStateCheck": false
 				}
 			],
 			"bindings": [
@@ -433,6 +442,28 @@
 					"processors": "",
 					"groups": "Gamepad",
 					"action": "Catalogue",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "2b8c4d19-7a06-4f52-b3e8-5c9d1a7f206e",
+					"path": "<Keyboard>/x",
+					"interactions": "",
+					"processors": "",
+					"groups": "Keyboard&Mouse",
+					"action": "SwapWeapon",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "6d1e5a83-9c24-40bf-8e71-3a0b7c25d94f",
+					"path": "<Gamepad>/dpad/down",
+					"interactions": "",
+					"processors": "",
+					"groups": "Gamepad",
+					"action": "SwapWeapon",
 					"isComposite": false,
 					"isPartOfComposite": false
 				}
