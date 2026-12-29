@@ -286,7 +286,18 @@ public class NetLauncher : MonoBehaviour, INetworkRunnerCallbacks
         players.Remove(player);
     }
 
-    private Transform NextSpawnPoint()
+    /// Public so a body can put itself back on one.
+    ///
+    /// NetRespawn needs a spawn point and cannot hold a reference to one: it
+    /// lives on a prefab that Fusion spawns at runtime, and a prefab cannot
+    /// reference a scene object. It finds this launcher the same way
+    /// NetMarker finds the paintball pool, which is the established answer
+    /// here to "a spawned body needs something from the scene".
+    ///
+    /// Host only in practice -- it is the only machine that moves a body --
+    /// so the shared `nextSpawn` cursor is stepped on one machine and there
+    /// is nothing for two peers to disagree about.
+    public Transform NextSpawnPoint()
     {
         if (spawnPoints == null || spawnPoints.Length == 0)
             return null;

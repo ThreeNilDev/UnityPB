@@ -318,6 +318,13 @@ public static class NetworkArenaBuilder
 
         root.AddComponent<NetHealth>();
 
+        // Puts the body back a few seconds after it goes out, and catches it
+        // if it leaves the world. Not rounds -- see its own header. Before
+        // this, going out ended your session: protocol 7 stopped a dead body
+        // acting and nothing ever started it again, so the only way back was
+        // to leave and rejoin.
+        root.AddComponent<NetRespawn>();
+
         NetMarker marker = root.AddComponent<NetMarker>();
         WeaponData weapon = AssetDatabase.LoadAssetAtPath<WeaponData>(WeaponPath);
         if (weapon != null)

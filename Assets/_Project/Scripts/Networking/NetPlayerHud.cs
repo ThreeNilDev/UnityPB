@@ -63,6 +63,15 @@ public class NetPlayerHud : MonoBehaviour
     private NetPlayer bound;
     private bool reported;
 
+    /// "OUT -- back in 3", across the middle of the screen while you are
+    /// waiting. Without it, being out is a body that will not move and no
+    /// reason given, which is how Chris read it: "nothing happens in the game
+    /// and the player has to leave to rejoin". Saying when you are coming
+    /// back is most of the difference between a rule and a bug.
+    private TextMeshProUGUI outLabel;
+    private NetRespawn boundRespawn;
+    private string shownOut;
+
     /// The four tile buttons, in slot order, for NetInputCollector. Null
     /// until Start has built them.
     public TouchHoldButton[] Buttons => buttons;
@@ -103,6 +112,35 @@ public class NetPlayerHud : MonoBehaviour
 
         if (canvasObject.activeSelf != playing)
             canvasObject.SetActive(playing);
+
+        RefreshOutLabel();
+    }
+
+    /// Written only when the text changes, never per frame: setting text
+    /// rebuilds the mesh, and this is a whole second at a time.
+    private void RefreshOutLabel()
+    {
+        if (outLabel == null)
+            return;
+
+        string line = null;
+        if (boundRespawn != null && boundRespawn.WaitingToRespawn)
+        {
+            // Ceil, so the last second reads "1" rather than "0" for the
+            // whole of it. Counting to zero and then waiting is the thing
+            // that makes a countdown feel broken.
+            int seconds = Mathf.CeilToInt(boundRespawn.SecondsUntilRespawn);
+            line = seconds > 0 ? $"OUT  —  back in {seconds}" : "OUT";
+        }
+
+        if (line == shownOut)
+            return;
+
+        shownOut = line;
+        outLabel.gameObject.SetActive(line != null);
+
+        if (line != null)
+            outLabel.SetText(line);
     }
 
     /// Says once, the first time there is a body to draw for, what it found.
@@ -139,6 +177,8 @@ public class NetPlayerHud : MonoBehaviour
 
         if (healthBar != null)
             healthBar.Bind(local != null ? local.GetComponent<Health>() : null);
+
+        boundRespawn = local != null ? local.GetComponent<NetRespawn>() : null;
 
         if (tiles == null)
             return;
@@ -188,6 +228,14 @@ public class NetPlayerHud : MonoBehaviour
 
         meter = BuildMeter(root);
         healthBar = BuildHealthBar(root);
+
+        // Above the middle rather than dead centre, so it is not sitting on
+        // the crosshair of the body you are about to become again.
+        outLabel = Label(root, "Out Notice", 46f, TextAlignmentOptions.Center,
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(760f, 60f), new Vector2(0f, 150f));
+        outLabel.color = new Color(1f, 0.45f, 0.4f, 0.95f);
+        outLabel.gameObject.SetActive(false);
 
         tiles = new AbilitySlotTile[4];
         buttons = new TouchHoldButton[4];
@@ -303,7 +351,7 @@ public class NetPlayerHud : MonoBehaviour
     {
         RectTransform rect = Rect($"Ability Slot {index + 1}", parent,
             new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
-            new Vector2(84f, 84f), new Vector2(-72f, 350f + index * 96f));
+            TouchLayout.AbilityTileSize, TouchLayout.AbilityTileOffset(index));
 
         Image face = rect.gameObject.AddComponent<Image>();
 

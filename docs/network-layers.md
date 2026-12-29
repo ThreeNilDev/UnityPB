@@ -1,7 +1,7 @@
 # The network layers: what lives where, and what is on the wire
 
 The quick reference for "which half of this do I change", and for "do I have
-to bump the protocol". Written 2026-12-29, at **protocol 8**.
+to bump the protocol". Written 2026-12-29, at **protocol 9**.
 
 Two things share the word *layer* in this project and they have nothing to do
 with each other. This document is about the **networking split**. The other
@@ -80,6 +80,7 @@ it is not synchronised, and two machines may disagree about it.
 | `NetAbilityLoadout` | `ActiveSlots` | `int` bitmask | which slots are running |
 | `NetAbilityLoadout` | `Casts` | `int` | that a cast happened — added at 8 |
 | `NetAbilityLoadout` | `CastSlot` | `int` | which one — added at 8 |
+| `NetRespawn` | `RespawnTick` | `int` | the tick a body comes back on — added at 9 |
 
 Position and look are **not** in this list because our code does not send
 them: Simple KCC is a `NetworkBehaviour` and carries them itself.
@@ -159,7 +160,7 @@ would get today's answer to a question about the past.
 **No** for anything one machine decides alone: HUD, menus, colours, the
 catalogue, editor tooling, effects, animation, the hit-zone view.
 
-The guard is `NetVersion.Session()`, which appends `#p8` to the session name,
+The guard is `NetVersion.Session()`, which appends `#p9` to the session name,
 so builds on different protocols are simply in different rooms and never meet.
 That is deliberately the mechanism with no Photon API to get wrong. Photon's
 own app version is still not set — see known risk 7.
@@ -178,6 +179,7 @@ desync. **Bump freely.**
 | 6 | abilities: three new `NetButton` bits, two new values per body |
 | 7 | a body that is out stops acting — layout untouched, tick behaviour changed on both sides |
 | 8 | `Casts` and `CastSlot`, so a machine that did not simulate a cast can still draw it |
+| 9 | `NetRespawn`: bodies come back a few seconds after going out, and falling out of the world counts as going out |
 
 5 and 7 are the ones worth remembering: **neither changed a single byte of
 the layout**, and both still needed a bump, because what a tick *does*
@@ -187,8 +189,7 @@ changed on both sides.
 
 `NetworkArena` has no match layer at all. None of this exists there:
 
-- rounds, the round clock, teams, the roster, win conditions;
-- respawning — an eliminated body stays frozen where it fell;
+- rounds, the round clock, teams, the roster, win conditions, score;
 - stances (crouch is a *button*, not a stance) and cover;
 - bots;
 - splats from shots a machine did not simulate;
@@ -197,6 +198,10 @@ changed on both sides.
 The `NetPlayer` prefab has no `Combatant`, no `Team` and no
 `EliminationHandler`, which is why `TeamId.None` applies and anybody can
 eliminate anybody.
+
+Respawning **is** in, as of protocol 9, and is deliberately not rounds:
+`NetRespawn` waits a few seconds and puts the body back. When rounds arrive
+they take that decision over.
 
 Also deferred, and for a stated reason: **a client does not predict its own
 casts.** `AbilityLoadout`'s state lives in plain fields, so a predicting

@@ -397,6 +397,7 @@ public static class TestArenaBuilder
         so.FindProperty("minimumDistance").floatValue = 2f;
         so.FindProperty("stepBack").floatValue = 0.5f;
         so.FindProperty("probeShrink").floatValue = 0.9f;
+        so.FindProperty("maxDrop").floatValue = 16f;
         so.FindProperty("blockers").intValue = 1 << 0;
         so.FindProperty("look").enumValueIndex = (int)AbilityLook.Blink;
         so.ApplyModifiedPropertiesWithoutUndo();
@@ -1254,10 +1255,10 @@ public static class TestArenaBuilder
         fireRect.anchorMin = new Vector2(1f, 0f);
         fireRect.anchorMax = new Vector2(1f, 0f);
         fireRect.pivot = new Vector2(1f, 0f);
-        fireRect.sizeDelta = new Vector2(150f, 150f);
-        fireRect.anchoredPosition = new Vector2(-40f, 40f);
+        fireRect.sizeDelta = TouchLayout.FireSize;
+        fireRect.anchoredPosition = TouchLayout.FireOffset;
         Image fireImage = fireRect.gameObject.AddComponent<Image>();
-        fireImage.color = new Color(1f, 1f, 1f, 0.3f);
+        fireImage.color = TouchLayout.Idle;
         fireImage.raycastTarget = true;
         TouchHoldButton fireButton = fireRect.gameObject.AddComponent<TouchHoldButton>();
         Set(fireButton, "tint", fireImage);
@@ -1273,10 +1274,10 @@ public static class TestArenaBuilder
         crouchRect.anchorMin = new Vector2(0f, 0.5f);
         crouchRect.anchorMax = new Vector2(0f, 0.5f);
         crouchRect.pivot = new Vector2(0f, 0.5f);
-        crouchRect.sizeDelta = new Vector2(120f, 120f);
-        crouchRect.anchoredPosition = new Vector2(40f, 0f);
+        crouchRect.sizeDelta = TouchLayout.CrouchSize;
+        crouchRect.anchoredPosition = TouchLayout.CrouchOffset;
         Image crouchImage = crouchRect.gameObject.AddComponent<Image>();
-        crouchImage.color = new Color(1f, 1f, 1f, 0.3f);
+        crouchImage.color = TouchLayout.Idle;
         crouchImage.raycastTarget = true;
         TouchHoldButton crouchButton = crouchRect.gameObject.AddComponent<TouchHoldButton>();
         Set(crouchButton, "tint", crouchImage);
@@ -1291,10 +1292,10 @@ public static class TestArenaBuilder
         jumpRect.anchorMin = new Vector2(1f, 0f);
         jumpRect.anchorMax = new Vector2(1f, 0f);
         jumpRect.pivot = new Vector2(1f, 0f);
-        jumpRect.sizeDelta = new Vector2(110f, 110f);
-        jumpRect.anchoredPosition = new Vector2(-60f, 210f);
+        jumpRect.sizeDelta = TouchLayout.JumpSize;
+        jumpRect.anchoredPosition = TouchLayout.JumpOffset;
         Image jumpImage = jumpRect.gameObject.AddComponent<Image>();
-        jumpImage.color = new Color(1f, 1f, 1f, 0.3f);
+        jumpImage.color = TouchLayout.Idle;
         jumpImage.raycastTarget = true;
         TouchHoldButton jumpButton = jumpRect.gameObject.AddComponent<TouchHoldButton>();
         Set(jumpButton, "tint", jumpImage);
@@ -1381,8 +1382,8 @@ public static class TestArenaBuilder
             slotRect.anchorMin = new Vector2(1f, 0f);
             slotRect.anchorMax = new Vector2(1f, 0f);
             slotRect.pivot = new Vector2(1f, 0f);
-            slotRect.sizeDelta = new Vector2(84f, 84f);
-            slotRect.anchoredPosition = new Vector2(-72f, 350f + i * 96f);
+            slotRect.sizeDelta = TouchLayout.AbilityTileSize;
+            slotRect.anchoredPosition = TouchLayout.AbilityTileOffset(i);
 
             Image slotImage = slotRect.gameObject.AddComponent<Image>();
 
