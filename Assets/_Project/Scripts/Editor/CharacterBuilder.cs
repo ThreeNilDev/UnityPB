@@ -297,6 +297,67 @@ public static class CharacterBuilder
         go.GetComponent<Renderer>().sharedMaterial = mat;
     }
 
+    // --------------------------------------------------------- casting hand
+
+    /// The off hand, for the first-person cast gesture. See ViewCastHand.
+    ///
+    /// Built from primitives like everything else here, and deliberately
+    /// small: a palm, four fingers and a thumb, each finger hung off a
+    /// knuckle transform so it can bend about its own base rather than about
+    /// the middle of itself. That is the same trick the mannequin's limbs
+    /// use, and it is the only reason a cube can be a finger.
+    ///
+    /// Returned knuckles-and-all, because the component has to rotate them
+    /// and finding them by name afterwards would be a second place for the
+    /// hierarchy to be written down.
+    ///
+    /// It is left ACTIVE here. ViewCastHand deactivates it in OnEnable, which
+    /// is the first thing that happens in play -- but a hand that is inactive
+    /// on the prefab is a hand nobody notices is broken, and this way it can
+    /// be seen and positioned in the editor.
+    public static Transform MakeCastHand(Transform parent, Material mat, out Transform[] knuckles)
+    {
+        var root = new GameObject("Cast Hand");
+        root.transform.SetParent(parent, false);
+
+        // The palm. Thin, and a little longer than it is wide, because the
+        // thing that says "hand" at this size is the proportion rather than
+        // any detail.
+        Box(root.transform, new Vector3(0f, 0f, 0.02f), new Vector3(0.085f, 0.028f, 0.1f), mat);
+
+        // Four fingers across the front edge of the palm, each on its own
+        // knuckle at the edge so it bends from there.
+        float[] across = { -0.03f, -0.01f, 0.01f, 0.03f };
+        float[] lengths = { 0.055f, 0.065f, 0.062f, 0.05f };
+
+        var found = new Transform[across.Length];
+        for (int i = 0; i < across.Length; i++)
+        {
+            var knuckle = new GameObject($"Knuckle {i + 1}");
+            knuckle.transform.SetParent(root.transform, false);
+            knuckle.transform.localPosition = new Vector3(across[i], 0f, 0.07f);
+
+            // Half a length forward of the knuckle, so the cube's own centre
+            // lands where the finger's middle should be.
+            Box(knuckle.transform, new Vector3(0f, 0f, lengths[i] * 0.5f),
+                new Vector3(0.018f, 0.018f, lengths[i]), mat);
+
+            found[i] = knuckle.transform;
+        }
+
+        // The thumb, off the side and angled out. Not a knuckle: it does not
+        // curl with the others, it is what makes the splayed hand read as
+        // open rather than as a paddle.
+        var thumb = new GameObject("Thumb");
+        thumb.transform.SetParent(root.transform, false);
+        thumb.transform.localPosition = new Vector3(0.045f, 0f, 0.015f);
+        thumb.transform.localRotation = Quaternion.Euler(0f, 42f, 0f);
+        Box(thumb.transform, new Vector3(0f, 0f, 0.025f), new Vector3(0.02f, 0.02f, 0.05f), mat);
+
+        knuckles = found;
+        return root.transform;
+    }
+
     // ------------------------------------------------------------ animation
 
     private struct Slot

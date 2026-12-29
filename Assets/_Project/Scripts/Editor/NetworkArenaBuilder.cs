@@ -457,11 +457,27 @@ public static class NetworkArenaBuilder
         // early on a body with no camera of its own.
         root.AddComponent<ViewMotion>();
 
+        // The off hand, and the only viewmodel this body has. A cast in first
+        // person throws it across the view; see ViewCastHand. It is on the
+        // prefab, so it is on every body in the session -- the camera
+        // reference is what keeps a proxy from throwing a hand out of its own
+        // forehead, since NetPlayer leaves the camera disabled on a body that
+        // is not yours.
+        Transform castHand = CharacterBuilder.MakeCastHand(
+            pivot, MakeMaterial("Hand", new Color(0.16f, 0.17f, 0.2f)), out Transform[] knuckles);
+
+        ViewCastHand hand = root.AddComponent<ViewCastHand>();
+        Set(hand, "loadout", loadout);
+        Set(hand, "hand", castHand);
+        Set(hand, "view", cam);
+        SetArray(hand, "knuckles", knuckles);
+
         ViewPerspective perspective = root.AddComponent<ViewPerspective>();
         Set(perspective, "cameraPivot", pivot);
         Set(perspective, "cameraMount", camObject.transform);
         Set(perspective, "view", cam);
         Set(perspective, "loadout", loadout);
+        Set(perspective, "castHand", castHand);
         Set(perspective, "ownBody", visual);
         // Default layer only. A LayerMask serialises as an int, so the plain
         // overload is the right one -- the same way the KCC's collision mask
@@ -469,9 +485,11 @@ public static class NetworkArenaBuilder
         // someone would otherwise shove the camera forward into your own head.
         Set(perspective, "blockers", 1 << 0);
 
-        // No gun arm to hide: there is no viewmodel on this body at all, and
-        // the muzzle is computed from the body's position and the networked
-        // aim rather than being a transform under the camera. See NetMarker.
+        // No gun arm to hide: there is no weapon viewmodel on this body at
+        // all, and the muzzle is computed from the body's position and the
+        // networked aim rather than being a transform under the camera. See
+        // NetMarker. The casting hand above is the one thing the first-person
+        // view does own here, and the perspective hides that.
 
         PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
         Object.DestroyImmediate(root);

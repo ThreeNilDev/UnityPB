@@ -85,6 +85,10 @@ public class ViewPerspective : MonoBehaviour
     [SerializeField]
     private Transform gunArm;
 
+    [Tooltip("Optional. The casting hand, hidden with the gun arm for the same reason: it belongs to the first-person view and has no business floating beside a third-person body. ViewCastHand owns whether it is active at all; this only owns whether its renderers are allowed to draw.")]
+    [SerializeField]
+    private Transform castHand;
+
     [Tooltip("Your own body's renderer root, switched from shadows-only to visible once the camera is far enough out to see it from outside. Needed on both bodies: TestArena builds the local mannequin shadows-only so you are not inside your own head, and NetPlayer switches yours off entirely at spawn for the same reason -- so without this, third person shows an empty shadow or nothing at all.")]
     [SerializeField]
     private GameObject ownBody;
@@ -120,8 +124,9 @@ public class ViewPerspective : MonoBehaviour
     private float pullIn = 0.3f;
 
     [Header("Reasons")]
+    [Tooltip("Whether a teleport pulls the camera back. Off since 2026-12-29. Chris, after going back to the original: \"it only looks like that with the sword, when first person it does a hand animation\" -- Shadowrun drops to third person for the katana, and a cast in first person stays in first person and throws the off hand out instead. See ViewCastHand, which is what a blink does now. Everything below it still works if this is switched back on.")]
     [SerializeField]
-    private bool onBlink = true;
+    private bool onBlink = false;
 
     [Tooltip("How long the camera stays out after a teleport, in seconds. Short on purpose: the whole of what there is to see is the dissolve and the arrival, and both are over inside a third of a second. Chris, after watching it: \"maybe it spends too long in third person ... when you are just going forward it seems too long\".")]
     [SerializeField]
@@ -234,8 +239,7 @@ public class ViewPerspective : MonoBehaviour
 
         // Both collected with includeInactive, because over the wire your own
         // body may already be switched off by the time this runs.
-        if (gunArm != null)
-            gunArmRenderers = gunArm.GetComponentsInChildren<Renderer>(true);
+        gunArmRenderers = FirstPersonRenderers();
 
         if (ownBody != null)
             ownBodyRenderers = ownBody.GetComponentsInChildren<Renderer>(true);
@@ -468,6 +472,33 @@ public class ViewPerspective : MonoBehaviour
         return new Vector3(shoulder * t, height * t, -back);
     }
 
+    /// Everything that belongs to the first-person view and must not draw
+    /// once the camera is behind you: the gun arm, and the casting hand.
+    ///
+    /// Gathered with includeInactive, because the hand spends almost all of
+    /// its life deactivated -- missing it would leave it drawing in third
+    /// person on the one cast that happened to be airborne.
+    private Renderer[] FirstPersonRenderers()
+    {
+        Renderer[] arm = gunArm != null
+            ? gunArm.GetComponentsInChildren<Renderer>(true)
+            : System.Array.Empty<Renderer>();
+
+        Renderer[] cast = castHand != null
+            ? castHand.GetComponentsInChildren<Renderer>(true)
+            : System.Array.Empty<Renderer>();
+
+        if (cast.Length == 0)
+            return arm;
+
+        if (arm.Length == 0)
+            return cast;
+
+        var all = new Renderer[arm.Length + cast.Length];
+        arm.CopyTo(all, 0);
+        cast.CopyTo(all, arm.Length);
+        return all;
+    }
     private void HideGunArm()
     {
         if (gunArmHidden || gunArmRenderers == null)

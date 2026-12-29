@@ -177,6 +177,46 @@ pull, and nothing to land while a bot runs about.
   bots, teams. Respawning is, as of protocol 9, and is deliberately not
   rounds. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
+- **A blink stays in first person and throws a hand instead. 2026-12-29. No
+  protocol bump** — presentation. Chris, after going back to the original:
+  *"Also it only looks like that with the sword, when first person it does a
+  hand animation"*, and then, asked which way to take it, **match the
+  original**.
+  - **`ViewPerspective.onBlink` is off.** The camera now only pulls back when
+    you are airborne, and later for the sword when melee exists — which is
+    Shadowrun's actual rule. Everything under it still works and is still
+    tuned; switching the one flag back on restores the third-person blink
+    exactly as it was, which is why none of it was deleted.
+  - **`ViewCastHand` is the replacement**, and it is new: the off hand comes
+    across the view, splays, and goes, in a third of a second. Built from
+    primitives like the mannequin — a palm, four fingers on knuckle
+    transforms so they bend about their base, and a thumb that does not bend
+    because an open hand is what the splay has to read as.
+  - **It hides by deactivating, never by disabling renderers.** That is not
+    style. `ViewPerspective` owns `enabled` on every renderer in the
+    first-person view — that is how the gun arm vanishes when the camera
+    pulls back — and two components writing the same flag would leave a hand
+    hanging in mid-air in third person. Deactivating the root composes with
+    it instead, and the two mechanisms never meet.
+  - **The camera reference is what keeps it off everybody else.** Over the
+    wire the hand is on the prefab, so it is on every body in the session.
+    `NetPlayer` leaves the camera disabled on a body that is not yours, which
+    is the same test `ViewPerspective` uses; without it a proxy throws a hand
+    out of its own forehead on every cast it mirrors.
+  - **Magic only, not tech.** A spell is the thing you do with your hands;
+    Wired Reflexes is a wire in your spine and already says so with the view
+    opening up and the edges going dark. One comparison to change if that is
+    too fine a distinction in play.
+  - **The cost Chris accepted, written down so it is not rediscovered:** you
+    no longer see your *own* dissolve, because in first person your own body
+    is shadows-only. The flash and the embers are world-space, so the arrival
+    still has a cue on your own screen — and everyone else sees the whole
+    thing on you.
+  - On the networked body the hand is the **only** viewmodel there has ever
+    been: that body has no weapon model at all, and the muzzle is computed
+    from the position and the networked aim.
+  **Needs a rebuild** for the hand itself. `onBlink` is patched into both
+  prefabs, so the camera stops pulling back immediately either way.
 - **A body arrives in a flash now, and leaves embers. 2026-12-29. No protocol
   bump** — all of it presentation. Chris, after going back to the original:
   *"it looks like they include some bright light after it appears, maybe we
@@ -463,6 +503,11 @@ pull, and nothing to land while a bot runs about.
   — where the camera sits is one machine's business; see the worked example in
   `docs/network-layers.md`. Chris: *"lets do the third person camera next,
   following shadow runs idea of it only being with certain items"*.
+  **Half superseded the same day**: the blink stopped pulling the camera back
+  and became `ViewCastHand` instead, once Chris went back to the original and
+  found the third-person view is the katana. The entry below is still accurate
+  about the machinery, which is untouched and still drives the airborne
+  reason; only `onBlink` changed, and it changed to false.
   - Checked first, because Chris had it slightly differently: Shadowrun (2007)
     is a **first-person** shooter that drops to third person for particular
     things — the katana, and while smoke is up. So the idea is right and it is

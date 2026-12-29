@@ -1033,12 +1033,28 @@ public static class TestArenaBuilder
             // that the two cannot disagree about which saw the frame first.
             root.AddComponent<ViewMotion>();
 
+            // The off hand, which is what a cast looks like in first person
+            // now that the blink no longer pulls the camera back. Built here
+            // rather than beside the gun arm above because the perspective
+            // has to be told about it in the same breath -- it owns whether
+            // the hand is allowed to draw, and ViewCastHand owns whether it
+            // is there at all.
+            Transform castHand = CharacterBuilder.MakeCastHand(
+                pivot, MakeMaterial("Hand", new Color(0.16f, 0.17f, 0.2f)), out Transform[] knuckles);
+
+            ViewCastHand hand = root.AddComponent<ViewCastHand>();
+            Set(hand, "loadout", loadout);
+            Set(hand, "hand", castHand);
+            Set(hand, "view", camera);
+            SetArray(hand, "knuckles", knuckles);
+
             ViewPerspective perspective = root.AddComponent<ViewPerspective>();
             Set(perspective, "cameraPivot", pivot);
             Set(perspective, "cameraMount", cameraMount);
             Set(perspective, "view", camera);
             Set(perspective, "loadout", loadout);
             Set(perspective, "gunArm", gunArm);
+            Set(perspective, "castHand", castHand);
             Set(perspective, "ownBody", visual);
             SetMask(perspective, "blockers", 1 << 0);
 

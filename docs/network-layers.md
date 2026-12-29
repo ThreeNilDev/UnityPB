@@ -150,9 +150,10 @@ over the wire. `Update` would be a race that happens to work on the host.
 
 ### Presentation runs in a fixed order
 
-Three components read the body to draw it, and they have to run in this
-order. The first two rely on Unity's default, which is arbitrary **across**
-GameObjects; the third asks for its place explicitly.
+Several components read the body to draw it, and they have to run in this
+order. Most rely on Unity's default, which is arbitrary **across**
+GameObjects; only `ViewPerspective` asks for its place explicitly, because
+only it reads a transform another component writes in the same callback.
 
 | Order | Component | Callback | Why there |
 | --- | --- | --- | --- |
@@ -160,6 +161,7 @@ GameObjects; the third asks for its place explicitly.
 | default | `PlaceholderPose` | `LateUpdate` | bends the bones from them |
 | default | `AbilityEffects` | `LateUpdate` | needs the body moved first |
 | default | `BodyDissolve` | `LateUpdate` | writes `_Origin` from where the body ended up |
+| default | `ViewCastHand` | `LateUpdate` | local transforms only, so it does not care |
 | **100** | `ViewPerspective` | `LateUpdate` | needs the camera pivot placed first |
 | — | `ViewMotion` | none — called by `ViewPerspective` | both want the same frame's velocity |
 
@@ -204,8 +206,10 @@ catalogue, editor tooling, effects, animation, the hit-zone view, where the
 camera sits.
 
 A worked example of **no**, because it looks like it should be a yes.
-`ViewPerspective` pulls the camera out behind your shoulder when you blink or
-jump, and it also changed `NetPlayer.Spawned` — your own body now rests as a
+`ViewPerspective` pulls the camera out behind your shoulder when you are
+airborne -- it did it for a blink too until 2026-12-29, when the blink moved
+to `ViewCastHand`, a hand thrown across the first-person view -- and it also
+changed `NetPlayer.Spawned` — your own body now rests as a
 shadow instead of being switched off. That touches a `NetworkBehaviour`, a
 spawn path and what is drawn on every machine, and it still needs no bump:
 `Spawned` is not a tick, no `[Networked]` property moved, and nothing a client

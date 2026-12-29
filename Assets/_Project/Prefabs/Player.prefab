@@ -3430,7 +3430,7 @@ MonoBehaviour:
     m_Bits: 1
   pullOut: 0.07
   pullIn: 0.3
-  onBlink: 1
+  onBlink: 0
   blinkHold: 0.4
   blinkSnap: 1
   onAirborne: 1
