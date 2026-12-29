@@ -37,17 +37,17 @@ using UnityEngine;
 public class ViewMotion : MonoBehaviour
 {
     [Header("Step bob")]
-    [Tooltip("Metres travelled per full stride, two steps. Matches PlaceholderPose's strideLength, so the camera rises and falls in step with the legs rather than against them.")]
+    [Tooltip("Metres travelled per full stride, two steps. Matches PlaceholderPose's strideLength, so the camera rises and falls in step with the legs rather than against them -- change one and change the other. It was 1.6, which at 5 m/s is 6.25 dips a second against a real run's three: Chris, \"the wobble when walking is a bit too high and school be closer to foot steps\". The RATE was most of that and the height the rest, which is worth knowing because height is the knob everyone reaches for first.")]
     [SerializeField]
-    private float strideLength = 1.6f;
+    private float strideLength = 3.2f;
 
     [Tooltip("How far the view rises and falls, in metres. Twice per stride: one dip per foot.")]
     [SerializeField]
-    private float verticalBob = 0.035f;
+    private float verticalBob = 0.021f;
 
     [Tooltip("How far the view sways side to side, in metres. Once per stride, because you only have one left foot -- this is what stops the bob reading as a bounce.")]
     [SerializeField]
-    private float lateralBob = 0.022f;
+    private float lateralBob = 0.015f;
 
     [Tooltip("The speed at which bob reaches full strength, in m/s. Below it the bob scales down, so a slow walk is a small one.")]
     [SerializeField]

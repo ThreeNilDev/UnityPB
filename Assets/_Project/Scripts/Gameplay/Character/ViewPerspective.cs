@@ -136,8 +136,9 @@ public class ViewPerspective : MonoBehaviour
     [SerializeField, Range(0f, 1f)]
     private float blinkSnap = 1f;
 
+    [Tooltip("Whether being in the air pulls the camera back. Off since 2026-12-29, which leaves the katana as the only reason there will be. Chris: \"i only want third person to be when you have a katana, as jumping with it is weird when youre in first person\". It is the same correction the blink took a few hours earlier -- Shadowrun drops to third person for what you are HOLDING, not for what you are doing -- and the machinery below is untouched either time.")]
     [SerializeField]
-    private bool onAirborne = true;
+    private bool onAirborne = false;
 
     [Tooltip("How long off the ground before the camera pulls back, in seconds. Longer than CharacterAnimator's own flicker filter: a leg twitching on a ramp seam is a detail, the whole camera moving on one is motion sickness.")]
     [SerializeField]

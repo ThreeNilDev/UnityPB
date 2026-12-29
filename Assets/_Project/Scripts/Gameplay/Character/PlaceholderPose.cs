@@ -43,7 +43,7 @@ public class PlaceholderPose : MonoBehaviour
 
     [Header("Shape")]
     [Tooltip("Metres travelled per full stride cycle (two steps).")]
-    [SerializeField] private float strideLength = 1.6f;
+    [SerializeField] private float strideLength = 3.2f;
 
     [Tooltip("How fast a stance change blends, in seconds. Matches StanceSettings' transition.")]
     [SerializeField] private float stanceBlendTime = 0.25f;
