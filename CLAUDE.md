@@ -1811,6 +1811,12 @@ weapons first, then the level, and only then details like these.
    `Render` and logs an error, which is the cheap permanent version of this
    warning. And when a cast "hits but does nothing", **ask what it hit**
    before asking anything else — `NetTestHud`'s `last` line is there for it.
+10. **A shader keyword only set from code does not survive a build.** Unity
+   strips the variants no asset uses, so `EnableKeyword` works in the editor
+   and silently does nothing on the phone. `HitboxView`'s zones were
+   see-through in the editor and solid in the Android build, hiding the body
+   inside them. Keep a committed material with the keyword on and copy it;
+   `Resources/HitZoneView.mat` is that for the zones.
 
 ## House rules
 

@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.Rendering;
 
 /*
  * Draws a body's hitboxes, coloured by zone, so you can see the shape that
@@ -34,6 +33,8 @@ public class HitboxView : MonoBehaviour
     [SerializeField] private Color torsoColour = new Color(1f, 0.72f, 0.2f, 0.3f);
     [SerializeField] private Color legColour = new Color(0.35f, 0.65f, 1f, 0.3f);
     [SerializeField] private Color armColour = new Color(0.4f, 0.9f, 0.5f, 0.3f);
+
+    private const string MaterialName = "HitZoneView";
 
     /// Built once and kept, because toggling has to be free: this is a thing
     /// you flick on and off while looking at something.
@@ -179,10 +180,13 @@ public class HitboxView : MonoBehaviour
     /// A material per zone, shared by every mark of that zone, so a body with
     /// nine hitboxes costs four materials rather than nine.
     ///
-    /// Built in code because the project ships no transparent material and
-    /// every image in it is an untextured primitive already. The keyword and
-    /// blend-mode dance is what Standard needs to go transparent at runtime:
-    /// setting _Mode alone changes the inspector and not the shader.
+    /// Copied from a committed material rather than made transparent in code.
+    /// Unity strips the shader variants no asset uses out of a build, and
+    /// EnableKeyword cannot bring one back: the zones were see-through in the
+    /// editor and solid on the phone, hiding the body inside them. The asset
+    /// is what keeps the transparent variant in the build, and it sits in
+    /// Resources so it ships without every body and builder having to be
+    /// wired to it.
     private Material MaterialFor(HitZone zone)
     {
         if (cached == null)
@@ -192,34 +196,19 @@ public class HitboxView : MonoBehaviour
         if (cached[index] != null)
             return cached[index];
 
-        // Shader.Find only sees shaders that made it into the build, and a
-        // shader nothing references is stripped. Standard survives here
-        // because the arena's own materials use it -- but that is a fact
-        // about the scene, not a guarantee, and `new Material(null)` is a
-        // NullReferenceException a few lines later with nothing in it to say
-        // what went wrong. So say it here.
-        Shader shader = Shader.Find("Standard");
-        if (shader == null)
+        Material template = Resources.Load<Material>(MaterialName);
+        if (template == null)
         {
             Debug.LogError(
-                $"{name}: the Standard shader is not in this build, so the zone view cannot "
-                    + "draw. Add it to Always Included Shaders, or turn HitboxView off.",
+                $"{name}: no {MaterialName} material in a Resources folder, so the zone view "
+                    + "cannot draw. Restore it, or turn HitboxView off.",
                 this);
 
             enabled = false;
             return null;
         }
 
-        var material = new Material(shader);
-        material.SetOverrideTag("RenderType", "Transparent");
-        material.SetFloat("_Mode", 3f);
-        material.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-        material.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
-        material.SetInt("_ZWrite", 0);
-        material.DisableKeyword("_ALPHATEST_ON");
-        material.EnableKeyword("_ALPHABLEND_ON");
-        material.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-        material.renderQueue = (int)RenderQueue.Transparent;
+        var material = new Material(template);
         material.color = ColourFor(zone);
 
         cached[index] = material;
