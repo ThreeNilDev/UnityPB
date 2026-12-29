@@ -56,6 +56,15 @@ public class TeleportAbility : AbilityData
     [SerializeField]
     private float maxDrop = 500f;
 
+    [Header("Exit")]
+    [Tooltip("How fast the body is travelling when it arrives, along the direction the blink went, m/s. 0 arrives stopped, which is how this behaved before. 9 against gravity -20 is a little more than a jump's 7, so an aimed blink is roughly 'another jump, pointed where you like'.")]
+    [SerializeField]
+    private float exitSpeed = 9f;
+
+    [Tooltip("How much of an airborne blink is up rather than the way you are moving. 1 is equal parts, so full input gives 45 degrees. Raise it to climb more and travel less; 0 makes an airborne blink go purely the way you are already going.")]
+    [SerializeField]
+    private float climbBias = 1f;
+
     public override bool Activate(ref AbilityContext context)
     {
         IAbilityBody body = context.Body;
@@ -98,12 +107,38 @@ public class TeleportAbility : AbilityData
                 continue;
 
             // MoveTo forgets the fall as well as moving, so a teleport is
-            // also a way to survive a drop.
-            body.MoveTo(candidate);
+            // also a way to survive a drop -- and then leaves the body
+            // travelling the way the blink went, which is what makes the cast
+            // something you aim rather than a lift to a fixed height.
+            body.MoveTo(candidate, ExitVelocity(direction));
             return true;
         }
 
         return false;
+    }
+
+    /// How fast, and which way, the body is travelling when it arrives.
+    ///
+    /// The direction of the blink, at exitSpeed, except that it never pushes
+    /// DOWNWARD. A crouched blink goes straight down, and a downward exit
+    /// would fire you at the floor at nine metres a second -- which is not a
+    /// boost by any reading, and would mean a cast that hurts you once fall
+    /// damage exists.
+    ///
+    /// Clamped here, in the ability, rather than in an adapter, and that is
+    /// the point of doing it at all. The networked body can only receive an
+    /// upward kick: the KCC keeps its own vertical speed and the only way in
+    /// is the impulse argument of kcc.Move, which has no meaning negative. So
+    /// a clamp over there alone would have been a real difference between the
+    /// two bodies -- diving on one and not on the other -- hidden in the half
+    /// of the code whose whole job is to be the only difference. One rule,
+    /// read by both. NetPlayer.Launch still guards its own argument, as
+    /// belt and braces rather than as the decision.
+    private Vector3 ExitVelocity(Vector3 direction)
+    {
+        Vector3 exit = direction * exitSpeed;
+        exit.y = Mathf.Max(0f, exit.y);
+        return exit;
     }
 
     /// Is there anything at all to land on below here?
@@ -150,14 +185,50 @@ public class TeleportAbility : AbilityData
             from, Vector3.down, maxDrop + 0.5f, blockers, QueryTriggerInteraction.Ignore);
     }
 
-    /// Up while airborne, down while crouched or prone, and otherwise the way
-    /// you are travelling. Airborne wins over stance, so a crouch-jump still
-    /// goes up — you cannot be falling and asking to go down through the floor
-    /// you are falling toward.
+    /// Up and forward while airborne, down while crouched or prone, and
+    /// otherwise the way you are travelling. Airborne wins over stance, so a
+    /// crouch-jump still goes up — you cannot be falling and asking to go down
+    /// through the floor you are falling toward.
+    ///
+    /// The airborne case used to be a bare Vector3.up, and that was the whole
+    /// of what Chris was describing: *"it just doesnt feel like when jumping
+    /// forward it gives you a boost in the direction youre going whilst up and
+    /// just a set height above like just Y = +10 as i think that is the
+    /// weirdness to the jump"*. A cast that goes straight up however you were
+    /// moving is a lift, and a lift has floors, which is the "levels its trying
+    /// to reach" in the same note.
+    ///
+    /// So it is up blended with the way you are going, and the useful property
+    /// is that this costs the traversal case nothing: press nothing and the
+    /// blend is still exactly Vector3.up, so a standing jump-blink lifts the
+    /// full eight metres and the test building's two four-metre floors are
+    /// still one cast apart. Hold nothing to climb, push forward to cover
+    /// ground, and everything between the two is a trade you are making on
+    /// purpose. On a pad it is analogue, because the stick is.
+    ///
+    /// Weighted by MoveInput and not by MoveDirection, and that distinction is
+    /// the whole correctness of it: MoveDirection is NEVER zero. With no input
+    /// it falls back to the way the body is facing, deliberately, so that a
+    /// directional cast while standing still goes forward rather than nowhere.
+    /// Blending that straight in would send an unpressed jump-blink off at
+    /// forty-five degrees -- rising 5.66 m instead of 8 and drifting as far
+    /// sideways -- which is the upper floor going out of reach again, the same
+    /// complaint maxDrop was raised to 500 for. MoveInput is the raw stick and
+    /// is zero when nothing is pressed.
+    ///
+    /// Deterministic: both are the tick's input, not a measured velocity, so
+    /// both machines blend the same two vectors.
     private Vector3 Direction(ref AbilityContext context)
     {
         if (!context.Body.IsGrounded)
-            return Vector3.up;
+        {
+            Vector3 climb = Vector3.up * climbBias
+                + context.MoveDirection * context.MoveInput.magnitude;
+
+            // climbBias 0 with no input leaves nothing to normalise, and a
+            // zero direction would hand Travel a candidate on top of the body.
+            return climb.sqrMagnitude > 0.0001f ? climb.normalized : Vector3.up;
+        }
 
         if (context.Body.IsCrouched)
             return Vector3.down;

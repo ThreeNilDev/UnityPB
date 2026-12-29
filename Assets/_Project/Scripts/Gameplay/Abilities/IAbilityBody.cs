@@ -54,10 +54,23 @@ public interface IAbilityBody
     /// because only the body knows it.
     bool Fits(Vector3 position, LayerMask blockers, float shrink);
 
-    /// Put the body here, without it sliding on the way. Also forgets the
-    /// fall in progress: arriving somewhere is not the end of a drop, and the
-    /// speed built up getting there must not carry into it.
-    void MoveTo(Vector3 position);
+    /// Put the body here, without it sliding on the way, and leave it
+    /// travelling at `exitVelocity` in world space.
+    ///
+    /// The fall in progress is forgotten first, every time: arriving
+    /// somewhere is not the end of a drop, and the speed built up getting
+    /// there must not carry into it. The exit velocity is then written on
+    /// top, so an ability says what the body is doing when it arrives rather
+    /// than inheriting what it was doing before. Pass Vector3.zero to arrive
+    /// stopped, which is what every caller did before this took a velocity.
+    ///
+    /// Deliberately not "keep the velocity you had". Chris, after playing:
+    /// *"I dont think you are exiting at the same velocity as it feels like
+    /// there are levels its trying to reach rather than a skill"*. Keeping
+    /// the incoming velocity does not fix that -- blink upward while falling
+    /// and you would arrive still falling. A velocity the ability chooses is
+    /// what makes the cast a thing you aim.
+    void MoveTo(Vector3 position, Vector3 exitVelocity);
 
     /// Back to neutral, before this tick's passives re-apply. Abilities get
     /// their own multiplier channel, separate from sprint and stance, so that

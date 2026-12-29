@@ -134,7 +134,7 @@ public class NetAbilityBody : MonoBehaviour, IAbilityBody, ICharacterBody
     /// The aim is deliberately left alone. NetPlayer.Teleport also sets the
     /// look rotation, which is right for a spawn and wrong for an ability --
     /// being spun round to face north is not what a teleport was asked for.
-    public void MoveTo(Vector3 position)
+    public void MoveTo(Vector3 position, Vector3 exitVelocity)
     {
         if (kcc == null)
             return;
@@ -147,8 +147,17 @@ public class NetAbilityBody : MonoBehaviour, IAbilityBody, ICharacterBody
         // what accumulates it. Resetting only the KCC's would leave the body
         // accelerating out of the arrival from whatever it had before the
         // blink, so a teleport at a run would still be running on landing.
-        if (player != null)
-            player.ResetPlanarVelocity();
+        if (player == null)
+            return;
+
+        player.ResetPlanarVelocity();
+
+        // ...and then whatever the ability wants it doing on arrival. Launch
+        // splits the vector: the horizontal into the [Networked] velocity, the
+        // vertical into an impulse that this same tick's kcc.Move spends. Zero
+        // leaves the two resets above standing, so this costs nothing when no
+        // velocity was asked for.
+        player.Launch(exitVelocity);
     }
 
     public void ResetAbilityScales()

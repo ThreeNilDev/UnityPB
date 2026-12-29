@@ -29,3 +29,5 @@ MonoBehaviour:
     m_Bits: 1
   probeShrink: 0.9
   maxDrop: 500
+  exitSpeed: 9
+  climbBias: 1

@@ -123,7 +123,7 @@ public class PlayerAbilityBody : MonoBehaviour, IAbilityBody, ICharacterBody
         return !blocked;
     }
 
-    public void MoveTo(Vector3 position)
+    public void MoveTo(Vector3 position, Vector3 exitVelocity)
     {
         if (controller == null)
             return;
@@ -139,8 +139,16 @@ public class PlayerAbilityBody : MonoBehaviour, IAbilityBody, ICharacterBody
         // the speed built up on the way must not carry into it.
         // Not ?. on purpose: a UnityEngine.Object that has been destroyed is
         // not null to the null-conditional operator, only to Unity's own ==
-        if (movement != null)
-            movement.CancelFall();
+        if (movement == null)
+            return;
+
+        movement.CancelFall();
+
+        // ...and then whatever the ability wants it doing on arrival, which
+        // for a blink is travelling the way the blink went. Zero leaves it
+        // exactly as CancelFall left it, so this costs nothing when no
+        // velocity was asked for.
+        movement.Launch(exitVelocity);
     }
 
     public void ResetAbilityScales()

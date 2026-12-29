@@ -424,6 +424,8 @@ public static class TestArenaBuilder
         so.FindProperty("stepBack").floatValue = 0.5f;
         so.FindProperty("probeShrink").floatValue = 0.9f;
         so.FindProperty("maxDrop").floatValue = 500f;
+        so.FindProperty("exitSpeed").floatValue = 9f;
+        so.FindProperty("climbBias").floatValue = 1f;
         so.FindProperty("blockers").intValue = 1 << 0;
         so.FindProperty("look").enumValueIndex = (int)AbilityLook.Blink;
         so.ApplyModifiedPropertiesWithoutUndo();

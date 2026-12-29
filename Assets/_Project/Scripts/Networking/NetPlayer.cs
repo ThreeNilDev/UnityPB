@@ -59,6 +59,14 @@ public class NetPlayer : NetworkBehaviour
     private float abilitySpeedScale = 1f;
     private float abilityJumpScale = 1f;
 
+    /// An upward kick an ability asked for this tick, waiting for the move
+    /// that will spend it. A plain field and not [Networked] on purpose: the
+    /// loadout is simulated above kcc.Move in this very method, so this is
+    /// written and consumed inside one tick and never survives to the next.
+    /// A re-run of the same tick writes the same value from the same input,
+    /// which is the test derived state has to pass.
+    private float pendingJump;
+
     /// Whether the crouch button was held on the tick being simulated. Read
     /// by NetAbilityBody: this body has no stances, so the button is as close
     /// as an ability can get to asking whether it is crouched.
@@ -272,6 +280,17 @@ public class NetPlayer : NetworkBehaviour
         if (input.Buttons.WasPressed(PreviousButtons, NetButton.Jump) && grounded)
             jump = jumpImpulse * abilityJumpScale;
 
+        // An ability's kick wins over the jump button rather than adding to
+        // it. Both are "how fast upward does this tick start", and summing
+        // them would make a blink pressed on the same tick as a jump throw you
+        // roughly twice as high as either -- a two-button trick nobody
+        // designed, reachable by accident, and impossible to aim.
+        if (pendingJump > 0f)
+        {
+            jump = pendingJump;
+            pendingJump = 0f;
+        }
+
         kcc.Move(velocity, jump);
 
         PreviousButtons = input.Buttons;
@@ -301,6 +320,28 @@ public class NetPlayer : NetworkBehaviour
     /// still carrying the speed you ran off the edge with. It is the networked
     /// half of PlayerMovement.CancelFall.
     public void ResetPlanarVelocity() => PlanarVelocity = Vector3.zero;
+
+    /// Leave the body travelling at this world velocity. The networked half
+    /// of PlayerMovement.Launch, and it has to split the vector in two,
+    /// because this body keeps its horizontal speed and its vertical speed in
+    /// different places: the horizontal is ours and [Networked], the vertical
+    /// is the KCC's and is only reachable through the impulse argument of
+    /// kcc.Move. Hence pendingJump rather than a second velocity.
+    ///
+    /// Called from NetAbilityBody.MoveTo, which has already reset both, so
+    /// this sets rather than adds -- see PlayerMovement.Launch for why a
+    /// blink's lift must not depend on how long you had been falling.
+    public void Launch(Vector3 velocity)
+    {
+        PlanarVelocity = new Vector3(velocity.x, 0f, velocity.z);
+
+        // Max as belt and braces, not as the decision: TeleportAbility
+        // already refuses to hand out a downward exit, precisely so that
+        // the two bodies agree -- see ExitVelocity there. A negative
+        // impulse has no meaning to kcc.Move, so one arriving here would
+        // be a dive on the offline body and nothing at all on this one.
+        pendingJump = Mathf.Max(0f, velocity.y);
+    }
 
     /// Mirror the held weapon on every machine, every frame.
     ///

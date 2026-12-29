@@ -177,6 +177,82 @@ pull, and nothing to land while a bot runs about.
   bots, teams. Respawning is, as of protocol 9, and is deliberately not
   rounds. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
+- **A blink is aimed, and you come out of it moving. 2026-12-29. Protocol
+  12.** Chris, after the gait landed: *"when you jump and teleport I dont
+  think you are exiting at the same velocity as it feels like there are
+  levels its trying to reach rather than a skill ... it just doesnt feel like
+  when jumping forward it gives you a boost in the direction youre going
+  whilst up and just a set height above like just Y = +10 as i think that is
+  the weirdness to the jump"*. Two separate causes, and he had put his
+  finger on both of them in one sentence.
+  - **`Direction` returned a bare `Vector3.up` whenever you were airborne**,
+    whatever you were pressing. So a running jump-blink went straight up
+    eight metres and nowhere else — literally his `Y = +10`. It is up
+    *blended* with the way you are pressing now, so full forward is 45° and
+    the stick is analogue in between.
+  - **And `MoveTo` cleared every velocity the body had**, so you arrived
+    dead-stopped at the top and dropped. Up, stop, fall: three discrete
+    states with nothing to aim, which is the whole of "levels its trying to
+    reach rather than a skill". The arrival is handed a velocity along the
+    blink's own direction now.
+  - **The weight is `MoveInput`, not `MoveDirection`, and that distinction is
+    the correctness of the whole thing.** `MoveDirection` is NEVER zero — it
+    falls back to the way the body is facing, deliberately, so a directional
+    cast while standing still goes forward rather than nowhere. Blending it
+    straight in sends an *unpressed* jump-blink off at 45°, rising 5.66 m
+    instead of 8 and drifting as far sideways, which is the upper floor going
+    out of reach again — the same complaint `maxDrop` was raised to 500 for.
+    Weighted by the raw stick instead, **press nothing and the blend is still
+    exactly `Vector3.up`**, so the two-floor traversal case is untouched.
+    Hold nothing to climb, push forward to cover ground.
+  - **The numbers, since none of this is visible from the code.** A plain
+    jump peaks 1.23 m and lasts 0.7 s. A full-forward jump-blink now peaks
+    6.67 m, stays up 1.13 s after the cast and covers about **11.4 m** of
+    ground, against **nothing at all** before. The one regression is the
+    no-input case: 9 m/s of lift on top of the eight metres takes the apex to
+    10.03 m, so a pure-vertical blink now sails about 2 m past the floor it
+    was aimed at and drops back onto it. That stays inside the building's 4 m
+    storey, and `exitSpeed` 0 restores the old arrival exactly.
+  - **The downward clamp is in the ability, not in the adapter, and that is
+    the one structural decision here.** A crouched blink goes down, and a
+    downward exit would fire you at the floor at 9 m/s. The networked body
+    *cannot* express that anyway — the KCC keeps its own vertical speed and
+    the only way in is the impulse argument of `kcc.Move`, which is
+    meaningless negative. So clamping over there alone would have been a real
+    difference between the two bodies, diving on one and not the other,
+    hidden in exactly the half of the code whose whole job is to be the only
+    difference. `TeleportAbility.ExitVelocity` is the one rule both read;
+    `NetPlayer.Launch` still guards its argument as belt and braces.
+  - **`pendingJump` is a plain field, not `[Networked]`**, because the
+    loadout is simulated *above* `kcc.Move` in `NetPlayer`'s own tick — which
+    is why that call is there rather than the loadout having a
+    `FixedUpdateNetwork`. It is written and spent inside one tick and never
+    survives to the next, and a re-run writes the same value from the same
+    input, which is the test derived state has to pass. An ability's kick
+    **replaces** the jump button's rather than adding to it: both are "how
+    fast upward does this tick start", and summing them is a two-button trick
+    nobody designed and nobody could aim.
+  - **`Launch` deliberately leaves `airborne` false**, where my first version
+    set it true. `TrackFall` only re-reads `peakY` on the first airborne
+    frame, so setting it here would have left the peak at wherever you were
+    *before* the blink and reported the height it lifted you as a fall.
+    Leaving it to `CancelFall` means the arc is measured from the arrival.
+    Nothing acts on `LastFallDistance` yet, so this would have been a quiet
+    wrong number waiting for fall damage to read it.
+  - **Nothing new goes over the wire** — no bit, no field, no `[Networked]`
+    property — and it bumps anyway. It is the fourth reason in
+    `NetVersion`'s list, and Teleport's distance is the example given for it:
+    movement is predicted, so two peers disagreeing about where a blink puts
+    you is a rubber-band on every cast rather than an error anybody can read.
+  - **A grounded blink gets the boost too and you will barely feel it**,
+    which is worth knowing before it reads as a bug. Ground friction is
+    50 m/s² against the air's 12, so 9 m/s decays to walking pace in about
+    0.08 s on the floor and persists for most of a second in the air. The
+    ability is simply more expressive airborne, which is where it was asked
+    to be.
+  `Teleport.asset` has both new keys written by hand as well as by the
+  builder, so this does not wait on a rebuild. **Both machines need fresh
+  builds**: a peer on 11 never meets one on 12.
 - **The body walks instead of marching, and is capsules instead of crates.
   2026-12-29. No protocol bump** — a pose and a mesh, neither of which the
   simulation reads. Chris, before testing the katana: *"i think the issue
@@ -2221,12 +2297,21 @@ the rename cost nothing.
 **Teleport** is 8 m in the direction you are *moving* (the tick's input, not
 the camera, and not a measured velocity — two machines must agree), through
 anything in the way. Only the destination is tested, never the route: going
-through walls is the point. Casting while airborne goes **up** and while
-crouched goes **down**, which is what makes it level traversal rather than a
-dodge; the test building's floors are 4 m apart so 8 m is exactly two. If
-the full distance lands inside something it tries shorter hops and takes the
-longest that fits, refusing below 2 m. It calls `PlayerMovement.CancelFall()`
-on arrival, so a teleport is also a way to survive a drop.
+through walls is the point. Casting while crouched goes **down**, and while
+airborne goes **up blended with the way you are pressing** — straight up if
+you press nothing, 45° if you hold a direction fully. That is what makes it
+level traversal rather than a dodge and still leaves it something to aim:
+the test building's floors are 4 m apart, so a standing jump-blink is still
+exactly two of them. If the full distance lands inside something it tries
+shorter hops and takes the longest that fits, refusing below 2 m.
+
+It calls `PlayerMovement.CancelFall()` on arrival, so a teleport is also a
+way to survive a drop, and then **leaves the body travelling along the
+blink's direction at `exitSpeed`** rather than stopped dead. A forward
+jump-blink therefore covers about 11.4 m of ground where it used to cover
+none. The exit never points downward, and the reason that is decided in the
+ability rather than in an adapter is worth reading before touching it — see
+the protocol 12 entry.
 
 Abilities are refused in cover and on the way to it, because those states
 drive the body's position themselves and would fight anything that moves it.

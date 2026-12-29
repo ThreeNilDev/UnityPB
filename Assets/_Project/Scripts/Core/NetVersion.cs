@@ -141,7 +141,17 @@ public static class NetVersion
     /// That rule is written up under the aim bug and this is the same shape:
     /// a peer on 10 would keep firing a sword, or stop firing a gun, with
     /// nothing on either machine to say which of them was wrong.
-    public const int Protocol = 11;
+    ///
+    /// 12: a blink is aimed and leaves you moving. Nothing new on the wire at
+    /// all -- no bit, no property, no field -- and it bumps anyway, because
+    /// this is the fourth reason in the list above and Teleport's distance is
+    /// the example given for it. Where a blink puts you is now a different
+    /// function of the same input: airborne it goes up blended with the way
+    /// you are pressing rather than straight up, and the arrival is handed a
+    /// velocity instead of being stopped dead. Movement is predicted, so two
+    /// peers disagreeing about either would be a rubber-band on every cast,
+    /// not an error anybody could read.
+    public const int Protocol = 12;
 
     /// A session name nobody on another protocol can find. Keep every
     /// StartGameArgs.SessionName going through here rather than passing a

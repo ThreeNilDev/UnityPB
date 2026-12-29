@@ -87,6 +87,35 @@ public class PlayerMovement : MonoBehaviour
         planarVelocity = Vector3.zero;
     }
 
+    /// Leave the body travelling at this world velocity, horizontal and
+    /// vertical both. For an ability that puts you somewhere *moving* -- a
+    /// blink you aimed -- as against CancelFall, which is for arriving
+    /// somewhere having not travelled at all.
+    ///
+    /// Call it after CancelFall rather than instead of it: the fall
+    /// bookkeeping has to be cleared whatever happens next, or the distance
+    /// the blink covered is reported as a drop. This only writes the two
+    /// velocities.
+    ///
+    /// The vertical part is set, not added. A blink upward while falling
+    /// has to stop the fall to be a boost at all, and adding would make the
+    /// same cast behave differently depending on how long you had been in
+    /// the air -- which is the opposite of something you can learn to aim.
+    public void Launch(Vector3 velocity)
+    {
+        verticalVelocity = velocity.y;
+        planarVelocity = new Vector3(velocity.x, 0f, velocity.z);
+
+        // `airborne` is deliberately left as CancelFall left it, false. Set it
+        // true here and TrackFall would not re-initialise peakY on the next
+        // frame, so the height the blink lifted you would be measured as a
+        // fall from wherever you were before it. Leaving it false means the
+        // first airborne frame after the arrival re-reads the peak from the
+        // arrival, which is the arc that actually happened. CancelFall has
+        // already cleared the coyote window, so there is no free second jump
+        // waiting either.
+    }
+
     public void SetRadius(float radius) => controller.radius = radius;
     public void SetMoveInput(Vector2 input) => moveInput = Vector2.ClampMagnitude(input, 1f);
     public void SetSpeedMultiplier(float multiplier) => actionMultiplier = multiplier;
