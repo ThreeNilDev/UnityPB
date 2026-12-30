@@ -21,8 +21,14 @@ public class NetPlayer : NetworkBehaviour
     [Tooltip("0.6, matching StanceSettings' crouched profile offline. It was 0.5 until protocol 10, which meant the same game crouched at two different speeds depending on the scene -- and the crouch blend tree, built for 3 m/s, would never have reached its full clip at 2.5.")]
     [SerializeField] private float crouchSpeedMultiplier = MoveTuning.CrouchMultiplier;
 
-    [SerializeField] private float jumpImpulse = 6f;
-    [SerializeField] private float gravity = -20f;
+    [Tooltip("Upward speed at take-off, m/s. It is a Simple KCC impulse, divided by the Rigidbody's mass -- which is 1, so the number IS the speed and matches PlayerMovement's jumpSpeed. Spawned warns if the mass ever stops being 1.")]
+    [SerializeField] private float jumpImpulse = MoveTuning.JumpSpeed;
+
+    [Tooltip("Gravity while going up, m/s per second. Must match PlayerMovement's riseGravity.")]
+    [SerializeField] private float riseGravity = MoveTuning.RiseGravity;
+
+    [Tooltip("Gravity while going down, m/s per second. Must match PlayerMovement's fallGravity.")]
+    [SerializeField] private float fallGravity = MoveTuning.FallGravity;
 
     [Header("Acceleration")]
     [Tooltip("How fast the body picks up speed on the ground, m/s per second. Must match PlayerMovement's, or the two bodies accelerate differently.")]
@@ -131,7 +137,25 @@ public class NetPlayer : NetworkBehaviour
 
     public override void Spawned()
     {
-        kcc.SetGravity(gravity);
+        // Seeded with the fall rate; FixedUpdateNetwork then picks one every
+        // tick. Falling is the right thing to be doing before the first tick,
+        // since a body is spawned above its mark and settles onto it.
+        kcc.SetGravity(fallGravity);
+
+        // The jump impulse is divided by the Rigidbody's mass inside Simple
+        // KCC -- EnvironmentProcessor.SetDynamicVelocity, read out of the DLL
+        // with ikdasm. At mass 1 the impulse is the take-off speed in m/s and
+        // agrees with PlayerMovement; at any other mass the networked body
+        // silently jumps a different height from the offline one and nothing
+        // in the inspector says so. One line beats remembering it.
+        if (TryGetComponent(out Rigidbody rb) && !Mathf.Approximately(rb.mass, 1f))
+        {
+            Debug.LogWarning(
+                "NetPlayer: the Rigidbody mass is " + rb.mass + ", not 1. Simple KCC "
+                + "divides the jump impulse by it, so this body takes off at "
+                + (jumpImpulse / rb.mass) + " m/s instead of " + jumpImpulse
+                + " and jumps a different height from the offline body.", this);
+        }
 
         bool mine = HasInputAuthority;
         if (viewCamera != null)
@@ -290,6 +314,19 @@ public class NetPlayer : NetworkBehaviour
             jump = pendingJump;
             pendingJump = 0f;
         }
+
+        // Up at one rate, down at another, chosen fresh every tick. Derived
+        // state: a function of this tick's jump and of a velocity that is
+        // rolled back with the rest of the KCC, so a re-simulated tick picks
+        // the same one.
+        //
+        // `jump > 0f` has to be in it. RealVelocity is measured from the LAST
+        // move, so on the tick a jump is applied it still reads zero or
+        // negative, and the take-off tick would get the fall rate -- one tick
+        // of the wrong gravity on the one tick that decides the height.
+        kcc.SetGravity(jump > 0f || kcc.RealVelocity.y > 0f
+            ? riseGravity
+            : fallGravity);
 
         kcc.Move(velocity, jump);
 

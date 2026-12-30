@@ -928,6 +928,22 @@ public static class TestArenaBuilder
 
         PlayerMovement movement = root.AddComponent<PlayerMovement>();
 
+        // Written rather than left to the field initialisers, which is what
+        // this did until 2026-12-30. AddComponent in edit mode does run them,
+        // so it happened to work -- but only because this prefab is rebuilt
+        // from nothing every time. The moment one is not, a prefab keeps its
+        // own serialised copy of every field and a changed default does
+        // nothing to it, which is exactly how crouchSpeedMultiplier sat at 0.5
+        // while the code said 0.6. NetworkArenaBuilder has always written its
+        // half explicitly; this is the other half.
+        Set(movement, "moveSpeed", MoveTuning.Speed);
+        Set(movement, "groundAcceleration", MoveTuning.GroundAcceleration);
+        Set(movement, "groundFriction", MoveTuning.GroundFriction);
+        Set(movement, "airAcceleration", MoveTuning.AirAcceleration);
+        Set(movement, "jumpSpeed", MoveTuning.JumpSpeed);
+        Set(movement, "riseGravity", MoveTuning.RiseGravity);
+        Set(movement, "fallGravity", MoveTuning.FallGravity);
+
         PlayerLook playerLook = root.AddComponent<PlayerLook>();
         Set(playerLook, "cameraPivot", pivot);
         Set(playerLook, "baseCameraOffset", new Vector3(0f, 0.7f, 0f));

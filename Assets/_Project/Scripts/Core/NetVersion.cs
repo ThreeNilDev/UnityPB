@@ -151,7 +151,19 @@ public static class NetVersion
     /// velocity instead of being stopped dead. Movement is predicted, so two
     /// peers disagreeing about either would be a rubber-band on every cast,
     /// not an error anybody could read.
-    public const int Protocol = 12;
+    ///
+    /// 13: the jump arc. Nothing new on the wire again, and two reasons from
+    /// the list at once: gravity is in it by name, and the jump height is a
+    /// movement number. Both bodies now rise at -28 and fall at -48 instead of
+    /// a symmetric -20, and both take off at 8.5 m/s.
+    ///
+    /// The take-off number is the interesting half. The two bodies had 7 and 6
+    /// and nobody knew whether that was one jump or two, because Simple KCC
+    /// takes an impulse where PlayerMovement takes a velocity. Disassembling
+    /// the addon settled it: the impulse is divided by the Rigidbody mass,
+    /// which is 1, so they were two different jumps -- 1.225 m against 0.900 m.
+    /// See MoveTuning for the whole of it.
+    public const int Protocol = 13;
 
     /// A session name nobody on another protocol can find. Keep every
     /// StartGameArgs.SessionName going through here rather than passing a

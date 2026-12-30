@@ -4,11 +4,16 @@ using UnityEngine;
 public class PlayerMovement : MonoBehaviour
 {
     [SerializeField] private float moveSpeed = MoveTuning.Speed;
-    [SerializeField] private float gravity = -20f;
     [SerializeField] private float coverMoveSharpness = 12f;
 
-    [Tooltip("Upward speed at take-off. 7 against gravity -20 clears about 1.2 m.")]
-    [SerializeField] private float jumpSpeed = 7f;
+    [Tooltip("Upward speed at take-off, m/s. Against riseGravity this clears 1.29 m, and the height is not free to lower: TestArena's bunkers are 1.2 m, so the apex is what decides whether you can get on top of cover.")]
+    [SerializeField] private float jumpSpeed = MoveTuning.JumpSpeed;
+
+    [Tooltip("Gravity while going up, m/s per second. Separate from the fall because a symmetric arc is what a thrown rock does: a person drives off the ground and is then simply falling, so the descent is the faster half.")]
+    [SerializeField] private float riseGravity = MoveTuning.RiseGravity;
+
+    [Tooltip("Gravity while going down, m/s per second. About 1.7x the rise. Applies to every descent, not just the back half of a jump -- stepping off a ledge should feel the same as coming down from one.")]
+    [SerializeField] private float fallGravity = MoveTuning.FallGravity;
 
     [Tooltip("How long after walking off an edge a jump still counts.")]
     [SerializeField] private float coyoteTime = 0.12f;
@@ -198,7 +203,17 @@ public class PlayerMovement : MonoBehaviour
             groundedUntil = 0f;
         }
 
-        verticalVelocity += gravity * Time.deltaTime;
+        // Up at one rate, down at another. The branch is on the velocity and
+        // not on `airborne`, because the apex is the moment the arc changes
+        // and `airborne` is true either side of it. At exactly zero it takes
+        // the fall rate, which is the apex itself and is where you want the
+        // heavier of the two to start.
+        //
+        // It reads AFTER the jump has been applied above, so the take-off
+        // tick is unambiguously a rise. That ordering is the whole of why
+        // this is one line and not a state machine.
+        verticalVelocity += (verticalVelocity > 0f ? riseGravity : fallGravity)
+            * Time.deltaTime;
 
         // Where the body is trying to get to, and then the part that makes it
         // feel like a body: it travels toward that rather than arriving at it.

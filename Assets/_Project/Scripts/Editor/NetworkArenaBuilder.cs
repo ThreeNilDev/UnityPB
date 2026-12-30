@@ -276,6 +276,9 @@ public static class NetworkArenaBuilder
         Set(netPlayer, "groundAcceleration", MoveTuning.GroundAcceleration);
         Set(netPlayer, "groundFriction", MoveTuning.GroundFriction);
         Set(netPlayer, "airAcceleration", MoveTuning.AirAcceleration);
+        Set(netPlayer, "jumpImpulse", MoveTuning.JumpSpeed);
+        Set(netPlayer, "riseGravity", MoveTuning.RiseGravity);
+        Set(netPlayer, "fallGravity", MoveTuning.FallGravity);
 
         Set(netPlayer, "cameraPivot", pivot);
         Set(netPlayer, "viewCamera", cam);

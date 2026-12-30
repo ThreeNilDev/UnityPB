@@ -177,6 +177,86 @@ pull, and nothing to land while a bot runs about.
   bots, teams. Respawning is, as of protocol 9, and is deliberately not
   rounds. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
+- **The jump has a shape instead of a parabola, and both bodies jump the same
+  height. 2026-12-30. Protocol 13.** Chris: *"lets fix the jump arc next"*,
+  which had been flagged and left alone twice.
+  - **The two bodies were jumping different heights, and now it is measured
+    rather than suspected.** `MoveTuning` had a paragraph saying jump was
+    deliberately NOT in it, because a `CharacterController` given a vertical
+    velocity and a `SimpleKCC` given a jump *impulse* might not mean the same
+    thing by the number. That was the right call and the wrong thing to leave
+    standing for three weeks. Simple KCC ships as a DLL, and known risk 7 says
+    not to write against an API from memory, so it was **disassembled with the
+    `ikdasm` that ships inside Unity** (`MonoBleedingEdge/lib/mono/4.5`, run
+    through Unity's own `mono.exe` -- the system .NET cannot load it).
+    `SimpleKCC.Move` adds `Vector3.up * jumpImpulse` into `KCCData.JumpImpulse`
+    and `EnvironmentProcessor.SetDynamicVelocity` applies
+    `velocity += JumpImpulse / Rigidbody.mass`. **The mass is 1**, so the
+    impulse was a speed all along and the two bodies were simply two jumps:
+    **1.225 m offline against 0.900 m online**, 36% apart. Both are 8.5 m/s
+    now and `MoveTuning` owns the number.
+  - **The Rigidbody mass is load-bearing and invisible**, which is the finding
+    worth keeping. It divides the impulse, so setting it to anything but 1
+    silently changes the networked jump height and nothing else in the whole
+    project -- not the offline jump, not the fall, not the speed.
+    `NetPlayer.Spawned` warns if it is not 1, the same way
+    `WarnIfAimHasDrifted` exists: a fix for something invisible should leave
+    behind a way to see it.
+  - **The arc was a symmetric parabola, which is what a thrown rock does.** A
+    person drives upward off the ground and is then simply falling, so the
+    descent is the faster half -- and a symmetric jump reads as hanging at the
+    top however high or quick it is. `riseGravity` is -28 and `fallGravity`
+    -48, about 1.7x, which is the usual range; far more reads as being yanked
+    down. **That asymmetry is the whole of the fix**; everything else here is
+    consequence.
+  - **One fall rate for every descent, not one for jumps and one for ledges.**
+    Two kinds of falling with two gravities is a rule nobody could learn, and
+    stepping off something should feel like coming down from a jump. The
+    visible price is that drops land harder -- four metres now arrives at
+    **19.6 m/s against 12.6** -- which is mostly the point, since
+    `ViewMotion`'s landing dip reads peak fall speed and so got heavier for
+    free. It is also the number fall damage will be tuned against when it
+    exists, so this is where that came from.
+  - **1.2 m is a number nothing enforces and everything depended on.**
+    TestArena's bunkers are 1.2 m tall, so the apex is what decides whether
+    you can get on top of cover at all -- and the old 1.225 m cleared one by
+    **two and a half centimetres**. Nobody had written that down. A jump
+    retuned even slightly lower would have quietly stopped you mounting cover,
+    which reads as "the jump got worse" with nothing anybody could name. The
+    new arc is deliberately a touch HIGHER, 1.290 m, so the margin is 9 cm;
+    it is the airtime that came down, 0.700 s to 0.535 s.
+  - **`PlaceholderPose.jumpSpeedScale` reads `MoveTuning` now instead of
+    carrying a 6.** Its own tooltip already said it "wants to be about the
+    jump's own launch speed", so the moment the launch speed moved it was
+    wrong by its own rule -- the push-off pose would have saturated through
+    the whole rise and the tuck at the apex would have been squeezed. A
+    tunable whose correct value is another tunable should read it.
+  - **The networked gravity is chosen every tick, not once in `Spawned`.**
+    `kcc.SetGravity` writes `KCCData.Gravity` for the current tick, so this is
+    derived state and a re-simulated tick picks the same one. The condition
+    has to include `jump > 0f` as well as the velocity: `RealVelocity` is
+    measured from the LAST move, so on the tick a jump is applied it still
+    reads zero or negative, and the take-off tick -- the one tick that decides
+    the height -- would get the fall rate.
+  - **Offline the branch is on the velocity, not on `airborne`.** The apex is
+    the moment the arc changes and `airborne` is true either side of it. At
+    exactly zero it takes the fall rate, which is the apex itself and is where
+    the heavier of the two should start.
+  - **`TestArenaBuilder` wrote nothing to `PlayerMovement` at all**, relying on
+    the field initialisers, which works only because that prefab is rebuilt
+    from nothing every time -- `AddComponent` in edit mode does run them. It
+    writes all seven explicitly now, like `NetworkArenaBuilder` always has.
+    The day the prefab stops being regenerated is the day the crouch-speed bug
+    happens again.
+  - **It made yesterday's blink regression smaller for free.** The 9 m/s
+    upward exit now climbs 1.45 m rather than 2.02 m under the heavier rise
+    gravity, so a pure-vertical blink overshoots its floor by that much less.
+    The forward jump-blink covers 9.4 m rather than 11.4 m and is airborne
+    0.74 s rather than 1.13 s -- less distance, but it was never the distance
+    that was wrong.
+  **All three body prefabs are patched by hand as well as by the builders**, so
+  this is live without a rebuild. **Both machines need fresh builds**: a peer
+  on 12 never meets one on 13.
 - **A blink is aimed, and you come out of it moving. 2026-12-29. Protocol
   12.** Chris, after the gait landed: *"when you jump and teleport I dont
   think you are exiting at the same velocity as it feels like there are
@@ -213,6 +293,11 @@ pull, and nothing to land while a bot runs about.
     10.03 m, so a pure-vertical blink now sails about 2 m past the floor it
     was aimed at and drops back onto it. That stays inside the building's 4 m
     storey, and `exitSpeed` 0 restores the old arrival exactly.
+    **Every one of those numbers changed the next day at protocol 13**, when
+    gravity stopped being symmetric: the plain jump is 1.29 m over 0.535 s,
+    the forward blink peaks 6.38 m, stays up 0.74 s and covers 9.4 m, and the
+    pure-vertical overshoot fell to 1.45 m. The argument is unchanged and the
+    regression got smaller on its own.
   - **The downward clamp is in the ability, not in the adapter, and that is
     the one structural decision here.** A crouched blink goes down, and a
     downward exit would fire you at the floor at 9 m/s. The networked body
@@ -2308,7 +2393,7 @@ shorter hops and takes the longest that fits, refusing below 2 m.
 It calls `PlayerMovement.CancelFall()` on arrival, so a teleport is also a
 way to survive a drop, and then **leaves the body travelling along the
 blink's direction at `exitSpeed`** rather than stopped dead. A forward
-jump-blink therefore covers about 11.4 m of ground where it used to cover
+jump-blink therefore covers about 9.4 m of ground where it used to cover
 none. The exit never points downward, and the reason that is decided in the
 ability rather than in an adapter is worth reading before touching it — see
 the protocol 12 entry.

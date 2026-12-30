@@ -3279,7 +3279,7 @@ MonoBehaviour:
   breathRate: 0.22
   landingGive: 34
   landingRecovery: 0.3
-  jumpSpeedScale: 6
+  jumpSpeedScale: 8.5
   airSplit: 14
 --- !u!1 &7128049958307349488
 GameObject:
@@ -4160,9 +4160,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerMovement
   moveSpeed: 5
-  gravity: -20
+  riseGravity: -28
+  fallGravity: -48
   coverMoveSharpness: 12
-  jumpSpeed: 7
+  jumpSpeed: 8.5
   coyoteTime: 0.12
   jumpBuffer: 0.12
   groundAcceleration: 60

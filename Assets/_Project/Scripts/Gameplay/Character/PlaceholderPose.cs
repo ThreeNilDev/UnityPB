@@ -144,9 +144,9 @@ public class PlaceholderPose : MonoBehaviour
     [SerializeField]
     private float landingRecovery = 0.3f;
 
-    [Tooltip("Vertical speed at which the body is considered to be going fully up or fully down, in m/s. It is what turns a jump from a pose into a sequence -- push off, tuck at the top, reach for the floor -- so it wants to be about the jump's own launch speed.")]
+    [Tooltip("Vertical speed at which the body is considered to be going fully up or fully down, in m/s. It is what turns a jump from a pose into a sequence -- push off, tuck at the top, reach for the floor -- so it wants to be the jump's own launch speed, which is why it reads MoveTuning rather than carrying a number of its own.")]
     [SerializeField]
-    private float jumpSpeedScale = 6f;
+    private float jumpSpeedScale = MoveTuning.JumpSpeed;
 
     [Tooltip("How far apart the legs stay in the air, in degrees. Nobody jumps with their feet together, and two legs in exactly the same place is most of why the old jump read as a machine. The stride's phase is frozen while airborne, so whichever leg was forward stays forward -- which is what actually happens when you jump out of a run.")]
     [SerializeField]
