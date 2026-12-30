@@ -1,0 +1,332 @@
+using System.Collections.Generic;
+using System.Text;
+using UnityEditor;
+using UnityEngine;
+
+/*
+ * Sets the import settings that every animation file in this project needs,
+ * on all of them at once.
+ *
+ * Tools > UnityPB > Fix Animation Import Settings.
+ *
+ * ClipCheck reports the 84 tick boxes that fail silently. This is the other
+ * half: it sets the ones whose right value is a fact about this project
+ * rather than a decision about a clip, so the only thing left to do by hand
+ * is decide which clip belongs in which slot.
+ *
+ * Two of the four are never a judgement call:
+ *
+ *  - **Humanoid rig.** A Generic clip does not retarget at all. It is not
+ *    that it retargets badly -- Unity has no Avatar to map it through, so
+ *    the clip simply cannot play on another skeleton, and nothing says so.
+ *    A freshly imported FBX defaults to Generic, so this is wrong on every
+ *    file until somebody changes it.
+ *  - **Bake Into Pose, all three root channels.** This project drives the
+ *    body's position itself, in PlayerMovement and in NetPlayer, and the
+ *    Animator must contribute nothing. A clip with root motion left in
+ *    walks the body away from its own collider a few centimetres at a time,
+ *    and offline the hitboxes ride the bones, so the thing you shoot at
+ *    drifts away from the thing you see. Also silent.
+ *
+ * Loop Time is the one that IS a judgement call, because it depends on which
+ * slot the clip ends up in -- CharacterBuilder.SlotLoops is the answer and it
+ * is keyed by slot, not by clip. So this reads the override controller: a
+ * clip already sitting in a slot gets that slot's answer, and one that is not
+ * assigned yet is listed and left alone. Which means the useful order is:
+ *
+ *      run this -> assign clips to slots -> run this again -> ClipCheck
+ *
+ * The second run is what sets Loop Time, and ClipCheck is what confirms it.
+ *
+ * It does NOT assign clips to slots, and that is deliberate -- the same line
+ * ClipCheck draws. Which clip is "the walk" is a decision about how the game
+ * should look, and a tool that guessed from filenames would be wrong quietly,
+ * which is the exact failure mode all of this exists to remove.
+ */
+public static class ClipImport
+{
+    private const string OverridePath =
+        "Assets/_Project/Animation/CharacterClips.overrideController";
+
+    // Where model files live. Anything outside these is left alone: the
+    // Fusion and Simple KCC packages ship their own, and setting a Humanoid
+    // rig on somebody else's sample is not this tool's business.
+    private static readonly string[] SearchFolders =
+    {
+        "Assets/_Project/Animation",
+        "Assets/_Project/Characters",
+    };
+
+    [MenuItem("Tools/UnityPB/Fix Animation Import Settings")]
+    public static void Fix()
+    {
+        List<string> paths = ModelPaths();
+        if (paths.Count == 0)
+        {
+            Debug.LogWarning(
+                "ClipImport: no model files found under " +
+                string.Join(" or ", SearchFolders) + ". Nothing to do.");
+            return;
+        }
+
+        // Slot name by clip, so a clip that is already in a slot can be given
+        // that slot's Loop Time. Built once rather than per clip.
+        Dictionary<string, bool> loopByClip = LoopFlagsFromSlots(out int assigned);
+
+        StringBuilder report = new StringBuilder();
+        report.AppendLine($"ClipImport: {paths.Count} model files under " +
+            string.Join(" and ", SearchFolders) + ".");
+        report.AppendLine();
+
+        int changed = 0;
+        int loopUnknown = 0;
+
+        try
+        {
+            AssetDatabase.StartAssetEditing();
+
+            for (int i = 0; i < paths.Count; i++)
+            {
+                string path = paths[i];
+                EditorUtility.DisplayProgressBar(
+                    "Fixing animation import settings",
+                    System.IO.Path.GetFileName(path),
+                    (float)i / paths.Count);
+
+                List<string> did = FixOne(path, loopByClip, ref loopUnknown);
+                if (did.Count > 0)
+                {
+                    changed++;
+                    report.AppendLine($"  {System.IO.Path.GetFileName(path)}");
+                    foreach (string line in did)
+                        report.AppendLine($"      {line}");
+                }
+            }
+        }
+        finally
+        {
+            EditorUtility.ClearProgressBar();
+            AssetDatabase.StopAssetEditing();
+            AssetDatabase.Refresh();
+        }
+
+        report.AppendLine();
+        if (changed == 0)
+            report.AppendLine("Nothing needed changing. Every file was already set.");
+        else
+            report.AppendLine($"{changed} of {paths.Count} files changed.");
+
+        if (assigned == 0)
+        {
+            report.AppendLine();
+            report.AppendLine(
+                "No clip is in a slot yet, so Loop Time was left alone on all of " +
+                "them -- it is a fact about the slot, not about the clip. Assign " +
+                "clips to CharacterClips.overrideController, run this again to set " +
+                "Loop Time, then Tools > UnityPB > Check Animation Clips.");
+        }
+        else if (loopUnknown > 0)
+        {
+            report.AppendLine();
+            report.AppendLine(
+                $"{loopUnknown} clips are not in any slot, so their Loop Time was " +
+                "left alone. That is not a fault: a clip nothing uses needs no " +
+                "setting. Run this again after assigning more.");
+        }
+
+        Debug.Log(report.ToString());
+    }
+
+    /// Every model file under the search folders.
+    private static List<string> ModelPaths()
+    {
+        List<string> paths = new List<string>();
+        List<string> folders = new List<string>();
+        foreach (string folder in SearchFolders)
+            if (AssetDatabase.IsValidFolder(folder))
+                folders.Add(folder);
+
+        if (folders.Count == 0)
+            return paths;
+
+        foreach (string guid in AssetDatabase.FindAssets("t:Model", folders.ToArray()))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            if (!string.IsNullOrEmpty(path) && !paths.Contains(path))
+                paths.Add(path);
+        }
+
+        paths.Sort();
+        return paths;
+    }
+
+    /// Whether each clip currently in a slot should loop, keyed by the clip's
+    /// name. Clip names are what the importer keys its per-clip settings by,
+    /// which is why this is not keyed by the clip object.
+    private static Dictionary<string, bool> LoopFlagsFromSlots(out int assigned)
+    {
+        assigned = 0;
+        Dictionary<string, bool> loops = new Dictionary<string, bool>();
+
+        AnimatorOverrideController overrides =
+            AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(OverridePath);
+        if (overrides == null || overrides.runtimeAnimatorController == null)
+            return loops;
+
+        List<KeyValuePair<AnimationClip, AnimationClip>> pairs =
+            new List<KeyValuePair<AnimationClip, AnimationClip>>();
+        overrides.GetOverrides(pairs);
+
+        // Slot name -> should it loop. The override controller keys its slots
+        // by the empty stand-in clips, so the key's name is the slot's name,
+        // exactly as ClipCheck reads it.
+        Dictionary<string, bool> slotLoops = new Dictionary<string, bool>();
+        for (int i = 0; i < CharacterBuilder.SlotCount; i++)
+            slotLoops[CharacterBuilder.SlotName(i)] = CharacterBuilder.SlotLoops(i);
+
+        foreach (KeyValuePair<AnimationClip, AnimationClip> pair in pairs)
+        {
+            if (pair.Key == null || pair.Value == null || pair.Value.empty)
+                continue;
+
+            if (!slotLoops.TryGetValue(pair.Key.name, out bool shouldLoop))
+                continue;
+
+            assigned++;
+
+            // A clip in two slots that disagree about looping would be a real
+            // conflict. Looping wins, because a loop played once reads as a
+            // pause and a one-shot played on a loop reads as a stutter -- the
+            // first is survivable and the second is not.
+            if (loops.TryGetValue(pair.Value.name, out bool already))
+                loops[pair.Value.name] = already || shouldLoop;
+            else
+                loops[pair.Value.name] = shouldLoop;
+        }
+
+        return loops;
+    }
+
+    /// Sets what one file needs. Returns a line per thing changed, so the
+    /// report says what happened rather than only that something did.
+    private static List<string> FixOne(
+        string path, Dictionary<string, bool> loopByClip, ref int loopUnknown)
+    {
+        List<string> did = new List<string>();
+
+        ModelImporter importer = AssetImporter.GetAtPath(path) as ModelImporter;
+        if (importer == null)
+            return did;
+
+        bool rigChanged = false;
+        if (importer.animationType != ModelImporterAnimationType.Human)
+        {
+            did.Add($"rig {importer.animationType} -> Humanoid");
+            importer.animationType = ModelImporterAnimationType.Human;
+            rigChanged = true;
+        }
+
+        // Only meaningful on a Humanoid rig, and only when this file is the
+        // one defining the Avatar. A file set to copy somebody else's Avatar
+        // is left as it is: that is a deliberate arrangement, not a mistake.
+        if (importer.avatarSetup == ModelImporterAvatarSetup.NoAvatar)
+        {
+            did.Add("Avatar Definition None -> Create From This Model");
+            importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+            rigChanged = true;
+        }
+
+        // The rig has to be reimported before the clip list can be trusted:
+        // the take names and the defaults come out of the import, so reading
+        // them from a file that is still Generic reads the wrong thing.
+        if (rigChanged)
+            importer.SaveAndReimport();
+
+        importer = AssetImporter.GetAtPath(path) as ModelImporter;
+        if (importer == null)
+            return did;
+
+        // clipAnimations is empty until something writes to it, and the
+        // inspector shows defaultClipAnimations in the meantime. Writing the
+        // defaults back is what turns "whatever Unity decided" into settings
+        // this project owns.
+        ModelImporterClipAnimation[] clips = importer.clipAnimations;
+        if (clips == null || clips.Length == 0)
+            clips = importer.defaultClipAnimations;
+
+        if (clips == null || clips.Length == 0)
+            return did;
+
+        bool clipsChanged = false;
+
+        foreach (ModelImporterClipAnimation clip in clips)
+        {
+            List<string> onThis = new List<string>();
+
+            if (!clip.lockRootRotation)
+            {
+                clip.lockRootRotation = true;
+                onThis.Add("rotation");
+            }
+
+            if (!clip.lockRootHeightY)
+            {
+                clip.lockRootHeightY = true;
+                onThis.Add("Y");
+            }
+
+            if (!clip.lockRootPositionXZ)
+            {
+                clip.lockRootPositionXZ = true;
+                onThis.Add("XZ");
+            }
+
+            if (onThis.Count > 0)
+            {
+                did.Add($"{clip.name}: baked into pose -- {string.Join(", ", onThis)}");
+                clipsChanged = true;
+            }
+
+            // Based Upon, which is the dropdown beside each tick box. Original
+            // for rotation and Feet for Y, per characters-and-animation.md:
+            // Feet is what keeps a body's soles on the floor rather than its
+            // centre of mass at a fixed height, which is the difference
+            // between a crouch that stands on the ground and one that sinks.
+            if (!clip.keepOriginalOrientation)
+            {
+                clip.keepOriginalOrientation = true;
+                did.Add($"{clip.name}: rotation Based Upon -> Original");
+                clipsChanged = true;
+            }
+
+            if (!clip.heightFromFeet)
+            {
+                clip.heightFromFeet = true;
+                did.Add($"{clip.name}: Y Based Upon -> Feet");
+                clipsChanged = true;
+            }
+
+            if (loopByClip.TryGetValue(clip.name, out bool shouldLoop))
+            {
+                if (clip.loopTime != shouldLoop)
+                {
+                    clip.loopTime = shouldLoop;
+                    did.Add($"{clip.name}: Loop Time -> {(shouldLoop ? "on" : "off")}, from its slot");
+                    clipsChanged = true;
+                }
+            }
+            else
+            {
+                loopUnknown++;
+            }
+        }
+
+        if (clipsChanged)
+        {
+            importer.clipAnimations = clips;
+            importer.SaveAndReimport();
+        }
+
+        return did;
+    }
+}
