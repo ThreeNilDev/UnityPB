@@ -103,7 +103,7 @@ public static class CharacterBuilder
     public static GameObject MakeCharacter(
         Transform parent, bool firstPerson, int hitboxLayer,
         RuntimeAnimatorController controller, float capsuleBottom,
-        out float feetY, bool fitHitboxes = true)
+        out float feetY, Material tint = null, bool fitHitboxes = true)
     {
         feetY = capsuleBottom;
 
@@ -175,27 +175,189 @@ public static class CharacterBuilder
             foreach (Renderer r in model.GetComponentsInChildren<Renderer>(true))
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
 
-        feetY = capsuleBottom + DropBelowRoot(model);
+        ConvertToDissolve(model, tint, ModelHeight(model, animator));
+
+        feetY = capsuleBottom + DropBelowRoot(model, animator);
         return model;
     }
 
-    /// How far the model's meshes hang below its own root, in metres, in the
-    /// rest pose it was imported in. Zero for a model whose origin is already
-    /// the soles.
-    private static float DropBelowRoot(GameObject model)
-    {
-        float lowest = float.MaxValue;
-        foreach (Renderer r in model.GetComponentsInChildren<Renderer>(true))
-            lowest = Mathf.Min(lowest, r.bounds.min.y);
 
-        if (lowest > float.MaxValue * 0.5f)
+    /// Puts the model's own materials onto the dissolve shader, keeping their
+    /// textures, so an imported character arrives in a teleport the same way
+    /// the mannequin does.
+    ///
+    /// The mannequin gets this for free: its materials are generated, so
+    /// MakeBodyMaterial simply makes them on the dissolve shader in the first
+    /// place. An imported model brings its own, on whatever shader the FBX
+    /// importer chose, and `DissolveWriter` setting `_Dissolve` on a Standard
+    /// material is silently ignored -- no error, no effect, which is the
+    /// worst of both.
+    ///
+    /// New assets, never an edit of the FBX's embedded materials: those are
+    /// sub-assets of the model file and are regenerated on every reimport, so
+    /// a change to one is lost the next time the FBX is touched.
+    ///
+    /// `_MainTex` is copied across, which is the whole reason this is a
+    /// conversion rather than a replacement -- a character tinted flat red is
+    /// a mannequin with extra steps. The tint multiplies over the texture, so
+    /// teams still read.
+    private static void ConvertToDissolve(GameObject model, Material tint, float height)
+    {
+        Shader dissolve = Shader.Find("UnityPB/Dissolve");
+        if (dissolve == null)
+        {
+            Debug.LogWarning(
+                "CharacterBuilder: no UnityPB/Dissolve shader, so the imported character keeps "
+                + "its own materials and will not dissolve on arrival. Check the console for a "
+                + "compile error in Assets/_Project/Shaders/Dissolve.shader -- a shader that "
+                + "fails to compile is simply not found.");
+            return;
+        }
+
+        EnsureFolder(Root + "/Materials");
+
+        string variant = tint != null ? tint.name : "Body";
+        Color colour = tint != null ? tint.color : Color.white;
+
+        foreach (Renderer renderer in model.GetComponentsInChildren<Renderer>(true))
+        {
+            Material[] source = renderer.sharedMaterials;
+            Material[] swapped = new Material[source.Length];
+
+            for (int i = 0; i < source.Length; i++)
+            {
+                if (source[i] == null)
+                    continue;
+
+                // Already ours, from a previous build. Nothing to copy from
+                // and nothing to do.
+                if (source[i].shader == dissolve)
+                {
+                    swapped[i] = source[i];
+                    continue;
+                }
+
+                string path = $"{Root}/Materials/Character_{variant}_{source[i].name}.mat";
+                Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+
+                if (mat == null)
+                {
+                    mat = new Material(dissolve);
+                    AssetDatabase.CreateAsset(mat, path);
+                }
+                else if (mat.shader != dissolve)
+                {
+                    mat.shader = dissolve;
+                }
+
+                if (source[i].HasProperty("_MainTex"))
+                    mat.SetTexture("_MainTex", source[i].GetTexture("_MainTex"));
+
+                mat.color = colour;
+
+                // Written every build, never left to the shader defaults: a
+                // material keeps its own serialised copy of every value, so a
+                // material made before one of these properties existed holds
+                // the old number for ever. Same trap as the crouch speed.
+                //
+                // The numbers are the body's, from MakeBodyMaterial: 0.22 of
+                // edge because 0.12 of a body burning for 0.3 s is not enough
+                // to see, and full sparkle. The sweep is the one thing that
+                // has to be measured rather than copied -- it is in METRES,
+                // and a sweep from 0 to 1.8 on a body that is 1.6 m tall
+                // never reaches its head.
+                mat.SetFloat("_EdgeWidth", 0.22f);
+                mat.SetFloat("_Sparkle", 1f);
+                mat.SetFloat("_SweepBottom", 0f);
+                mat.SetFloat("_SweepTop", Mathf.Max(0.1f, height));
+
+                EditorUtility.SetDirty(mat);
+                swapped[i] = mat;
+            }
+
+            renderer.sharedMaterials = swapped;
+        }
+    }
+
+    /// The model's height, feet to the top of its head, from the Avatar's own
+    /// bones. Used for the dissolve's sweep, which is in metres.
+    private static float ModelHeight(GameObject model, Animator animator)
+    {
+        if (animator == null || animator.avatar == null || !animator.avatar.isHuman)
+            return 1.8f;
+
+        Transform head = BoneHitboxFitter.BoneLookup(animator)(HumanBodyBones.Head);
+        if (head == null)
+            return 1.8f;
+
+        // The head BONE is the base of the skull, so the top of the head is
+        // some way above it. A fifth is the usual proportion and it only has
+        // to be close: this is the top of a fade, not a collider.
+        float toHeadBone = head.position.y - model.transform.position.y;
+        return Mathf.Max(0.1f, toHeadBone * 1.2f);
+    }
+    /// How far the model's feet are below its own root, in metres, in the
+    /// rest pose it was imported in. Zero for a model whose origin is already
+    /// the floor, which is what every Mixamo download is.
+    ///
+    /// Measured from the FOOT BONES, through the Avatar, and not from
+    /// renderer bounds -- which is what this did first and got wrong. A
+    /// SkinnedMeshRenderer's `bounds` in edit mode is the importer's
+    /// precomputed box: anchored to the root BONE, which on a Mixamo rig is
+    /// the hips rather than the model root, inflated for animation, and never
+    /// corrected because no Animator has evaluated a frame yet. On Human.fbx
+    /// it reported 13.3 cm of drop for a model whose feet are at its origin,
+    /// and both builders wrote that into feetY.
+    ///
+    /// Bones are a fact about the skeleton and are already positioned in the
+    /// rest pose, so there is nothing to evaluate and nothing to inflate.
+    private static float DropBelowRoot(GameObject model, Animator animator)
+    {
+        if (animator == null || animator.avatar == null || !animator.avatar.isHuman)
             return 0f;
 
-        // World Y against the root's world Y. MakeCharacter has just set the
-        // rotation to identity, so no basis change is needed; this would be
-        // wrong on a rotated root.
-        return Mathf.Max(0f, model.transform.position.y - lowest);
+        System.Func<HumanBodyBones, Transform> bone = BoneHitboxFitter.BoneLookup(animator);
+
+        // Toes where there are any, ankles otherwise. Neither is the sole --
+        // an ankle sits about 8 cm above the floor -- so this deliberately
+        // UNDER-measures rather than over: a body standing a couple of
+        // centimetres proud of the floor reads as nothing, and a body sunk
+        // the same distance has its feet inside it.
+        float lowest = float.MaxValue;
+        foreach (HumanBodyBones role in FootBones)
+        {
+            Transform t = bone(role);
+            if (t != null)
+                lowest = Mathf.Min(lowest, t.position.y);
+        }
+
+        if (lowest > float.MaxValue * 0.5f)
+        {
+            Debug.LogWarning(
+                $"CharacterBuilder: {CharacterModelPath} maps no foot or toe bones, so how far "
+                + "its feet sit below its root cannot be measured and 0 is assumed. If the body "
+                + "stands in the floor or above it, that is where to look.",
+                model);
+            return 0f;
+        }
+
+        float drop = Mathf.Max(0f, model.transform.position.y - lowest);
+
+        Debug.Log(
+            $"CharacterBuilder: {System.IO.Path.GetFileName(CharacterModelPath)} has its lowest "
+            + $"foot bone {(model.transform.position.y - lowest):0.###} m below its own root, so "
+            + $"the model drops {drop:0.###} m into the body. 0 means the model is rooted at the "
+            + "floor, which is what a Mixamo download should be.");
+
+        return drop;
     }
+
+    /// Lowest-standing bones a humanoid Avatar can offer, toes first.
+    private static readonly HumanBodyBones[] FootBones =
+    {
+        HumanBodyBones.LeftToes, HumanBodyBones.RightToes,
+        HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot,
+    };
 
     /// The Avatar the model file carries. It is a sub-asset of the FBX rather
     /// than an asset of its own, which is why this is a scan and not a load.

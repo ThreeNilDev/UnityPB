@@ -892,7 +892,7 @@ public static class TestArenaBuilder
         {
             visual = CharacterBuilder.MakeCharacter(
                 root.transform, human, HitboxLayer, characterClips,
-                -0.5f * controller.height, out feetDrop);
+                -0.5f * controller.height, out feetDrop, mannequinMaterial);
             imported = visual != null;
         }
         else

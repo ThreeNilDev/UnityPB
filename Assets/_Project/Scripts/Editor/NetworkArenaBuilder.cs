@@ -212,7 +212,7 @@ public static class NetworkArenaBuilder
             // sole-to-root drop to that, so feetY comes back measured.
             model = CharacterBuilder.MakeCharacter(
                 visual.transform, firstPerson: false, HitboxLayer, clips,
-                capsuleBottom: 0f, out importedFeetY, fitHitboxes: false);
+                capsuleBottom: 0f, out importedFeetY, tint: mat, fitHitboxes: false);
             imported = model != null;
 
             if (!imported)
