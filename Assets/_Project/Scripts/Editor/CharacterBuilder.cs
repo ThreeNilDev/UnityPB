@@ -920,10 +920,118 @@ public static class CharacterBuilder
     // Re-measure after changing a clip. These are facts about the files in
     // the project, so they go stale when the files do, which is why there is
     // a tool rather than a comment telling somebody to count frames.
+    //
+    // **These four are the FORWARD clip's speed, and the other three
+    // directions no longer have to match it.** One ring radius was fine
+    // while every direction held the same forward clip and became wrong the
+    // moment they did not: Chris's eight Stand clips measure 1.60, 1.77,
+    // 1.27, 0.40, 4.39, 4.34, 4.45 and 1.73, so no single number is right
+    // for more than one of them. Each child of the tree now carries its own
+    // playback rate instead -- see StrideFor -- which is what lets a 0.40
+    // m/s strafe and a 1.60 m/s walk sit on the same ring without either
+    // sliding.
     public const float WalkSpeed = 1.6f;
     public const float RunSpeed = 4.4f;
     public const float CrouchSpeed = 1f;
     public const float CrawlSpeed = 1f;
+
+    // Measured clip speeds by slot, and what was in the slot when they were
+    // measured. Written by Tools > UnityPB > Measure Clip Speeds; read here.
+    // Empty until that has been run, which is a build with no corrections
+    // rather than a broken one.
+    private static Dictionary<string, (string id, float speed)> speeds =
+        new Dictionary<string, (string, float)>();
+
+    // Slot -> the identity of the clip actually in it right now, so a
+    // measurement taken for a clip that has since been replaced is ignored
+    // instead of applied to its successor.
+    private static Dictionary<string, string> inSlot = new Dictionary<string, string>();
+
+    // Why a slot got no correction, collected while the tree is built and
+    // reported once. A silent 1.0 is how the crouch-speed bug lasted a
+    // fortnight.
+    private static readonly List<string> strideNotes = new List<string>();
+
+    public const string SpeedsPath = AnimDir + "/CharacterClips.speeds.txt";
+
+    /// A clip's identity: its file and its id within that file. Shared with
+    /// ClipSpeeds, which writes it, so the two cannot drift into different
+    /// spellings of the same clip.
+    public static string ClipIdentity(AnimationClip clip)
+    {
+        return AssetDatabase.TryGetGUIDAndLocalFileIdentifier(
+                   clip, out string guid, out long local)
+            ? guid + ":" + local
+            : clip.name;
+    }
+
+    /// How fast this slot's clip must be played to cover its blend position.
+    ///
+    /// A blend position is a promise -- "at this speed, play this one" -- and
+    /// the clip either keeps it or does not. Where it does not, the rate
+    /// makes up the difference: ring 1.6 m/s over a clip that travels 0.40
+    /// is 4x, and the legs cycle four times over while the body covers the
+    /// ground once. Wrong-looking, and far less wrong than skating.
+    ///
+    /// 1.0 wherever the answer is not known, and every such slot is named in
+    /// the report rather than passed over.
+    private static float StrideFor(string slot, float ring)
+    {
+        // The idle at the centre of the tree. Nothing travels, so there is
+        // nothing to keep up with.
+        if (ring <= 0.01f)
+            return 1f;
+
+        if (!inSlot.TryGetValue(slot, out string holding))
+            return 1f;  // Empty slot. It has its own warning already.
+
+        if (!speeds.TryGetValue(slot, out (string id, float speed) m))
+        {
+            strideNotes.Add($"{slot}: never measured");
+            return 1f;
+        }
+
+        if (m.id != holding)
+        {
+            strideNotes.Add($"{slot}: holds a different clip than was measured");
+            return 1f;
+        }
+
+        if (m.speed <= 0.01f)
+        {
+            strideNotes.Add($"{slot}: measured In Place, no speed to match");
+            return 1f;
+        }
+
+        return ring / m.speed;
+    }
+
+    /// The measurement file, as slot -> (clip identity, metres per second).
+    private static Dictionary<string, (string, float)> LoadSpeeds()
+    {
+        Dictionary<string, (string, float)> found =
+            new Dictionary<string, (string, float)>();
+
+        if (!System.IO.File.Exists(SpeedsPath))
+            return found;
+
+        foreach (string line in System.IO.File.ReadAllLines(SpeedsPath))
+        {
+            string text = line.Trim();
+            if (text.Length == 0 || text.StartsWith("#"))
+                continue;
+
+            string[] parts = text.Split('\t');
+            if (parts.Length < 3
+                || !float.TryParse(parts[2], System.Globalization.NumberStyles.Float,
+                       System.Globalization.CultureInfo.InvariantCulture, out float speed))
+                continue;
+
+            found[parts[0]] = (parts[1], speed);
+        }
+
+        return found;
+    }
 
     /// The controller, the mask, the stand-in clips and the override
     /// controller. Returns the override controller, which is what the bodies
@@ -945,8 +1053,26 @@ public static class CharacterBuilder
         if (overrides != null && overrides.runtimeAnimatorController != null)
             overrides.GetOverrides(assigned);
 
+        // What is in each slot now, and what each slot's clip was measured
+        // at. Both are read before the tree is built, because the tree is
+        // where the two meet.
+        inSlot.Clear();
+        foreach (KeyValuePair<AnimationClip, AnimationClip> pair in assigned)
+            if (pair.Key != null && pair.Value != null && !pair.Value.empty)
+                inSlot[pair.Key.name] = ClipIdentity(pair.Value);
+
+        speeds = LoadSpeeds();
+        strideNotes.Clear();
+
         AvatarMask mask = MakeUpperBodyMask();
         AnimatorController controller = MakeController(clips, mask);
+
+        if (strideNotes.Count > 0)
+            Debug.LogWarning(
+                $"CharacterBuilder: {strideNotes.Count} locomotion slot(s) play at their clip's "
+                + "own pace rather than the pace their blend position promises, so the feet will "
+                + "slide there by however far apart the two are. Run Tools > UnityPB > Measure "
+                + "Clip Speeds and rebuild.\n  " + string.Join("\n  ", strideNotes));
 
         if (overrides == null)
         {
@@ -1116,6 +1242,20 @@ public static class CharacterBuilder
         BlendTree tree = Tree(controller, name, BlendTreeType.FreeformDirectional2D, "MoveX", "MoveZ");
         foreach ((AnimationClip clip, Vector2 at) in children)
             tree.AddChild(clip, at);
+
+        // Each child plays at whatever rate covers its own blend position.
+        // The stand-in is named for its slot, which is why clip.name is the
+        // slot here -- the real clip is swapped in by the override at run
+        // time and the tree never sees it.
+        //
+        // ChildMotion is a struct, so this reads the array out, changes it,
+        // and puts it back. Writing through tree.children[i] compiles and
+        // changes a copy.
+        ChildMotion[] built = tree.children;
+        for (int i = 0; i < built.Length && i < children.Length; i++)
+            built[i].timeScale = StrideFor(children[i].clip.name, children[i].at.magnitude);
+        tree.children = built;
+
         AnimatorState state = sm.AddState(name);
         state.motion = tree;
         return state;

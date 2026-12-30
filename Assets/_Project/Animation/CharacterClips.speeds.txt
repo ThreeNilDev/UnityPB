@@ -1,0 +1,20 @@
+# Measured by Tools > UnityPB > Measure Clip Speeds.
+# slot <tab> clip guid:localid <tab> metres per second.
+# CharacterBuilder reads this to set each blend tree child's
+# playback rate. Re-measure after changing a clip, then rebuild:
+# a line whose clip no longer matches the slot is ignored, and
+# the build says which.
+Crouch_WalkBack	cee229c1df49e6947930ca7cfe825eeb:-203655887218126122	0.980
+Crouch_WalkForward	cee229c1df49e6947930ca7cfe825eeb:-203655887218126122	0.980
+Crouch_WalkLeft	0342baf01b3d7d54c8d1c944e33b14c7:-203655887218126122	2.310
+Crouch_WalkRight	ff65e6c469bb28a49893d2f22873c762:-203655887218126122	3.100
+Prone_CrawlBack	cee229c1df49e6947930ca7cfe825eeb:-203655887218126122	0.980
+Prone_CrawlForward	cee229c1df49e6947930ca7cfe825eeb:-203655887218126122	0.980
+Stand_RunBack	58a79ac61914b004797603c5d6f49f7f:-203655887218126122	4.340
+Stand_RunForward	f18e2c89f3410104189ae0519b617e3e:-203655887218126122	4.390
+Stand_RunLeft	6bf47df526ec0b9409f0e35c9fb79d1a:-203655887218126122	4.450
+Stand_RunRight	eaa900032ae5664419a099b551b83bb2:-203655887218126122	1.730
+Stand_WalkBack	afe02fb2edf74024093707387d4e7709:-203655887218126122	1.770
+Stand_WalkForward	4965fb6ba2247554b8c2cf05b8ed4629:-203655887218126122	1.600
+Stand_WalkLeft	3c42503484d190e43a0749007c9cf728:-203655887218126122	1.270
+Stand_WalkRight	de5d60fcbd2b74842a9ac4c0a3f92adf:-203655887218126122	0.400

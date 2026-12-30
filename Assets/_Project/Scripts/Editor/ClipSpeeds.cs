@@ -46,6 +46,22 @@ using UnityEngine;
  * actually travels, in the same vocabulary the slots use, and the decision
  * stays Chris's -- the same line ClipImport and ClipCheck draw.
  *
+ * **It writes what it measured down**, to CharacterBuilder.SpeedsPath, and
+ * that is the half the body actually feels. The builder gives every child of
+ * a blend tree its own playback rate, worked out from the gap between what
+ * the clip travels and what its blend position promises -- so a 0.40 m/s
+ * strafe and a 1.60 m/s walk can sit on the same ring without either one
+ * skating. That rate is this measurement, and nothing else can supply it: a
+ * clip with its root motion baked reports no travel at all, which is exactly
+ * the state every clip is in by the time the game plays it.
+ *
+ * Each line carries the clip it was measured for, not just the slot, so
+ * swapping a clip and forgetting to re-measure is caught at the next build
+ * instead of quietly applying the old clip's correction to the new one.
+ *
+ * So the loop is: measure -> rebuild. Changing a clip without measuring is
+ * the same mistake as changing a C# default and not rebuilding the prefab.
+ *
  * Read-only in effect, slow in practice: two reimports per file that has its
  * root motion baked. It is not something to run on every build, which is why
  * it is a menu item and not part of one.
@@ -224,7 +240,44 @@ public static class ClipSpeeds
                 + "to check one is to put it in a slot and watch it.");
         }
 
+        WriteSpeeds(rows, measured, report);
+
         Debug.Log(report.ToString());
+    }
+
+    /// Writes what was measured where the builder can read it.
+    ///
+    /// Only the slots whose blend position asserts a speed: an idle, a jump
+    /// and a gesture are not placed by velocity, so there is no promise for
+    /// them to keep and no rate to correct.
+    private static void WriteSpeeds(
+        List<(string slot, AnimationClip clip, float filed)> rows,
+        Dictionary<AnimationClip, Vector3> measured,
+        StringBuilder report)
+    {
+        List<string> lines = new List<string>
+        {
+            "# Measured by Tools > UnityPB > Measure Clip Speeds.",
+            "# slot <tab> clip guid:localid <tab> metres per second.",
+            "# CharacterBuilder reads this to set each blend tree child's",
+            "# playback rate. Re-measure after changing a clip, then rebuild:",
+            "# a line whose clip no longer matches the slot is ignored, and",
+            "# the build says which.",
+        };
+
+        foreach ((string slot, AnimationClip clip, float _) in rows)
+            lines.Add(string.Format(
+                System.Globalization.CultureInfo.InvariantCulture,
+                "{0}\t{1}\t{2:0.000}",
+                slot, CharacterBuilder.ClipIdentity(clip), measured[clip].magnitude));
+
+        System.IO.File.WriteAllLines(CharacterBuilder.SpeedsPath, lines);
+        AssetDatabase.ImportAsset(CharacterBuilder.SpeedsPath);
+
+        report.AppendLine();
+        report.AppendLine(
+            $"Written to {CharacterBuilder.SpeedsPath}. REBUILD BOTH ARENAS to pick it up -- "
+            + "the blend tree is where these numbers are spent, and it is generated.");
     }
 
     /// Every animation clip under the search folders that is in no slot.
