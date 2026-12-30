@@ -164,9 +164,17 @@ public static class ClipImport
         return paths;
     }
 
-    /// Whether each clip currently in a slot should loop, keyed by the clip's
-    /// name. Clip names are what the importer keys its per-clip settings by,
-    /// which is why this is not keyed by the clip object.
+    /// The key for one clip: its file and its name together.
+    ///
+    /// The name alone is NOT unique, and assuming it was is a bug this file
+    /// shipped with for one commit. Every Mixamo FBX names its take
+    /// "mixamo.com", so all 23 clips in a pack share one name -- and a
+    /// dictionary keyed on that would have given Air_JumpUp, which must not
+    /// loop, the Loop Time of whichever other clip was looked up first.
+    /// Within one file a clip name IS unique, so the file plus the name is.
+    private static string Key(string path, string clipName) => path + "|" + clipName;
+
+    /// Whether each clip currently in a slot should loop, keyed by Key().
     private static Dictionary<string, bool> LoopFlagsFromSlots(out int assigned)
     {
         assigned = 0;
@@ -198,14 +206,17 @@ public static class ClipImport
 
             assigned++;
 
-            // A clip in two slots that disagree about looping would be a real
-            // conflict. Looping wins, because a loop played once reads as a
-            // pause and a one-shot played on a loop reads as a stutter -- the
-            // first is survivable and the second is not.
-            if (loops.TryGetValue(pair.Value.name, out bool already))
-                loops[pair.Value.name] = already || shouldLoop;
+            // The SAME clip in two slots that disagree about looping is a
+            // real conflict. Looping wins, because a loop played once reads
+            // as a pause and a one-shot played on a loop reads as a stutter
+            // -- the first is survivable and the second is not. Note this is
+            // now genuinely about one clip, not about two clips that happen
+            // to share the name "mixamo.com".
+            string key = Key(AssetDatabase.GetAssetPath(pair.Value), pair.Value.name);
+            if (loops.TryGetValue(key, out bool already))
+                loops[key] = already || shouldLoop;
             else
-                loops[pair.Value.name] = shouldLoop;
+                loops[key] = shouldLoop;
         }
 
         return loops;
@@ -310,7 +321,9 @@ public static class ClipImport
                 clipsChanged = true;
             }
 
-            if (loopByClip.TryGetValue(clip.name, out bool shouldLoop))
+            // Looked up before any rename below, because that is the name
+            // the override controller is holding right now.
+            if (loopByClip.TryGetValue(Key(path, clip.name), out bool shouldLoop))
             {
                 if (clip.loopTime != shouldLoop)
                 {
@@ -322,6 +335,30 @@ public static class ClipImport
             else
             {
                 loopUnknown++;
+            }
+
+            // Name the clip after its file. Every Mixamo download calls its
+            // take "mixamo.com", so without this the override controller is
+            // 21 rows of identical names and there is no way to tell which
+            // clip you are dragging -- which is a real obstacle to the one
+            // job this tool deliberately leaves to a human.
+            //
+            // Only when the file holds exactly one clip, which every Mixamo
+            // download does. More than one and the file name cannot name them
+            // all, so they are left alone rather than numbered arbitrarily.
+            //
+            // Safe for clips already in a slot: the override controller
+            // references a sub-asset by fileID, not by name, so renaming does
+            // not orphan an assignment.
+            if (clips.Length == 1)
+            {
+                string wanted = System.IO.Path.GetFileNameWithoutExtension(path);
+                if (clip.name != wanted)
+                {
+                    did.Add($"renamed clip \"{clip.name}\" -> \"{wanted}\"");
+                    clip.name = wanted;
+                    clipsChanged = true;
+                }
             }
         }
 
