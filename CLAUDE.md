@@ -177,6 +177,50 @@ pull, and nothing to land while a bot runs about.
   bots, teams. Respawning is, as of protocol 9, and is deliberately not
   rounds. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
+- **TestArena shot a quarter of a metre to the right of the crosshair, and so
+  did every bot. 2026-12-30. No protocol bump** -- the networked body was
+  already correct and is untouched. Chris, shooting the range dummy: *"the way
+  the gun is at the moment doesnt fire near the aim, i noticed that on the
+  test dummy, even from a close distance i had to aim quite a bit left of the
+  target."*
+  - **The `Muzzle` was a child of the `GunArm`**, which sits at x +0.25 for
+    the viewmodel to be off to one side, and a shot is spawned with
+    `muzzle.position` and **`muzzle.rotation`** -- a rotation the gun arm does
+    not change. So every shot flew *parallel* to the view from a quarter of a
+    metre to its right, and stayed exactly that far off the crosshair at every
+    range. A constant error, which is why closing the distance did not help,
+    and why "even from a close distance" is the diagnostic half of the report:
+    a convergence or zeroing fault would get better at some range and this one
+    never does.
+  - **The networked body had this fixed on 2026-12-07 and TestArena never
+    caught up.** `NetMarker.muzzleOffset` is `(0, -0.1, 0.45)` and its tooltip
+    has explained why the x is zero for three weeks. The offline muzzle now
+    hangs off the pivot at the same numbers, so the two bodies shoot from the
+    same place relative to the eyes. **This is the cost of the thing having
+    two implementations**, and it is the second time the pair has drifted --
+    the first was the crouch speed at protocol 10. Neither was caught by
+    anything but playing.
+  - **It is 42% of a torso and more than half a head.** The torso hitbox is
+    0.6 m wide, so a quarter metre is most of the way to its edge, and the
+    head is 0.44 m across at its widest. Headshots were close to impossible
+    without the leftward lean Chris had learned to apply.
+  - **Every bot was doing it too**, which is the part nobody would have
+    reported. `Player` and `Bot` come from the same `MakeBodyPrefab`, so the
+    bots carried the same offset and fired past their targets on one side at
+    every range. It reads as "the bots are bad shots", which is indis-
+    tinguishable from a difficulty setting somebody chose on purpose.
+  - **What is NOT fixed, and is the real answer:** the ball now leaves the
+    middle of the view rather than the barrel of the gun. That is what
+    centring buys and the networked body has looked like it for three weeks
+    without anyone minding -- at 60 m/s the ball is clear of the frame in a
+    frame or two. Putting the ball back on the barrel means **converging the
+    shot on what the camera is pointing at** instead of firing parallel from
+    an offset, which is a real change: it is also exactly what third person
+    needs -- see the crosshair note under the third-person entry, still open --
+    and it is simulation, so it is a protocol bump. Worth doing together.
+  Both body prefabs are patched by hand as well as by the builder, so this is
+  live without a rebuild. **No fresh builds needed**: `NetworkArena` never had
+  the bug.
 - **Movement feel is settled for now, and that is a decision rather than a
   stopping point. 2026-12-30.** Chris, after playing the jump: *"That
   actually feels pretty good, i think for now that is good untill the design

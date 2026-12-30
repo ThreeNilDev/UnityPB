@@ -901,7 +901,31 @@ public static class TestArenaBuilder
         Transform cameraMount = Child("View Camera", pivot, Vector3.zero);
         Transform gunArm = Child("GunArm", pivot, new Vector3(0.25f, -0.2f, 0.3f));
         GameObject gunModel = Primitive(PrimitiveType.Cube, "Viewmodel", gunArm, new Vector3(0f, 0f, 0.25f), new Vector3(0.08f, 0.1f, 0.5f), gunMat);
-        Transform muzzle = Child("Muzzle", gunArm, new Vector3(0f, 0f, 0.55f));
+        // The muzzle hangs off the PIVOT and is CENTRED, not off the gun arm.
+        //
+        // Chris, after shooting the range dummy: "the way the gun is at the
+        // moment doesnt fire near the aim ... even from a close distance i had
+        // to aim quite a bit left of the target." It was a child of the gun
+        // arm, which sits 0.25 m to the right of the eyes, and a shot takes
+        // the muzzle ROTATION -- which the gun arm does not change -- so every
+        // shot flew parallel to the view from a quarter of a metre to its
+        // right and stayed exactly that far off the crosshair at every range.
+        // A constant error, which is why closing the distance did not help.
+        // On a 0.6 m torso it is 42% of the width and more than half a head.
+        //
+        // NetMarker.muzzleOffset was centred for this exact reason on
+        // 2026-12-07 and its tooltip has said so ever since; TestArena simply
+        // never caught up. Same numbers as that one now, so the two bodies
+        // shoot from the same place relative to the eyes.
+        //
+        // The cost, and it is the whole cost: the ball leaves the middle of
+        // the view rather than the barrel of the placeholder cube. The
+        // networked body has looked like that for three weeks without anyone
+        // minding, and at 60 m/s the ball is clear of the frame in a frame or
+        // two. Putting it back on the barrel means converging the shot on
+        // what the camera is pointing at instead -- which is the real answer,
+        // and is also what third person needs, and is a protocol bump.
+        Transform muzzle = Child("Muzzle", pivot, new Vector3(0f, -0.1f, 0.45f));
 
         // Hitboxes. On the mannequin they are already on its bones, and the
         // model itself is the root that is switched off when the body is out,
