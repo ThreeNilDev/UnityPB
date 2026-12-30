@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text;
 using UnityEngine;
 
 /*
@@ -196,6 +197,9 @@ public class CharacterAnimator : MonoBehaviour
         overrides.GetOverrides(pairs);
 
         List<string> empty = new List<string>();
+        HashSet<AnimationClip> distinct = new HashSet<AnimationClip>();
+        int shared = 0;
+
         foreach (KeyValuePair<AnimationClip, AnimationClip> pair in pairs)
         {
             if (pair.Key == null)
@@ -205,10 +209,21 @@ public class CharacterAnimator : MonoBehaviour
             // is the same thing with more steps. The key's name is the
             // slot's name: the controller keys its slots by the stand-ins.
             if (pair.Value == null || pair.Value.empty)
+            {
                 empty.Add(pair.Key.name);
+                continue;
+            }
+
+            // A clip in more than one slot is a borrowed clip. Counting slots
+            // alone overstates how done this is, badly: twelve of nineteen
+            // filled slots can be four clips wearing other slots' names, and
+            // "19 of 21" then reads as nearly finished when the body is
+            // actually playing a forward walk in all four directions.
+            if (!distinct.Add(pair.Value))
+                shared++;
         }
 
-        if (empty.Count == 0)
+        if (empty.Count == 0 && shared == 0)
             return;
 
         int filled = pairs.Count - empty.Count;
@@ -218,14 +233,31 @@ public class CharacterAnimator : MonoBehaviour
                 + "pose whatever else is filled in."
             : string.Empty;
 
-        Debug.LogWarning(
-            $"{name}: the Animator is driving this body from {filled} of "
-            + $"{pairs.Count} clip slots, so the {empty.Count} still empty play "
-            + $"Unity's default humanoid pose, a half-crouch with the arms out."
-            + worst
-            + " Empty: " + string.Join(", ", empty)
-            + ". Tools > UnityPB > Check Animation Clips reports the same thing "
-            + "with the import settings.", this);
+        StringBuilder note = new StringBuilder();
+        note.Append($"{name}: the Animator is driving this body from {filled} of ");
+        note.Append($"{pairs.Count} clip slots, {distinct.Count} of them distinct clips.");
+
+        if (empty.Count > 0)
+        {
+            note.Append($" The {empty.Count} still empty play Unity's default humanoid ");
+            note.Append("pose, a half-crouch with the arms out.");
+            note.Append(worst);
+            note.Append(" Empty: " + string.Join(", ", empty) + ".");
+        }
+
+        if (shared > 0)
+        {
+            note.Append($" {shared} slots hold a clip that is also in another slot, so they ");
+            note.Append("are borrowed rather than filled -- the body plays one direction's ");
+            note.Append("animation while moving in another, which is what reads as always ");
+            note.Append("walking forward. No setting fixes that; only a clip for the ");
+            note.Append("direction does.");
+        }
+
+        note.Append(" Tools > UnityPB > Check Animation Clips reports the same thing with ");
+        note.Append("the import settings.");
+
+        Debug.LogWarning(note.ToString(), this);
     }
 
     /// The controller's default state. Named here rather than hard-coded in
