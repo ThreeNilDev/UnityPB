@@ -124,6 +124,10 @@ public class CharacterAnimator : MonoBehaviour
     private readonly List<AnimatorClipInfo> playing = new List<AnimatorClipInfo>();
     private readonly StringBuilder clipLine = new StringBuilder();
 
+    private WeaponSlots weapons;
+    private RuntimeAnimatorController defaultClips;
+    private AnimatorStateInfo[] layerStates = new AnimatorStateInfo[0];
+
     private float ungroundedFor;
     private int seenActivations;
 
@@ -142,6 +146,10 @@ public class CharacterAnimator : MonoBehaviour
 
     private void Awake()
     {
+        // In the parent, because the net body hangs its weapons off the root
+        // and the animator off the visual beneath it.
+        weapons = GetComponentInParent<WeaponSlots>();
+
         body = GetComponent<ICharacterBody>();
         if (body == null)
             Debug.LogError($"{name}: CharacterAnimator has no ICharacterBody beside it, so the model cannot be posed.", this);
@@ -166,6 +174,65 @@ public class CharacterAnimator : MonoBehaviour
 
         if (abilities != null)
             seenActivations = abilities.Activations;
+
+        // Whatever the builder put on the Animator is the body's own set, and
+        // the one to come back to when nothing special is held.
+        if (animator != null)
+            defaultClips = animator.runtimeAnimatorController;
+
+        if (weapons != null)
+            weapons.Changed += ApplyWeaponClips;
+
+        ApplyWeaponClips();
+    }
+
+    private void OnDestroy()
+    {
+        if (weapons != null)
+            weapons.Changed -= ApplyWeaponClips;
+    }
+
+    /// Wears the held weapon's locomotion set, or the body's own.
+    ///
+    /// A great sword is a whole-body stance rather than an arm pose, so it
+    /// cannot be a masked layer over the gun's walk -- the legs are wider and
+    /// the lean is different. The weapon names a whole set instead, and a
+    /// third weapon with a stance of its own costs an asset and no code here.
+    ///
+    /// **Both sets wrap the same AnimatorController**, which is what makes
+    /// the swap cheap: the states, the transitions and the parameters are one
+    /// object shared by both, and only the clips hanging in the slots differ.
+    private void ApplyWeaponClips()
+    {
+        if (animator == null || !UsingClips)
+            return;
+
+        RuntimeAnimatorController wanted = defaultClips;
+        WeaponData held = weapons != null ? weapons.Current : null;
+        if (held != null && held.AnimationSet != null)
+            wanted = held.AnimationSet;
+
+        if (wanted == null || ReferenceEquals(animator.runtimeAnimatorController, wanted))
+            return;
+
+        // Assigning a controller restarts every layer at its default state,
+        // so a body swapping weapons mid-stride would snap to the idle for a
+        // frame. Where each layer was is read first and played back after.
+        int layers = animator.layerCount;
+        if (layerStates.Length < layers)
+            layerStates = new AnimatorStateInfo[layers];
+
+        for (int i = 0; i < layers; i++)
+            layerStates[i] = animator.GetCurrentAnimatorStateInfo(i);
+
+        animator.runtimeAnimatorController = wanted;
+
+        for (int i = 0; i < layers && i < animator.layerCount; i++)
+            animator.Play(layerStates[i].fullPathHash, i, layerStates[i].normalizedTime % 1f);
+
+        // The parameters go back to their defaults with the controller and
+        // are rewritten in full by the next Update, which is the frame after
+        // at worst. Nothing reads them in between.
     }
 
     /// Says which slots are still empty once the Animator has taken over.

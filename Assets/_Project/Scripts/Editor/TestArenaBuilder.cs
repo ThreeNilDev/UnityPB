@@ -390,6 +390,20 @@ public static class TestArenaBuilder
         SerializedObject so = new SerializedObject(asset);
         so.FindProperty("kind").enumValueIndex = (int)WeaponKind.Melee;
         so.FindProperty("thirdPerson").boolValue = true;
+
+        // The sword set, written here rather than left to be dragged on,
+        // because an asset keeps its own serialised copy of every field and
+        // a katana with no set wears the gun's walk without saying so.
+        //
+        // Only when there is one to write. This runs BEFORE the animation is
+        // built on the first build of a clone -- there is no sword set yet --
+        // and it is called a second time further down, after there is. So a
+        // null here means "not generated yet" and never "clear it", and the
+        // ordering stops being load-bearing.
+        AnimatorOverrideController swordClips = CharacterBuilder.LoadSwordClips();
+        if (swordClips != null)
+            so.FindProperty("animationSet").objectReferenceValue = swordClips;
+
         so.ApplyModifiedPropertiesWithoutUndo();
         return asset;
     }

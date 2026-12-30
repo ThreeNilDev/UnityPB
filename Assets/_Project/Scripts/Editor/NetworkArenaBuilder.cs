@@ -412,6 +412,22 @@ public static class NetworkArenaBuilder
         // A clone that has only ever built the network arena has neither,
         // which is why both loads warn rather than assume.
         WeaponData katana = AssetDatabase.LoadAssetAtPath<WeaponData>(KatanaPath);
+
+        // TestArenaBuilder owns this asset and writes the rest of it; the
+        // set is written here too because this scene can be built in a clone
+        // that has never built the other one, and a katana that quietly wears
+        // the gun's walk is the kind of difference between the two bodies
+        // that nobody notices until it is three weeks old.
+        if (katana != null)
+        {
+            AnimatorOverrideController swordClips = CharacterBuilder.LoadSwordClips();
+            if (swordClips != null)
+            {
+                SerializedObject so = new SerializedObject(katana);
+                so.FindProperty("animationSet").objectReferenceValue = swordClips;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+        }
         if (katana == null)
             Debug.LogWarning(
                 "NetworkArenaBuilder: no WeaponData at " + KatanaPath + ", so this body "

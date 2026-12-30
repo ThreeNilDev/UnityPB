@@ -31,6 +31,9 @@ public class WeaponData : ScriptableObject
     [Tooltip("Whether holding this pulls the camera back behind the shoulder. Shadowrun's rule, and the reason ViewPerspective exists at all: the katana is a third-person weapon and the guns are not. A property of the weapon rather than a flag on the body, so a second melee weapon gets it for nothing.")]
     [SerializeField] private bool thirdPerson = false;
 
+    [Tooltip("Optional. The locomotion clips to use while this weapon is out. Empty means the body's own set. A great sword is a whole-body stance, not an arm pose, so it needs its own run and walk rather than a masked layer over the gun's.")]
+    [SerializeField] private AnimatorOverrideController animationSet;
+
     [Header("Ballistics")]
     [SerializeField] private float muzzleVelocity = 60f;
     [SerializeField] private float shotsPerSecond = 8f;
@@ -66,6 +69,15 @@ public class WeaponData : ScriptableObject
 
     /// Whether holding this puts the camera behind the shoulder.
     public bool ThirdPerson => thirdPerson;
+
+    /// The locomotion set to wear while this is held, or null for the
+    /// body's own.
+    ///
+    /// On the weapon rather than in the body, which is the same bargain
+    /// ThirdPerson strikes and for the same reason: a third weapon with its
+    /// own stance then costs an asset and no code, and CharacterAnimator
+    /// never grows a switch over which weapon is out.
+    public AnimatorOverrideController AnimationSet => animationSet;
 
     public float MuzzleVelocity => muzzleVelocity;
     public float ShotsPerSecond => shotsPerSecond;

@@ -954,6 +954,14 @@ public static class CharacterBuilder
 
     public const string SpeedsPath = AnimDir + "/CharacterClips.speeds.txt";
 
+    /// The locomotion set worn while a great sword is out. Generated from
+    /// the base set; see MakeVariant.
+    public const string SwordOverridePath =
+        AnimDir + "/CharacterClips_Sword.overrideController";
+
+    public static AnimatorOverrideController LoadSwordClips() =>
+        AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(SwordOverridePath);
+
     /// A clip's identity: its file and its id within that file. Shared with
     /// ClipSpeeds, which writes it, so the two cannot drift into different
     /// spellings of the same clip.
@@ -1095,7 +1103,115 @@ public static class CharacterBuilder
             ? $"CharacterBuilder: no clips assigned yet, so bodies use the placeholder pose. Drop clips into {OverridePath} to animate them."
             : $"CharacterBuilder: kept {filled} assigned clip(s) in {OverridePath}.");
 
+        MakeVariant(controller, assigned, SwordOverridePath, "CharacterClips_Sword");
+
         return overrides;
+    }
+
+    /// A second set of clips for a weapon that stands differently.
+    ///
+    /// Chris chose this over two other answers and the reasoning is worth
+    /// keeping. Overwriting the shared set was free and would have put a
+    /// sword stance on the body while it held a gun. An upper-body layer
+    /// masked per weapon is how most shooters do it and is probably where
+    /// this ends up -- but it assumes the difference between a sword run and
+    /// a gun run is ARMS, and a great sword is a whole-body stance: the legs
+    /// are wider and the lean is different. A masked layer cannot say that.
+    ///
+    /// **The variant is generated FROM the base, so filling the base fills
+    /// this too.** Every slot Chris has already filled stays filled here, and
+    /// a sword clip replaces exactly the one slot it is for. Two clips in and
+    /// the sword body runs and walks as a swordsman and does everything else
+    /// as itself.
+    ///
+    /// **Which slots are the variant's own is derived, not remembered.** A
+    /// slot holding the same clip as the base was copied here by this method
+    /// and must follow the base when the base changes; a slot holding
+    /// something else was put there by hand and must survive. No record file,
+    /// no flag, and the one case it gets wrong -- deliberately assigning the
+    /// base's own clip to a variant slot -- leaves that slot holding exactly
+    /// what was asked for anyway.
+    private static AnimatorOverrideController MakeVariant(
+        AnimatorController controller,
+        List<KeyValuePair<AnimationClip, AnimationClip>> baseAssigned,
+        string path,
+        string label)
+    {
+        Dictionary<string, AnimationClip> baseline = Assignments(baseAssigned);
+
+        AnimatorOverrideController variant =
+            AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(path);
+
+        // Read before the controller underneath is swapped: an override
+        // controller with no controller reports no overrides at all.
+        Dictionary<string, AnimationClip> own = new Dictionary<string, AnimationClip>();
+        if (variant != null && variant.runtimeAnimatorController != null)
+        {
+            List<KeyValuePair<AnimationClip, AnimationClip>> had =
+                new List<KeyValuePair<AnimationClip, AnimationClip>>();
+            variant.GetOverrides(had);
+
+            foreach (KeyValuePair<AnimationClip, AnimationClip> pair in had)
+            {
+                if (pair.Key == null || pair.Value == null || pair.Value.empty)
+                    continue;
+
+                baseline.TryGetValue(pair.Key.name, out AnimationClip fromBase);
+                if (pair.Value != fromBase)
+                    own[pair.Key.name] = pair.Value;
+            }
+        }
+
+        if (variant == null)
+        {
+            variant = new AnimatorOverrideController(controller) { name = label };
+            AssetDatabase.CreateAsset(variant, path);
+        }
+        else
+        {
+            variant.runtimeAnimatorController = controller;
+        }
+
+        List<KeyValuePair<AnimationClip, AnimationClip>> apply =
+            new List<KeyValuePair<AnimationClip, AnimationClip>>();
+        variant.GetOverrides(apply);
+
+        for (int i = 0; i < apply.Count; i++)
+        {
+            AnimationClip key = apply[i].Key;
+            if (key == null)
+                continue;
+
+            AnimationClip clip =
+                own.TryGetValue(key.name, out AnimationClip mine) ? mine
+                : baseline.TryGetValue(key.name, out AnimationClip shared) ? shared
+                : null;
+
+            apply[i] = new KeyValuePair<AnimationClip, AnimationClip>(key, clip);
+        }
+
+        variant.ApplyOverrides(apply);
+        EditorUtility.SetDirty(variant);
+
+        Debug.Log(own.Count == 0
+            ? $"CharacterBuilder: {label} is a copy of the base set. Drop a clip into it to "
+                + "give this weapon a stance of its own; everything left alone follows the base."
+            : $"CharacterBuilder: {label} has {own.Count} clip(s) of its own: "
+                + string.Join(", ", own.Keys) + ". The rest follow the base set.");
+
+        return variant;
+    }
+
+    /// Slot name -> the clip in it, skipping the empty stand-ins.
+    private static Dictionary<string, AnimationClip> Assignments(
+        List<KeyValuePair<AnimationClip, AnimationClip>> pairs)
+    {
+        Dictionary<string, AnimationClip> map = new Dictionary<string, AnimationClip>();
+        foreach (KeyValuePair<AnimationClip, AnimationClip> pair in pairs)
+            if (pair.Key != null && pair.Value != null && !pair.Value.empty)
+                map[pair.Key.name] = pair.Value;
+
+        return map;
     }
 
     private static AnimationClip StandInClip(Slot slot)
