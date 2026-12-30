@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /*
@@ -123,9 +124,85 @@ public class CharacterAnimator : MonoBehaviour
         if (placeholder != null)
             placeholder.enabled = !UsingClips;
 
+        if (UsingClips)
+            WarnAboutEmptySlots();
+
         if (abilities != null)
             seenActivations = abilities.Activations;
     }
+
+    /// Says which slots are still empty once the Animator has taken over.
+    ///
+    /// Filling clips is all or nothing: ONE real clip anywhere switches
+    /// PlaceholderPose off for the whole body, and every slot still empty
+    /// then plays Unity's default humanoid pose -- a half-crouch with the
+    /// arms out. Offline the hitboxes ride those bones, so an unfilled slot
+    /// is a different shape to shoot at as well as an ugly one.
+    ///
+    /// Until now that happened in silence. Four clips out of twenty-one is
+    /// indistinguishable, from the outside, from a body that is simply
+    /// broken -- and the worst case by far is an empty Stand_Idle, because
+    /// that is the controller's default state, so a body standing still
+    /// shows the default pose however many other slots are filled. It reads
+    /// as "the clips did nothing", which is the opposite of what happened.
+    ///
+    /// A warning rather than an error: a partly filled controller is a
+    /// legitimate state to be in while filling it, and this is exactly the
+    /// moment somebody wants to test what they have got so far.
+    private void WarnAboutEmptySlots()
+    {
+        if (animator == null)
+            return;
+
+        // Only an override controller has named slots to report. A plain
+        // controller that reached here was authored with real clips in it,
+        // and has no empty slots to be wrong about.
+        AnimatorOverrideController overrides =
+            animator.runtimeAnimatorController as AnimatorOverrideController;
+        if (overrides == null)
+            return;
+
+        List<KeyValuePair<AnimationClip, AnimationClip>> pairs =
+            new List<KeyValuePair<AnimationClip, AnimationClip>>();
+        overrides.GetOverrides(pairs);
+
+        List<string> empty = new List<string>();
+        foreach (KeyValuePair<AnimationClip, AnimationClip> pair in pairs)
+        {
+            if (pair.Key == null)
+                continue;
+
+            // Unassigned, or assigned the slot's own empty stand-in, which
+            // is the same thing with more steps. The key's name is the
+            // slot's name: the controller keys its slots by the stand-ins.
+            if (pair.Value == null || pair.Value.empty)
+                empty.Add(pair.Key.name);
+        }
+
+        if (empty.Count == 0)
+            return;
+
+        int filled = pairs.Count - empty.Count;
+        string worst = empty.Contains(IdleSlot)
+            ? " " + IdleSlot + " is one of them, and that is the controller's "
+                + "default state -- a body standing still will show the default "
+                + "pose whatever else is filled in."
+            : string.Empty;
+
+        Debug.LogWarning(
+            $"{name}: the Animator is driving this body from {filled} of "
+            + $"{pairs.Count} clip slots, so the {empty.Count} still empty play "
+            + $"Unity's default humanoid pose, a half-crouch with the arms out."
+            + worst
+            + " Empty: " + string.Join(", ", empty)
+            + ". Tools > UnityPB > Check Animation Clips reports the same thing "
+            + "with the import settings.", this);
+    }
+
+    /// The controller's default state. Named here rather than hard-coded in
+    /// the message because it is the one slot whose absence is worth calling
+    /// out on its own.
+    private const string IdleSlot = "Stand_Idle";
 
     /// Whether the controller has anything in it but the empty stand-ins.
     /// An override controller reports its overrides here, so filling in even
