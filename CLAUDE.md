@@ -177,6 +177,24 @@ pull, and nothing to land while a bot runs about.
   bots, teams. Respawning is, as of protocol 9, and is deliberately not
   rounds. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
+- **Movement feel is settled for now, and that is a decision rather than a
+  stopping point. 2026-12-30.** Chris, after playing the jump: *"That
+  actually feels pretty good, i think for now that is good untill the design
+  of the map/different skills are used"*. So the run of work from `ViewMotion`
+  through acceleration, the gait, the jump arc and variable height is **done
+  being tuned**, and the next person to touch these numbers should have a
+  reason that comes from the map or from an ability rather than from taste.
+  Two things follow from that:
+  - **The numbers are not provisional any more.** `MoveTuning` is where they
+    all live and every one of them has a written reason; re-tuning one on a
+    hunch now costs a protocol bump and two fresh builds for both machines.
+  - **What WILL legitimately reopen it**, so it is recognisable when it
+    happens: a map with real verticality, which is a question about the jump
+    height against whatever the ledges end up being; and the ten unbuilt
+    abilities, four of which (Glider, Gust, Shove, Reflex Boost) move a body
+    through the air and so are the jump arc wearing other hats. The katana
+    swing is the nearest of those, and melee is also the first thing that
+    will care how long the landing give lasts.
 - **The jump height is yours: let go early and you hop. 2026-12-30. Protocol
   14.** Chris: *"yes add variable jump height, gated for touch"*, which is the
   lever flagged and deliberately left out of protocol 13.
