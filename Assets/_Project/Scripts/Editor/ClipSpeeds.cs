@@ -180,12 +180,24 @@ public static class ClipSpeeds
 
         report.AppendLine();
         report.AppendLine(
-            "'direction' is which way the body actually travels in the clip, as an angle from "
-            + "straight ahead: 0 is Forward, +90 Right, 180 Back, -90 Left. It is measured, not "
-            + "read off the file name. A clip 40 degrees off a cardinal is a diagonal and will "
-            + "not sit cleanly in a strafe slot -- the blend tree places a slot at one point on "
-            + "two axes, so a diagonal clip in a Left slot pulls the body's legs forward every "
-            + "time it goes left.");
+            "'direction' is which way the body travels in the clip, as an angle from straight "
+            + "ahead: 0 is Forward, +90 Right, 180 Back, -90 Left. It is measured, not read off "
+            + "the file name. A clip well off a cardinal is a diagonal and will not sit cleanly "
+            + "in a strafe slot -- the blend tree places a slot at one point on two axes, so a "
+            + "diagonal clip in a Left slot pulls the body's legs forward every time it goes "
+            + "left.");
+
+        report.AppendLine();
+        report.AppendLine(
+            "FORWARD AND BACK ARE TRUSTWORTHY HERE. LEFT AND RIGHT ARE NOT YET. Clips whose "
+            + "names say left measure right and vice versa, consistently, across every pair in "
+            + "this project -- which is either a sign convention wrong in this tool or a "
+            + "handedness flip in the import, and the two are indistinguishable from the "
+            + "numbers. Nothing here settles it, because no clip in the project has a left or "
+            + "right that is known independently of its file name, which is the thing in "
+            + "question. One look settles it for every clip at once: put a clip in a strafe "
+            + "slot, play, strafe that way, and watch. Once the answer is known, say so here "
+            + "and delete this paragraph.");
 
         if (anyZero)
         {
@@ -208,6 +220,16 @@ public static class ClipSpeeds
     /// Model files only, so the generated stand-ins in Animation/Slots are not
     /// in here -- they are empty by definition and listing twenty-one of them
     /// would bury the handful of real clips this exists to show.
+    ///
+    /// **Unity's own preview clips are skipped**, and the first run of this
+    /// listed all of them: every imported model carries a hidden
+    /// "__preview__mixamo.com" sub-asset beside the real clip, so the report
+    /// came out at twice its length with every row doubled. Worse than noise,
+    /// they disagree with the real clip -- "running" measured 4.39 m/s and its
+    /// preview 2.96 -- because the preview never goes through the unbake, so
+    /// its number is whatever the current import settings happen to leave
+    /// readable. Two numbers for one clip, one of them wrong, with nothing in
+    /// the report to say which.
     private static List<AnimationClip> UnassignedClips(HashSet<AnimationClip> placed)
     {
         List<AnimationClip> loose = new List<AnimationClip>();
@@ -232,11 +254,17 @@ public static class ClipSpeeds
 
         foreach (string path in paths)
             foreach (Object sub in AssetDatabase.LoadAllAssetsAtPath(path))
-                if (sub is AnimationClip clip && !clip.empty && !placed.Contains(clip))
+                if (sub is AnimationClip clip && !clip.empty && !placed.Contains(clip)
+                    && !IsPreview(clip))
                     loose.Add(clip);
 
         return loose;
     }
+
+    /// Unity's hidden preview clip, which is not a clip anybody assigns.
+    private static bool IsPreview(AnimationClip clip) =>
+        clip.name.StartsWith("__preview__")
+        || (clip.hideFlags & HideFlags.HideInHierarchy) != 0;
 
     /// The file a clip came out of, which is what the Project window shows and
     /// therefore what Chris is looking at. The clip's own name is no use until
