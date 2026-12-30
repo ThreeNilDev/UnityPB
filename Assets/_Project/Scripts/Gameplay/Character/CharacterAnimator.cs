@@ -117,6 +117,13 @@ public class CharacterAnimator : MonoBehaviour
     private static readonly int GestureKindId = Animator.StringToHash("GestureKind");
     private static readonly int StrideId = Animator.StringToHash("Stride");
 
+    // Reused every frame. GetCurrentAnimatorClipInfo has an array overload
+    // that allocates one per call, which on a body that reports every frame
+    // is a garbage collection nobody asked for, on a platform where that
+    // matters.
+    private readonly List<AnimatorClipInfo> playing = new List<AnimatorClipInfo>();
+    private readonly StringBuilder clipLine = new StringBuilder();
+
     private float ungroundedFor;
     private int seenActivations;
 
@@ -322,6 +329,64 @@ public class CharacterAnimator : MonoBehaviour
         animator.SetFloat(VerticalSpeedId, vertical);
         animator.SetFloat(LookPitchId, LookPitch);
         animator.SetFloat(StrideId, Stride(LocalVelocity.magnitude));
+
+        ReportToHud();
+    }
+
+    /// Says which clip is actually on screen, and how fast it is being made
+    /// to play.
+    ///
+    /// Everything about a blend tree is invisible from the outside. Twelve
+    /// slots held a forward clip for two days and the only symptom was "it
+    /// always moves forward"; a 45 degree diagonal in a Left slot reads as
+    /// "left is a bit off"; a clip played at 2.9x reads as "right is wrong"
+    /// -- three different causes, all describable only as a feeling. The
+    /// Animator knows the answer to all three and was never asked.
+    ///
+    /// GetCurrentAnimatorClipInfo returns the children of the tree that are
+    /// blended right now and their weights, so this is the ground truth
+    /// about what is being watched, not a restatement of what was filed.
+    /// The List overload is the one that does not allocate every frame.
+    private void ReportToHud()
+    {
+        DebugHud.Set(name, "move",
+            $"x {LocalVelocity.x,5:0.00}  z {LocalVelocity.z,5:0.00}  "
+            + $"= {LocalVelocity.magnitude,4:0.00} m/s  stride {Stride(LocalVelocity.magnitude):0.00}x");
+
+        animator.GetCurrentAnimatorClipInfo(0, playing);
+        if (playing.Count == 0)
+        {
+            DebugHud.Set(name, "clip", "(nothing)");
+            return;
+        }
+
+        // The two heaviest, because a directional tree blends three or four
+        // and the tail of that is never what anybody is looking at.
+        int first = 0, second = -1;
+        for (int i = 1; i < playing.Count; i++)
+            if (playing[i].weight > playing[first].weight)
+                first = i;
+        for (int i = 0; i < playing.Count; i++)
+            if (i != first && (second < 0 || playing[i].weight > playing[second].weight))
+                second = i;
+
+        clipLine.Length = 0;
+        Append(clipLine, playing[first]);
+        if (second >= 0 && playing[second].weight > 0.01f)
+        {
+            clipLine.Append("  +  ");
+            Append(clipLine, playing[second]);
+        }
+
+        DebugHud.Set(name, "clip", clipLine.ToString());
+    }
+
+    private static void Append(StringBuilder into, AnimatorClipInfo info)
+    {
+        into.Append(info.clip == null ? "(empty)" : info.clip.name);
+        into.Append(' ');
+        into.Append(Mathf.RoundToInt(info.weight * 100f));
+        into.Append('%');
     }
 
     /// How much faster than normal the locomotion clips have to play for the
