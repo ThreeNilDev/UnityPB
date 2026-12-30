@@ -62,6 +62,152 @@ public static class CharacterBuilder
     public static RuntimeAnimatorController LoadClips() =>
         AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(OverridePath);
 
+    // --------------------------------------------- the imported character
+
+    /// The imported character model, when the project has one.
+    ///
+    /// One named file rather than "whatever model is in the Characters
+    /// folder". A search would silently change which body the game uses the
+    /// moment a second model appeared, and that is not hypothetical: the
+    /// animation pack Chris downloaded brings its own character
+    /// (Ch17_nonPBR) alongside the clips.
+    public const string CharacterModelPath = CharacterDir + "/Human.fbx";
+
+    public static GameObject LoadCharacterModel() =>
+        AssetDatabase.LoadAssetAtPath<GameObject>(CharacterModelPath);
+
+    /// One imported character under `parent`, in place of the mannequin.
+    /// Null when there is no model file, which is the signal to fall back.
+    ///
+    /// It brings its own Avatar and its own meshes, so this takes neither the
+    /// generated Avatar nor any material: an Avatar describes the skeleton it
+    /// was built from, and the mannequin's Avatar describes the mannequin.
+    /// Putting that one on a Mixamo rig would not retarget, it would simply
+    /// not match.
+    ///
+    /// `capsuleBottom` is where the body's collider ends, in the body's own
+    /// space: minus half the CharacterController's height offline, and 0 over
+    /// the wire, where the KCC's origin is already the feet.
+    ///
+    /// `feetY` comes back as where the model root has to sit for the soles to
+    /// land there, and it is MEASURED rather than assumed. The mannequin's
+    /// -1.08 is a fact about the mannequin and not about bodies in general:
+    /// its foot boxes hang 8 cm below its own root, so a model whose origin
+    /// is already at its soles -- which every Mixamo download is -- wants
+    /// -1.00, and sinks 8 cm into the floor if it is handed the mannequin's
+    /// number. That is a whole foot, and it is exactly the kind of constant
+    /// that gets copied forward because it worked once.
+    ///
+    /// `fitHitboxes` false for the networked body, for the same reason
+    /// MakeMannequin takes it. See that method.
+    public static GameObject MakeCharacter(
+        Transform parent, bool firstPerson, int hitboxLayer,
+        RuntimeAnimatorController controller, float capsuleBottom,
+        out float feetY, bool fitHitboxes = true)
+    {
+        feetY = capsuleBottom;
+
+        GameObject asset = LoadCharacterModel();
+        if (asset == null)
+            return null;
+
+        GameObject model = PrefabUtility.InstantiatePrefab(asset, parent) as GameObject;
+        if (model == null)
+        {
+            Debug.LogWarning(
+                $"CharacterBuilder: could not instantiate {CharacterModelPath}; "
+                + "falling back to the mannequin.");
+            return null;
+        }
+
+        // Named "Model" like the mannequin. Nothing downstream should have to
+        // know which of the two it got.
+        model.name = ModelName;
+        model.transform.localPosition = Vector3.zero;
+        model.transform.localRotation = Quaternion.identity;
+
+        Animator animator = model.GetComponent<Animator>();
+        if (animator == null)
+            animator = model.AddComponent<Animator>();
+
+        if (animator.avatar == null)
+            animator.avatar = LoadCharacterAvatar();
+
+        animator.runtimeAnimatorController = controller;
+
+        // Both of these are also forced by CharacterAnimator at runtime. They
+        // are set here as well so the prefab is right in the inspector, and
+        // because a body with no CharacterAnimator -- the range dummy -- gets
+        // no second chance. AlwaysAnimate is the one that matters: an Animator
+        // that culls off-screen freezes its bones, the hitboxes ride those
+        // bones, and bots shoot each other off-screen.
+        animator.applyRootMotion = false;
+        animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+
+        if (animator.avatar == null || !animator.avatar.isHuman)
+        {
+            Debug.LogWarning(
+                $"CharacterBuilder: {CharacterModelPath} has no humanoid Avatar, so not one "
+                + "clip will retarget onto it and the body will stand in its bind pose. Set "
+                + "its Rig to Humanoid and Avatar Definition to Create From This Model, and "
+                + "check the Avatar configures without errors.",
+                model);
+        }
+        else if (fitHitboxes)
+        {
+            // Fitted in whatever rest pose the model was imported in, which
+            // has to be a T-pose: the fitter orients every box from where the
+            // bones actually are, so an A-pose puts the arm boxes at an angle
+            // through the chest. It is rig-agnostic, not pose-agnostic.
+            int made = BoneHitboxFitter.Fit(
+                model.transform, BoneHitboxFitter.BoneLookup(animator), hitboxLayer);
+
+            if (made == 0)
+            {
+                Debug.LogWarning(
+                    $"CharacterBuilder: fitted no hitboxes to {CharacterModelPath}. Its Avatar "
+                    + "maps no bones this recognises, so nothing on this body can be shot.",
+                    model);
+            }
+        }
+
+        if (firstPerson)
+            foreach (Renderer r in model.GetComponentsInChildren<Renderer>(true))
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+
+        feetY = capsuleBottom + DropBelowRoot(model);
+        return model;
+    }
+
+    /// How far the model's meshes hang below its own root, in metres, in the
+    /// rest pose it was imported in. Zero for a model whose origin is already
+    /// the soles.
+    private static float DropBelowRoot(GameObject model)
+    {
+        float lowest = float.MaxValue;
+        foreach (Renderer r in model.GetComponentsInChildren<Renderer>(true))
+            lowest = Mathf.Min(lowest, r.bounds.min.y);
+
+        if (lowest > float.MaxValue * 0.5f)
+            return 0f;
+
+        // World Y against the root's world Y. MakeCharacter has just set the
+        // rotation to identity, so no basis change is needed; this would be
+        // wrong on a rotated root.
+        return Mathf.Max(0f, model.transform.position.y - lowest);
+    }
+
+    /// The Avatar the model file carries. It is a sub-asset of the FBX rather
+    /// than an asset of its own, which is why this is a scan and not a load.
+    private static Avatar LoadCharacterAvatar()
+    {
+        foreach (Object sub in AssetDatabase.LoadAllAssetsAtPath(CharacterModelPath))
+            if (sub is Avatar found)
+                return found;
+
+        return null;
+    }
+
     // ------------------------------------------------------------ skeleton
 
     private struct BoneSpec

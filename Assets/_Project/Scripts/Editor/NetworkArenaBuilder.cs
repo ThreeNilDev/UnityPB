@@ -192,6 +192,8 @@ public static class NetworkArenaBuilder
         RuntimeAnimatorController clips = CharacterBuilder.LoadClips();
         GameObject model = null;
         CharacterAnimator animator = null;
+        bool imported = false;
+        float importedFeetY = 0f;
         if (avatar != null)
         {
             // fitHitboxes: false is the important argument. The mannequin here
@@ -201,9 +203,24 @@ public static class NetworkArenaBuilder
             // have them somewhere slightly different and a hit would depend on
             // whose screen you asked. They come back when Fusion's lag
             // compensation does; see docs/characters-and-animation.md.
-            model = CharacterBuilder.MakeMannequin(
-                visual.transform, mat, MakeBodyMaterial("NetJoint", new Color(0.12f, 0.12f, 0.14f)),
-                firstPerson: false, HitboxLayer, avatar, clips, fitHitboxes: false);
+            // The imported character wherever there is one, the mannequin
+            // otherwise. Both are scenery here, so fitHitboxes is false
+            // either way and the reasoning above applies unchanged.
+            //
+            // capsuleBottom 0, not TestArena's -0.5 * height: the KCC's
+            // origin is already the feet. MakeCharacter adds the model's own
+            // sole-to-root drop to that, so feetY comes back measured.
+            model = CharacterBuilder.MakeCharacter(
+                visual.transform, firstPerson: false, HitboxLayer, clips,
+                capsuleBottom: 0f, out importedFeetY, fitHitboxes: false);
+            imported = model != null;
+
+            if (!imported)
+            {
+                model = CharacterBuilder.MakeMannequin(
+                    visual.transform, mat, MakeBodyMaterial("NetJoint", new Color(0.12f, 0.12f, 0.14f)),
+                    firstPerson: false, HitboxLayer, avatar, clips, fitHitboxes: false);
+            }
 
             // Presentation only, and the same component TestArena uses. It
             // finds the body to read through ICharacterBody, which
@@ -213,14 +230,20 @@ public static class NetworkArenaBuilder
             Set(animator, "animator", model.GetComponent<Animator>());
             Set(animator, "model", model.transform);
 
-            // 0, not TestArena's -1.08: the KCC's origin is already the feet,
-            // so the model sits at the root rather than a metre below its
-            // centre.
-            Set(animator, "feetY", 0f);
+            // 0 for the mannequin, because the KCC's origin is already the
+            // feet and the mannequin's own origin is its soles -- which is
+            // why this one is not -1.08 like TestArena's. An imported model
+            // brings whatever MakeCharacter measured.
+            Set(animator, "feetY", imported ? importedFeetY : 0f);
 
-            PlaceholderPose pose = model.GetComponent<PlaceholderPose>();
+            // Never on an imported character: PlaceholderPose writes Euler
+            // angles onto bones it assumes have identity rotations, which is
+            // true of the generated skeleton and of nothing else. See the
+            // same note in TestArenaBuilder.
+            PlaceholderPose pose = imported ? null : model.GetComponent<PlaceholderPose>();
             Set(animator, "placeholder", pose);
-            Set(pose, "driver", animator);
+            if (pose != null)
+                Set(pose, "driver", animator);
         }
         else
         {

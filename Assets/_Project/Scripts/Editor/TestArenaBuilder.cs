@@ -875,12 +875,42 @@ public static class TestArenaBuilder
         // keeps on the floor and the animation bends.
         bool humanoid = HumanoidBodies && mannequinAvatar != null;
         GameObject visual;
+
+        // The imported character wins over the mannequin wherever there is
+        // one, and the mannequin stays as the fallback rather than being
+        // deleted: a fresh clone has no model file, and Tools > UnityPB >
+        // Humanoid Bodies still has to be able to go back to the capsule.
+        //
+        // capsuleBottom is -half the controller height. The model root goes
+        // wherever its own soles land there, which MakeCharacter measures --
+        // the mannequin's -1.08 is a fact about the mannequin's foot boxes
+        // and is 8 cm too low for a model whose origin is already its soles.
+        bool imported = false;
+        float feetDrop = -1.08f;
+
         if (humanoid)
         {
+            visual = CharacterBuilder.MakeCharacter(
+                root.transform, human, HitboxLayer, characterClips,
+                -0.5f * controller.height, out feetDrop);
+            imported = visual != null;
+        }
+        else
+        {
+            visual = null;
+        }
+
+        if (humanoid && !imported)
+        {
             visual = CharacterBuilder.MakeMannequin(root.transform, mannequinMaterial, jointMaterial, human, HitboxLayer, mannequinAvatar, characterClips);
+            feetDrop = -1.08f;
+        }
+
+        if (humanoid)
+        {
             // Where CharacterAnimator will put it, so the prefab looks right
             // in the editor and not only in Play.
-            visual.transform.localPosition = new Vector3(0f, -1.08f, 0f);
+            visual.transform.localPosition = new Vector3(0f, feetDrop, 0f);
         }
         else
         {
@@ -1107,9 +1137,22 @@ public static class TestArenaBuilder
             Set(animator, "animator", visual.GetComponent<Animator>());
             Set(animator, "model", visual.transform);
             Set(animator, "abilities", loadout);
-            PlaceholderPose pose = visual.GetComponent<PlaceholderPose>();
+            Set(animator, "feetY", feetDrop);
+
+            // PlaceholderPose is left OFF an imported character on purpose,
+            // and this is the one piece of the swap that bites rather than
+            // merely not working. It hand-poses the mannequin by writing
+            // Euler angles straight onto bones it assumes have identity
+            // rotations, which is true of the generated skeleton and of
+            // nothing else -- on a Mixamo rig it would fold the body up.
+            // So an imported character with an unfilled stance shows Unity's
+            // default pose, where the mannequin shows a hand-posed walk. That
+            // is the better failure: wrong, and obviously wrong, rather than
+            // wrong in a way that looks like a physics bug.
+            PlaceholderPose pose = imported ? null : visual.GetComponent<PlaceholderPose>();
             Set(animator, "placeholder", pose);
-            Set(pose, "driver", animator);
+            if (pose != null)
+                Set(pose, "driver", animator);
         }
 
         EliminationHandler elimination = root.AddComponent<EliminationHandler>();
@@ -2286,6 +2329,20 @@ public static class TestArenaBuilder
         GameObject model;
         if (humanoid)
         {
+            // DELIBERATELY the mannequin, not the imported character, even
+            // when there is one. The dummy's T-pose is load-bearing: its
+            // Animator is switched off below so it stands in the pose its
+            // hitboxes were fitted in, and arms straight out are the only
+            // reason HitZone.Arm is reachable by aiming at an arm. The
+            // builder builds the mannequin T-posed, so that is guaranteed; an
+            // imported model is in whatever pose it was downloaded in, and an
+            // A-posed one tucks its arms against the torso and quietly turns
+            // the arm zone back into something nothing can hit.
+            //
+            // It also keeps a reference body in the scene: with the players
+            // swapped over, the dummy is the last thing still showing what
+            // the generated skeleton looks like, which is useful when a
+            // retarget goes wrong.
             model = CharacterBuilder.MakeMannequin(
                 root.transform, mannequinMaterial, jointMaterial, false, HitboxLayer,
                 mannequinAvatar, characterClips);
