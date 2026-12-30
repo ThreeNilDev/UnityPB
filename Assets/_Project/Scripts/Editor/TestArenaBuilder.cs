@@ -277,11 +277,28 @@ public static class TestArenaBuilder
         so.ApplyModifiedPropertiesWithoutUndo();
     }
 
+    /// The reference sub-asset for a named action.
+    ///
+    /// Errors rather than returning a quiet null, which NetworkArenaBuilder
+    /// has always done and this has not. The failure it catches is specific
+    /// and happened the day the walk was added: a new action in the
+    /// .inputactions JSON has no InputActionReference sub-asset until Unity
+    /// has reimported the file, so a builder run in that window wires null,
+    /// the reader treats a null action as "not held", and the feature is
+    /// simply absent with nothing anywhere saying so.
     private static InputActionReference ActionRef(string action)
     {
-        return AssetDatabase.LoadAllAssetsAtPath(InputPath)
+        InputActionReference found = AssetDatabase.LoadAllAssetsAtPath(InputPath)
             .OfType<InputActionReference>()
             .FirstOrDefault(r => r.action != null && r.action.name == action);
+
+        if (found == null)
+            Debug.LogError(
+                $"TestArenaBuilder: no '{action}' action in {InputPath}. Anything wired to it "
+                + "is null, which reads as a button nobody is pressing. If the action was just "
+                + "added, let Unity reimport the asset and build again.");
+
+        return found;
     }
 
     private static T MakeAsset<T>(string relativePath) where T : ScriptableObject
