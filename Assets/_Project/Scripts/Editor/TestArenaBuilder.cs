@@ -1138,6 +1138,15 @@ public static class TestArenaBuilder
             Set(animator, "model", visual.transform);
             Set(animator, "abilities", loadout);
             Set(animator, "feetY", feetDrop);
+            // The clips' own travel speeds, so the stride correction knows
+            // how far off the blend positions the body can get. A prefab
+            // keeps its own serialised copy of every field, so changing the
+            // C# default does nothing to a prefab that already exists --
+            // the crouch-speed trap, which is why these are written.
+            Set(animator, "walkClipSpeed", CharacterBuilder.WalkSpeed);
+            Set(animator, "runClipSpeed", CharacterBuilder.RunSpeed);
+            Set(animator, "crouchClipSpeed", CharacterBuilder.CrouchSpeed);
+            Set(animator, "crawlClipSpeed", CharacterBuilder.CrawlSpeed);
 
             // PlaceholderPose is left OFF an imported character on purpose,
             // and this is the one piece of the swap that bites rather than

@@ -69,6 +69,34 @@ public class CharacterAnimator : MonoBehaviour
     [SerializeField]
     private float feetY = -1.08f;
 
+    // How fast the clips in each stance actually travel, in m/s. These are
+    // the blend positions CharacterBuilder files them under, and both
+    // builders write them from its constants -- they are duplicated here
+    // rather than read because CharacterBuilder is editor-only and this is
+    // not, and a serialised copy is what a prefab keeps anyway.
+    //
+    // Zero in any of them switches the stride correction off for that
+    // stance, which is what an older prefab that predates these fields will
+    // deserialise as. That is deliberate: no number is better than a wrong
+    // one, and the failure is a body that slides exactly as it did before
+    // rather than one whose legs spin.
+
+    [Tooltip("Metres per second the standing WALK clips actually travel. Measure with Tools > UnityPB > Measure Clip Speeds. 0 switches stride correction off for this stance.")]
+    [SerializeField]
+    private float walkClipSpeed = 1.6f;
+
+    [Tooltip("Metres per second the standing RUN clips actually travel. 0 switches stride correction off for this stance.")]
+    [SerializeField]
+    private float runClipSpeed = 4.4f;
+
+    [Tooltip("Metres per second the crouched clips actually travel. 0 switches stride correction off for this stance.")]
+    [SerializeField]
+    private float crouchClipSpeed = 1f;
+
+    [Tooltip("Metres per second the prone crawl clips actually travel. 0 switches stride correction off for this stance.")]
+    [SerializeField]
+    private float crawlClipSpeed = 1f;
+
     [Tooltip("How long the body must be off the ground before it counts as airborne. CharacterController.isGrounded flickers on ramps and floor joins; without this the legs would twitch into the fall pose on every one.")]
     [SerializeField]
     private float airborneAfter = 0.12f;
@@ -86,6 +114,7 @@ public class CharacterAnimator : MonoBehaviour
     private static readonly int LookPitchId = Animator.StringToHash("LookPitch");
     private static readonly int GestureId = Animator.StringToHash("Gesture");
     private static readonly int GestureKindId = Animator.StringToHash("GestureKind");
+    private static readonly int StrideId = Animator.StringToHash("Stride");
 
     private float ungroundedFor;
     private int seenActivations;
@@ -260,6 +289,56 @@ public class CharacterAnimator : MonoBehaviour
         animator.SetBool(AirborneId, Airborne);
         animator.SetFloat(VerticalSpeedId, vertical);
         animator.SetFloat(LookPitchId, LookPitch);
+        animator.SetFloat(StrideId, Stride(LocalVelocity.magnitude));
+    }
+
+    /// How much faster than normal the locomotion clips have to play for the
+    /// feet to keep up with the ground.
+    ///
+    /// The blend tree files each clip under its own travel speed, so between
+    /// the slowest and fastest clip of a stance the tree is already playing
+    /// something that moves at about the right rate and this is 1. Outside
+    /// that range there is no clip to blend to and the only lever left is
+    /// the playback rate: the body does 5 m/s and the fastest clip here
+    /// travels 4.4, so a sprint is 1.14x.
+    ///
+    /// Crouch is the case that makes this necessary rather than tidy. A
+    /// crouch sneak travels about 1 m/s and the body crouch-walks at 3, so
+    /// without this the feet skate over two thirds of the distance covered.
+    /// With it the legs cycle three times too fast, which looks hurried and
+    /// is at least attached to the floor. The real fix is a crouch-walk clip
+    /// that moves at a crouch-walk speed, or a slower crouch -- and the
+    /// second is a gameplay change, so it is Chris's and not this file's.
+    private float Stride(float speed)
+    {
+        float slowest, fastest;
+
+        switch (CurrentStance)
+        {
+            case Stance.Crouched:
+                slowest = fastest = crouchClipSpeed;
+                break;
+            case Stance.Prone:
+                slowest = fastest = crawlClipSpeed;
+                break;
+            default:
+                slowest = walkClipSpeed;
+                fastest = runClipSpeed;
+                break;
+        }
+
+        // A stance whose speeds were never written is a stance this should
+        // not touch. Returning 1 leaves the Animator exactly as it was.
+        if (slowest <= 0.01f || fastest <= 0.01f)
+            return 1f;
+
+        // Standing still is the idle clip at full weight, and an idle has no
+        // stride to match. Scaling it would make a body breathe faster for
+        // having run somewhere.
+        if (speed <= 0.01f)
+            return 1f;
+
+        return speed / Mathf.Clamp(speed, slowest, fastest);
     }
 
     private void LateUpdate()

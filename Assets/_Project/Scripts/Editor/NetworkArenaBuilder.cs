@@ -235,6 +235,15 @@ public static class NetworkArenaBuilder
             // why this one is not -1.08 like TestArena's. An imported model
             // brings whatever MakeCharacter measured.
             Set(animator, "feetY", imported ? importedFeetY : 0f);
+            // The clips' own travel speeds, so the stride correction knows
+            // how far off the blend positions the body can get. A prefab
+            // keeps its own serialised copy of every field, so changing the
+            // C# default does nothing to a prefab that already exists --
+            // the crouch-speed trap, which is why these are written.
+            Set(animator, "walkClipSpeed", CharacterBuilder.WalkSpeed);
+            Set(animator, "runClipSpeed", CharacterBuilder.RunSpeed);
+            Set(animator, "crouchClipSpeed", CharacterBuilder.CrouchSpeed);
+            Set(animator, "crawlClipSpeed", CharacterBuilder.CrawlSpeed);
 
             // Never on an imported character: PlaceholderPose writes Euler
             // angles onto bones it assumes have identity rotations, which is

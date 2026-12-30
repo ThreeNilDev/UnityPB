@@ -897,13 +897,33 @@ public static class CharacterBuilder
     /// Whether the slot wants Loop Time ticked on the clip in it.
     public static bool SlotLoops(int index) => Slots[index].Loop;
 
-    // Blend positions, in m/s, matched to how fast the body actually moves
-    // in each stance (PlayerMovement 5 m/s, crouched x0.6, prone x0.3). If
-    // a clip's feet slide, move its position to the clip's own speed.
-    private const float WalkSpeed = 2f;
-    private const float RunSpeed = 5f;
-    private const float CrouchSpeed = 3f;
-    private const float CrawlSpeed = 1.5f;
+    // Blend positions, in m/s. These are THE CLIPS' OWN travel speeds, not
+    // the speeds the body moves at, and that difference is the whole point.
+    //
+    // They used to be the body's: 2 and 5 standing, because PlayerMovement
+    // moves at 5 m/s, 3 crouched at x0.6, 1.5 prone at x0.3. That is the
+    // intuitive thing to file a clip under and it is wrong, because a blend
+    // position is not a statement about the body. It is a promise about the
+    // CLIP: "at this speed, play this one". Break the promise and the legs
+    // cycle at one rate while the body covers ground at another, and the
+    // feet skate -- which reads as the animation running ahead of the
+    // movement and snapping back at every loop.
+    //
+    // Measured 2026-12-30 with Tools > UnityPB > Measure Clip Speeds, on the
+    // Mixamo Action Adventure Pack:
+    //
+    //     walking                  1.60 m/s, filed at 2.00  (1.25x slide)
+    //     running                  4.39 m/s, filed at 5.00  (1.14x slide)
+    //     crouched sneaking left   0.98 m/s, filed at 3.00  (3.06x slide)
+    //     crouched sneaking right  1.11 m/s, filed at 3.00  (2.70x slide)
+    //
+    // Re-measure after changing a clip. These are facts about the files in
+    // the project, so they go stale when the files do, which is why there is
+    // a tool rather than a comment telling somebody to count frames.
+    public const float WalkSpeed = 1.6f;
+    public const float RunSpeed = 4.4f;
+    public const float CrouchSpeed = 1f;
+    public const float CrawlSpeed = 1f;
 
     /// The controller, the mask, the stand-in clips and the override
     /// controller. Returns the override controller, which is what the bodies
@@ -1000,6 +1020,18 @@ public static class CharacterBuilder
         controller.AddParameter("Gesture", AnimatorControllerParameterType.Trigger);
         controller.AddParameter("GestureKind", AnimatorControllerParameterType.Int);
 
+        // Stride scales how fast a locomotion state plays. The blend tree
+        // decides WHICH clip at a given speed; this covers the speeds the
+        // tree cannot reach, because the fastest clip is slower than the
+        // body. Running travels 4.4 m/s and the body does 5, so the run node
+        // is the end of the tree and everything past it would slide. Crouch
+        // is the bad case: a 1 m/s sneak against a 3 m/s crouch walk is most
+        // of that stance spent off the end of its own tree.
+        //
+        // It is 1 inside the range the clips cover, so it does nothing at
+        // all where the blend positions are already honest.
+        controller.AddParameter("Stride", AnimatorControllerParameterType.Float);
+
         // ---- Base layer: one state per stance, plus the air.
         AnimatorStateMachine sm = controller.layers[0].stateMachine;
 
@@ -1035,6 +1067,16 @@ public static class CharacterBuilder
         airTree.AddChild(c["Air_JumpUp"], 4f);
         AnimatorState air = sm.AddState("Air");
         air.motion = airTree;
+
+        // Only the locomotion states, never Air and never the gestures. A
+        // jump that played faster because you happened to be moving faster
+        // would be a different jump at every speed, and a cast's length is
+        // the ability's to decide.
+        foreach (AnimatorState state in new[] { stand, crouch, prone })
+        {
+            state.speedParameterActive = true;
+            state.speedParameter = "Stride";
+        }
 
         sm.defaultState = stand;
 
