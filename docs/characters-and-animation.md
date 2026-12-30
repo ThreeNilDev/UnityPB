@@ -146,14 +146,33 @@ downloading. The controller does the moving, and root motion is off.
 | Gesture_Magic | spell cast / magic attack | Upper body only; legs are masked out |
 | Gesture_Tech | button press / activate / taunt | Same. Good Kinect candidate |
 
-**Start with eight**: Stand_Idle, Stand_WalkForward, Stand_RunForward,
-Stand_RunBack, the two strafes, Crouch_Idle and Crouch_WalkForward. That is
-enough to see standing movement working. Read the all-or-nothing note
-under importing before you test crouch or prone.
+**Start with eleven**, which is Stand and Air filled completely: all nine
+Stand slots, plus Air_JumpUp and Air_Fall. Fewer is tempting and does not
+work. Clips are all or nothing *per stance* (see importing, below), so a
+partly filled Stand is reported INCOMPLETE and every slot left out plays
+Unity default half-crouch with the arms out -- which offline the hitboxes
+take too. Air is in the eleven because you cannot test standing movement
+without jumping during it.
+
+Leave Crouch, Prone and Gesture empty until you are ready to fill each one
+completely. The placeholder is already off by then, so those stances will
+look wrong in the meantime, and that is expected rather than a fault.
 
 Mixamo download settings: **FBX for Unity**, **30 fps**, **Without Skin**
-for animation-only files (download one With Skin first if you want the
-character model too), keyframe reduction **none**.
+for animation-only files, keyframe reduction **none**. If the Format
+dropdown offers only **FBX Binary(.fbx)**, take it -- the Unity variant is
+only a pre-applied scale and rotation, and a Humanoid rig retargets through
+the Avatar either way.
+
+**Without Skin is the one to get right**, because it is the only setting
+here that costs anything: every With Skin download bundles another copy of
+the whole character mesh, so twenty-one of them is twenty-one meshes and
+twenty-one material sets in the project for one body.
+
+**Download the character itself once, With Skin, as the T-Pose animation.**
+That is how a T-posed mesh comes out of Mixamo, and the hitbox fitter needs
+one -- see using a real character model, below. Download every clip against
+that same character so the proportions match.
 
 ## Importing a clip into Unity
 
