@@ -33,6 +33,32 @@ public static class ClipCheck
     private const string OverridePath =
         "Assets/_Project/Animation/CharacterClips.overrideController";
 
+    /// Selects the override controller and flashes it in the Project
+    /// window, because "drag the clip into its slot" is useless advice if
+    /// finding the slots is the hard part -- and it is, since the asset is
+    /// four folders deep and is one of three files in that folder whose names
+    /// all begin "Character".
+    [MenuItem("Tools/UnityPB/Select Clip Slots")]
+    public static void Select()
+    {
+        Object asset = AssetDatabase.LoadAssetAtPath<Object>(OverridePath);
+
+        if (asset == null)
+        {
+            Debug.LogWarning(
+                $"ClipCheck: nothing at {OverridePath}. Build the TestArena " +
+                "once (Tools > UnityPB > Rebuild Test Arena) to generate it.");
+            return;
+        }
+
+        Selection.activeObject = asset;
+        EditorGUIUtility.PingObject(asset);
+        Debug.Log(
+            $"The 21 clip slots are at {OverridePath}, now selected. The " +
+            "Inspector lists them as Original (the slot name, read-only) " +
+            "against Override (the clip you put in it).");
+    }
+
     [MenuItem("Tools/UnityPB/Check Animation Clips")]
     public static void Check()
     {
