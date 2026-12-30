@@ -1237,6 +1237,8 @@ public static class TestArenaBuilder
             Set(input, "lookAction", look);
             Set(input, "attackAction", attack);
             Set(input, "crouchAction", crouch);
+            Set(input, "walkAction", ActionRef("Walk"));
+            Set(input, "walkMultiplier", MoveTuning.WalkMultiplier);
             Set(input, "coverSelectAction", coverSelect);
             Set(input, "jumpAction", jump);
             Set(input, "abilities", loadout);

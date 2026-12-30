@@ -42,6 +42,15 @@
 					"initialStateCheck": false
 				},
 				{
+					"name": "Walk",
+					"type": "Button",
+					"id": "9c3e7b1d-4f8a-5267-b0d3-8e1a6c4f2b95",
+					"expectedControlType": "Button",
+					"processors": "",
+					"interactions": "",
+					"initialStateCheck": false
+				},
+				{
 					"name": "CoverSelect",
 					"type": "Button",
 					"id": "6b4d9f2a-1c7e-4835-9ad6-2e5f8c3b7d14",
@@ -288,6 +297,28 @@
 					"processors": "",
 					"groups": "Gamepad",
 					"action": "Crouch",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "2e7a4c91-6b3d-48f5-a1c7-9d5e3b8f2a64",
+					"path": "<Keyboard>/leftShift",
+					"interactions": "",
+					"processors": "",
+					"groups": "Keyboard&Mouse",
+					"action": "Walk",
+					"isComposite": false,
+					"isPartOfComposite": false
+				},
+				{
+					"name": "",
+					"id": "7f1d5a28-3c9b-4e62-85af-1b6d4e9c3f70",
+					"path": "<Gamepad>/leftStickPress",
+					"interactions": "",
+					"processors": "",
+					"groups": "Gamepad",
+					"action": "Walk",
 					"isComposite": false,
 					"isPartOfComposite": false
 				},

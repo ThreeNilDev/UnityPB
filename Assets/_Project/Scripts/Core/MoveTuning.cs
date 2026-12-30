@@ -61,6 +61,22 @@ public static class MoveTuning
     /// profile, and the crouch blend tree is built for the product: 3 m/s.
     public const float CrouchMultiplier = 0.6f;
 
+    /// What holding walk multiplies it by. 5 x 0.32 is 1.60 m/s, which is
+    /// the speed the walking clip itself travels -- so a walking body plays
+    /// its walk clip at 1.00x, with nothing to correct.
+    ///
+    /// **This exists because half the blend tree was unreachable.** The tree
+    /// has a walk ring and a run ring, the body had one speed, and at 60
+    /// m/s^2 of acceleration it crossed the walk ring in a twentieth of a
+    /// second -- so four of the eight standing clips were never seen for
+    /// long enough to look at, and the four that were on screen were doing
+    /// all the work. Chris asked for the walk after that was measured.
+    ///
+    /// A real walk is about 1.4 m/s, so this is a brisk one rather than a
+    /// creep. It is deliberately the CLIP's speed and not a round number:
+    /// the clip is the thing that cannot be retuned.
+    public const float WalkMultiplier = 0.32f;
+
     /// How fast the body picks up speed on the ground, m/s per second.
     /// 60 against a 5 m/s top speed is about a twelfth of a second to full
     /// pace: a body with mass, not a body that is slow.

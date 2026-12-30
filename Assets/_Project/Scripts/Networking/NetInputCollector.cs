@@ -19,6 +19,12 @@ public class NetInputCollector : MonoBehaviour
     [SerializeField] private InputActionReference attackAction;
     [SerializeField] private InputActionReference crouchAction;
 
+    [Tooltip("Optional. Held, scales the move input down to a walk. Keyboard only in effect -- a stick already walks by being pushed less far.")]
+    [SerializeField] private InputActionReference walkAction;
+
+    [Tooltip("What holding walk multiplies the move input by.")]
+    [SerializeField] private float walkMultiplier = MoveTuning.WalkMultiplier;
+
     [SerializeField] private float mouseSensitivity = 0.1f;
     [SerializeField] private float stickTurnSpeed = 180f;
 
@@ -217,7 +223,15 @@ public class NetInputCollector : MonoBehaviour
             if (TouchLive && touchMove != null)
                 move += touchMove.Value;
 
-            input.Move = Vector2.ClampMagnitude(move, 1f);
+            // The walk is applied HERE, on the sender, and not on the host,
+            // because the host has no way to ask whether this player is
+            // holding a key. It arrives as a shorter Move vector, which is
+            // what a half-pushed stick has always sent -- so this needs no
+            // bit, no field and no protocol bump, and it re-simulates
+            // identically because the tick carries the finished number.
+            bool walking = walkAction != null && walkAction.action.IsPressed();
+            input.Move = Vector2.ClampMagnitude(move, 1f)
+                * (walking ? walkMultiplier : 1f);
             input.LookDelta = lookSum;
             input.Buttons = heldSinceTick;
 

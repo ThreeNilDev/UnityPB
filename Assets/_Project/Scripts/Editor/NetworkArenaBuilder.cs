@@ -724,6 +724,8 @@ public static class NetworkArenaBuilder
         Set(collector, "lookAction", ActionRef("Look"));
         Set(collector, "attackAction", ActionRef("Attack"));
         Set(collector, "crouchAction", ActionRef("Crouch"));
+        Set(collector, "walkAction", ActionRef("Walk"));
+        Set(collector, "walkMultiplier", MoveTuning.WalkMultiplier);
 
         NetLauncher launcher = network.AddComponent<NetLauncher>();
         Set(launcher, "playerPrefab", playerPrefab);

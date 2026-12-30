@@ -78,6 +78,14 @@ public class PlayerInputReader : MonoBehaviour
     [SerializeField]
     private InputActionReference crouchAction;
 
+    [Tooltip("Optional. Held, scales the move input down to a walk. Keyboard only in effect -- a stick already walks by being pushed less far.")]
+    [SerializeField]
+    private InputActionReference walkAction;
+
+    [Tooltip("What holding walk multiplies the move input by.")]
+    [SerializeField]
+    private float walkMultiplier = MoveTuning.WalkMultiplier;
+
     /// Whether touch is the input model. Read once, in OnEnable, because the
     /// cursor mode and the way cover is picked both hang off it and they must
     /// agree with each other for the whole session.
@@ -199,6 +207,25 @@ public class PlayerInputReader : MonoBehaviour
         }
     }
 
+    /// What to multiply the stick by, so a walk is a smaller push rather
+    /// than a second speed somewhere downstream.
+    ///
+    /// **Walking is a keyboard problem and nothing else**, which is what
+    /// keeps this to one line in two files instead of a feature. The move
+    /// input has always been analogue -- PlayerMovement clamps its magnitude
+    /// to 1 and never normalises it -- so a half-pushed stick has always
+    /// walked, on a pad and under a thumb alike. WASD is the one device that
+    /// cannot ask for less than everything.
+    ///
+    /// Which is why there is no new button on the wire and no protocol bump:
+    /// NetInput.Move is a plain Vector2 and a shorter one already means
+    /// exactly this. A peer that has never heard of the walk key reads a
+    /// walking player perfectly; it simply cannot walk itself.
+    private float WalkScale()
+    {
+        return walkAction != null && walkAction.action.IsPressed() ? walkMultiplier : 1f;
+    }
+
     private void Update()
     {
         if (moveAction == null || lookAction == null || attackAction == null || crouchAction == null)
@@ -207,7 +234,7 @@ public class PlayerInputReader : MonoBehaviour
         Vector2 move = moveAction.action.ReadValue<Vector2>();
         if (TouchLive && touchMove != null)
             move = Vector2.ClampMagnitude(move + touchMove.Value, 1f);
-        stateMachine.SetMoveIntent(move);
+        stateMachine.SetMoveIntent(move * WalkScale());
 
         bool selectingCover = UpdateCoverSelection();
 

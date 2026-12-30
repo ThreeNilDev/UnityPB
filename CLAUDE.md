@@ -221,6 +221,43 @@ pull, and nothing to land while a bot runs about.
   Both body prefabs are patched by hand as well as by the builder, so this is
   live without a rebuild. **No fresh builds needed**: `NetworkArena` never had
   the bug.
+- **There is a walk now, and it is the animation set that reopened the
+  movement numbers. 2026-12-30. No protocol bump.** Chris: *"add the walk
+  speed"*, after the clip work measured why half the blend tree was
+  unreachable. This is the entry below being amended, so read them together:
+  the reason is neither the map nor an ability, it is a third thing that
+  entry did not foresee -- **the clips that exist**.
+  - **Half the standing blend tree could not be reached.** The tree has a
+    walk ring and a run ring; the body had one speed and 60 m/s^2 of
+    acceleration, so it crossed the walk ring in about a twentieth of a
+    second. Four of the eight standing clips were never on screen long
+    enough to look at, which is why four separate complaints about four
+    directions were really complaints about the four RUN clips.
+  - **It costs no bit, no field and no protocol bump**, which is the part
+    worth knowing before anybody adds a second one of these. The move input
+    has always been analogue -- `PlayerMovement.SetMoveInput` clamps the
+    magnitude to 1 and never normalises -- so a half-pushed stick has always
+    walked, on a pad and under a thumb alike. `NetInput.Move` is a plain
+    `Vector2` and a shorter one already meant exactly this. So the walk is
+    applied to the stick, on the sender, and arrives as a vector the host
+    has understood since protocol 1.
+  - **Walking is therefore a KEYBOARD problem and nothing else.** WASD is
+    the one device that cannot ask for less than everything. That is what
+    keeps this to one line in two files rather than a feature with a button
+    on every HUD -- and touch needs nothing at all, because the stick is
+    already the lever.
+  - **A peer that has never heard of the key reads a walking player
+    perfectly**, and simply cannot walk itself. That is the test for whether
+    something needs a bump, and this passes it.
+  - **0.32, because 5 x 0.32 is 1.60 m/s**, which is the speed the `walking`
+    clip itself travels. A walking body plays its walk clip at 1.00x with
+    nothing to correct. Deliberately the clip's number and not a round one:
+    the clip is the thing that cannot be retuned.
+  - Left Shift, or the pad's left stick click. Both were free; the near
+    misses are in the controls section.
+  **Both arenas need rebuilding** -- the action reference and the multiplier
+  are serialised on the reader and the collector, and a prefab keeps its own
+  copy of every field.
 - **Movement feel is settled for now, and that is a decision rather than a
   stopping point. 2026-12-30.** Chris, after playing the jump: *"That
   actually feels pretty good, i think for now that is good untill the design
