@@ -166,7 +166,8 @@ public static class ClipSpeeds
                     anyZero = true;
 
                 report.AppendLine(
-                    $"  {FileName(clip),-30} {travel.magnitude,8:0.00}  " + Direction(travel));
+                    $"  {FileName(clip),-30} {travel.magnitude,8:0.00}  " + Direction(travel)
+                    + (Unprepared(clip) ? "   <- not comparable, see below" : ""));
             }
         }
 
@@ -198,6 +199,18 @@ public static class ClipSpeeds
             + "question. One look settles it for every clip at once: put a clip in a strafe "
             + "slot, play, strafe that way, and watch. Once the answer is known, say so here "
             + "and delete this paragraph.");
+
+        if (loose.Count > 0)
+        {
+            report.AppendLine();
+            report.AppendLine(
+                "A row marked 'not comparable' is a file nobody has run Fix Animation Import "
+                + "Settings over yet. Its SPEED is good. Its DIRECTION is measured against a "
+                + "frame that turns with the body, where a filed clip's is measured against one "
+                + "that does not, so a clean sideways step reads as a diagonal by however much "
+                + "the body turns over the clip. Run Fix Animation Import Settings and measure "
+                + "again before reading the angle of any of those.");
+        }
 
         if (anyZero)
         {
@@ -259,6 +272,30 @@ public static class ClipSpeeds
                     loose.Add(clip);
 
         return loose;
+    }
+
+    /// A file nobody has run Fix Animation Import Settings over, which is
+    /// every freshly downloaded one.
+    ///
+    /// Its direction is measured in a DIFFERENT FRAME from an already-filed
+    /// clip's, and the two cannot be compared. A filed clip has Bake Into Pose
+    /// Rotation on, so the body's facing is fixed in the pose and the root's
+    /// travel is read against a frame that does not turn. A fresh file has no
+    /// per-clip settings at all, so the rotation is still being extracted and
+    /// the travel is read against a frame that rotates with the body -- which
+    /// smears a clean sideways step into something diagonal, by however much
+    /// the body turns over the clip.
+    ///
+    /// The order that follows is the opposite of the obvious one. Measuring
+    /// first is quicker, because nothing has to be unbaked and put back. It is
+    /// also meaningless: Fix Animation Import Settings FIRST, then measure.
+    private static bool Unprepared(AnimationClip clip)
+    {
+        ModelImporter importer =
+            AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(clip)) as ModelImporter;
+
+        return importer != null
+            && (importer.clipAnimations == null || importer.clipAnimations.Length == 0);
     }
 
     /// Unity's hidden preview clip, which is not a clip anybody assigns.
