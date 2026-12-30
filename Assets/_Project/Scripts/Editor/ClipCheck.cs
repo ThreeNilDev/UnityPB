@@ -81,6 +81,14 @@ public static class ClipCheck
         overrides.GetOverrides(pairs);
 
         Dictionary<string, AnimationClip> filled = new Dictionary<string, AnimationClip>();
+
+        // Slots overridden with their own stand-in. That is a no-op, and it
+        // has to be told apart from an untouched slot: "you have not started"
+        // and "you did 21 things and none of them counted" are different
+        // problems with different fixes, and the second one looks exactly
+        // like the first from here.
+        List<string> standIns = new List<string>();
+
         foreach (KeyValuePair<AnimationClip, AnimationClip> pair in pairs)
         {
             if (pair.Key == null || pair.Value == null)
@@ -88,16 +96,41 @@ public static class ClipCheck
 
             // An empty clip in a slot is the stand-in, not an assignment.
             if (pair.Value.empty)
+            {
+                if (pair.Value == pair.Key)
+                    standIns.Add(pair.Key.name);
                 continue;
+            }
 
             filled[pair.Key.name] = pair.Value;
         }
+
+        bool problemsFromStandIns = false;
 
         StringBuilder report = new StringBuilder();
         report.AppendLine($"ClipCheck: {filled.Count} of {CharacterBuilder.SlotCount} slots filled.");
         report.AppendLine();
 
+        if (standIns.Count > 0)
+        {
+            report.AppendLine(
+                $"{standIns.Count} slots hold their OWN stand-in clip, which does " +
+                "nothing: Stand_Idle overridden with Stand_Idle leaves the slot as " +
+                "empty as it started.");
+            report.AppendLine(
+                "  The stand-ins live in Assets/_Project/Animation/Slots/ and are " +
+                "named for the slots, so dragging one into the row that bears its " +
+                "name looks right and is a no-op. The clip you want is INSIDE an " +
+                "FBX -- expand the model file in the Project window and take the " +
+                "one with the triangle icon.");
+            report.AppendLine($"  {string.Join(", ", standIns)}");
+            report.AppendLine();
+            problemsFromStandIns = true;
+        }
+
         int problems = 0;
+        if (problemsFromStandIns)
+            problems++;
         HashSet<string> brokenStances = new HashSet<string>();
         HashSet<string> emptyStances = new HashSet<string>();
         HashSet<string> allStances = new HashSet<string>();
@@ -130,7 +163,16 @@ public static class ClipCheck
 
         report.AppendLine();
 
-        if (filled.Count == 0)
+        if (filled.Count == 0 && standIns.Count > 0)
+        {
+            // Not "working as intended": somebody has been in here and every
+            // one of their assignments was a no-op. Saying it is fine would
+            // be the most misleading thing this tool could print.
+            report.AppendLine(
+                "So nothing is assigned after all, and every body still uses " +
+                "PlaceholderPose. Fix the stand-in slots above and run this again.");
+        }
+        else if (filled.Count == 0)
         {
             report.AppendLine(
                 "Nothing assigned, so every body uses PlaceholderPose: the hand-posed " +
