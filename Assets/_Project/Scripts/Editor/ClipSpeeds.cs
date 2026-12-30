@@ -4,8 +4,8 @@ using UnityEditor;
 using UnityEngine;
 
 /*
- * Measures how fast each locomotion clip actually travels, and compares it to
- * the speed the blend tree has it filed under.
+ * Measures how fast each locomotion clip actually travels, and which way, and
+ * compares that to what the blend tree claims.
  *
  * Tools > UnityPB > Measure Clip Speeds.
  *
@@ -29,14 +29,39 @@ using UnityEngine;
  * measure. So each file is unbaked, reimported, measured, and put back,
  * inside a try/finally. Nothing is left changed, and the report says so.
  *
- * Read-only in effect, slow in practice: two reimports per file. It is not
- * something to run on every build, which is why it is a menu item and not
- * part of one.
+ * **It reports direction, and it reports clips that are in no slot yet**, and
+ * both of those were added on 2026-12-30 for the same reason. The project had
+ * just spent two days with a body that walked forward whichever way it moved,
+ * because twelve slots held a forward clip, and the thing that would have
+ * said so in one line is a direction column. A filename is not evidence:
+ * every Mixamo take inside the file is called "mixamo.com", the file name is
+ * whatever the downloader typed, and "Run Forward Left" is a diagonal while
+ * "Strafe Left" is not -- which is a fact about the motion and not about the
+ * words. averageSpeed is a Vector3 and always was; only its magnitude was
+ * being read.
+ *
+ * So the unassigned half exists to be read BEFORE the clips go in slots,
+ * which is the moment the information is worth something. It does not assign
+ * anything and does not suggest a slot by name: it says which way the body
+ * actually travels, in the same vocabulary the slots use, and the decision
+ * stays Chris's -- the same line ClipImport and ClipCheck draw.
+ *
+ * Read-only in effect, slow in practice: two reimports per file that has its
+ * root motion baked. It is not something to run on every build, which is why
+ * it is a menu item and not part of one.
  */
 public static class ClipSpeeds
 {
     private const string OverridePath =
         "Assets/_Project/Animation/CharacterClips.overrideController";
+
+    // Same two folders ClipImport scans, and for the same reason: anything
+    // outside them belongs to a package and is not ours to measure.
+    private static readonly string[] SearchFolders =
+    {
+        "Assets/_Project/Animation",
+        "Assets/_Project/Characters",
+    };
 
     [MenuItem("Tools/UnityPB/Measure Clip Speeds")]
     public static void Measure()
@@ -60,50 +85,89 @@ public static class ClipSpeeds
         List<(string slot, AnimationClip clip, float filed)> rows =
             new List<(string, AnimationClip, float)>();
 
+        // Every clip in a slot, whether or not that slot asserts a speed, so
+        // the unassigned list can leave them out.
+        HashSet<AnimationClip> placed = new HashSet<AnimationClip>();
+
         foreach (KeyValuePair<AnimationClip, AnimationClip> pair in pairs)
         {
             if (pair.Key == null || pair.Value == null || pair.Value.empty)
                 continue;
+
+            placed.Add(pair.Value);
 
             float filed = FiledSpeed(pair.Key.name);
             if (filed > 0f)
                 rows.Add((pair.Key.name, pair.Value, filed));
         }
 
-        if (rows.Count == 0)
+        List<AnimationClip> loose = UnassignedClips(placed);
+
+        if (rows.Count == 0 && loose.Count == 0)
         {
             Debug.Log(
-                "ClipSpeeds: no locomotion slot has a clip in it, so there is nothing whose "
-                + "speed the blend tree is asserting. Idle, jump, fall and the gestures have no "
-                + "filed speed -- they are not placed by velocity.");
+                "ClipSpeeds: no locomotion slot has a clip in it and there are no unassigned "
+                + "clips to look at either. Idle, jump, fall and the gestures have no filed "
+                + "speed -- they are not placed by velocity.");
             return;
         }
 
         // One measurement per FILE, not per slot: a clip lent to four slots is
         // one clip and measuring it four times would reimport it eight times.
-        Dictionary<AnimationClip, float> measured = new Dictionary<AnimationClip, float>();
+        Dictionary<AnimationClip, Vector3> measured = new Dictionary<AnimationClip, Vector3>();
+
         foreach ((string _, AnimationClip clip, float _) in rows)
             if (!measured.ContainsKey(clip))
-                measured[clip] = MeasureTravelSpeed(clip);
+                measured[clip] = MeasureTravel(clip);
+
+        foreach (AnimationClip clip in loose)
+            if (!measured.ContainsKey(clip))
+                measured[clip] = MeasureTravel(clip);
 
         StringBuilder report = new StringBuilder();
-        report.AppendLine("ClipSpeeds: measured travel speed against the blend tree's claim.");
-        report.AppendLine();
-        report.AppendLine($"  {"slot",-22} {"clip",-26} {"filed",7} {"actual",8} {"legs",7}");
+        report.AppendLine("ClipSpeeds: measured travel against the blend tree's claim.");
 
         bool anyZero = false;
-        foreach ((string slot, AnimationClip clip, float filed) in rows)
+
+        if (rows.Count > 0)
         {
-            float actual = measured[clip];
-            if (actual <= 0.01f)
-                anyZero = true;
-
-            string legs = actual <= 0.01f
-                ? "?"
-                : (filed / actual).ToString("0.00") + "x";
-
+            report.AppendLine();
+            report.AppendLine("IN SLOTS");
             report.AppendLine(
-                $"  {slot,-22} {clip.name,-26} {filed,7:0.00} {actual,8:0.00} {legs,7}");
+                $"  {"slot",-22} {"clip",-26} {"filed",7} {"actual",8} {"legs",7}  direction");
+
+            foreach ((string slot, AnimationClip clip, float filed) in rows)
+            {
+                Vector3 travel = measured[clip];
+                float actual = travel.magnitude;
+                if (actual <= 0.01f)
+                    anyZero = true;
+
+                string legs = actual <= 0.01f
+                    ? "?"
+                    : (filed / actual).ToString("0.00") + "x";
+
+                report.AppendLine(
+                    $"  {slot,-22} {clip.name,-26} {filed,7:0.00} {actual,8:0.00} {legs,7}  "
+                    + Direction(travel));
+            }
+        }
+
+        if (loose.Count > 0)
+        {
+            report.AppendLine();
+            report.AppendLine("IN NO SLOT YET");
+            report.AppendLine($"  {"file",-30} {"speed",8}  direction");
+
+            foreach (AnimationClip clip in loose)
+            {
+                Vector3 travel = measured[clip];
+                if (travel.magnitude <= 0.01f)
+                    anyZero = true;
+
+                report.AppendLine(
+                    $"  {FileName(clip),-30} {travel.magnitude,8:0.00}  " + Direction(travel));
+            }
         }
 
         report.AppendLine();
@@ -114,44 +178,153 @@ public static class ClipSpeeds
             + "its own feet and they skate forward, which is what reads as the animation going "
             + "ahead of the movement and snapping back at each loop.");
 
+        report.AppendLine();
+        report.AppendLine(
+            "'direction' is which way the body actually travels in the clip, as an angle from "
+            + "straight ahead: 0 is Forward, +90 Right, 180 Back, -90 Left. It is measured, not "
+            + "read off the file name. A clip 40 degrees off a cardinal is a diagonal and will "
+            + "not sit cleanly in a strafe slot -- the blend tree places a slot at one point on "
+            + "two axes, so a diagonal clip in a Left slot pulls the body's legs forward every "
+            + "time it goes left.");
+
         if (anyZero)
         {
             report.AppendLine();
             report.AppendLine(
-                "A '?' means the clip reported no travel at all even with its root motion "
-                + "unbaked, which means it was downloaded In Place. An In Place clip has no "
-                + "authored speed to match, so its stride is whatever the animator drew and the "
-                + "only fix for slide is the blend position.");
+                "A speed of 0.00 and a direction of 'in place' means the clip reported no travel "
+                + "at all even with its root motion unbaked, which means it was downloaded In "
+                + "Place. An In Place clip has no authored speed to match, so its stride is "
+                + "whatever the animator drew and the only fix for slide is the blend position. "
+                + "It also means its direction cannot be measured here -- there is nothing "
+                + "moving to measure -- so for those the file name is all there is, and the way "
+                + "to check one is to put it in a slot and watch it.");
         }
 
         Debug.Log(report.ToString());
     }
 
+    /// Every animation clip under the search folders that is in no slot.
+    ///
+    /// Model files only, so the generated stand-ins in Animation/Slots are not
+    /// in here -- they are empty by definition and listing twenty-one of them
+    /// would bury the handful of real clips this exists to show.
+    private static List<AnimationClip> UnassignedClips(HashSet<AnimationClip> placed)
+    {
+        List<AnimationClip> loose = new List<AnimationClip>();
+        List<string> folders = new List<string>();
+
+        foreach (string folder in SearchFolders)
+            if (AssetDatabase.IsValidFolder(folder))
+                folders.Add(folder);
+
+        if (folders.Count == 0)
+            return loose;
+
+        List<string> paths = new List<string>();
+        foreach (string guid in AssetDatabase.FindAssets("t:Model", folders.ToArray()))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            if (!string.IsNullOrEmpty(path) && !paths.Contains(path))
+                paths.Add(path);
+        }
+
+        paths.Sort();
+
+        foreach (string path in paths)
+            foreach (Object sub in AssetDatabase.LoadAllAssetsAtPath(path))
+                if (sub is AnimationClip clip && !clip.empty && !placed.Contains(clip))
+                    loose.Add(clip);
+
+        return loose;
+    }
+
+    /// The file a clip came out of, which is what the Project window shows and
+    /// therefore what Chris is looking at. The clip's own name is no use until
+    /// ClipImport has renamed it: every Mixamo take is called "mixamo.com".
+    private static string FileName(AnimationClip clip)
+    {
+        string path = AssetDatabase.GetAssetPath(clip);
+        string file = System.IO.Path.GetFileNameWithoutExtension(path);
+
+        return clip.name == file || string.IsNullOrEmpty(file)
+            ? clip.name
+            : $"{file} [{clip.name}]";
+    }
+
+    /// Which way the clip travels, in the slots' own vocabulary, plus the
+    /// angle it is really at so a diagonal cannot hide inside a cardinal.
+    private static string Direction(Vector3 travel)
+    {
+        Vector2 planar = new Vector2(travel.x, travel.z);
+        if (planar.magnitude <= 0.01f)
+            return "in place";
+
+        // Unity's convention: +z is forward, +x is right, and a clockwise
+        // angle from forward is what the slot names count in.
+        float angle = Mathf.Atan2(planar.x, planar.y) * Mathf.Rad2Deg;
+
+        string nearest = Nearest(angle, out float off);
+        string shape = Mathf.Abs(off) < 22.5f ? nearest : nearest + "-ish, a diagonal";
+
+        return $"{shape} ({angle:0}deg)";
+    }
+
+    /// The cardinal this angle is closest to, and how far off it is.
+    private static string Nearest(float angle, out float off)
+    {
+        string[] names = { "Forward", "Right", "Back", "Left" };
+        float[] angles = { 0f, 90f, 180f, -90f };
+
+        string best = names[0];
+        off = 180f;
+
+        for (int i = 0; i < names.Length; i++)
+        {
+            float delta = Mathf.DeltaAngle(angle, angles[i]);
+            if (Mathf.Abs(delta) < Mathf.Abs(off))
+            {
+                off = delta;
+                best = names[i];
+            }
+        }
+
+        return best;
+    }
+
     /// What the blend tree claims, in m/s, for a slot. Zero for the slots that
     /// are not placed by velocity at all.
     ///
-    /// These mirror CharacterBuilder's own constants. Deliberately a copy
-    /// rather than a reference: they are private there because they define
-    /// the trees, and this is a reader asking "what did you claim", which
-    /// should break loudly if the two ever disagree rather than silently
-    /// track a change.
+    /// These read CharacterBuilder's constants rather than copying them, and
+    /// that is a reversal. They were a deliberate copy, on the argument that a
+    /// reader asking "what did you claim" should break loudly if the two ever
+    /// disagreed. What actually happened is that the constants moved -- the
+    /// walk from 2 to 1.6 and the run from 5 to 4.4, filed under the clips'
+    /// own measured speeds -- and the copy went on reporting the old numbers
+    /// as the tree's claim. Loud, and wrong, which is the worst of both.
+    ///
+    /// The caveat that remains: these are the constants the builder WOULD
+    /// write, not what Character.controller holds. A tree built before a
+    /// constant changed still has the old position in it until the arena is
+    /// rebuilt, and this will not say so. Reading the blend tree itself is
+    /// the honest fix and is a bigger job than this tool is.
     private static float FiledSpeed(string slot)
     {
         if (slot.StartsWith("Stand_Walk"))
-            return 2f;
+            return CharacterBuilder.WalkSpeed;
         if (slot.StartsWith("Stand_Run"))
-            return 5f;
+            return CharacterBuilder.RunSpeed;
         if (slot.StartsWith("Crouch_Walk"))
-            return 3f;
+            return CharacterBuilder.CrouchSpeed;
         if (slot.StartsWith("Prone_Crawl"))
-            return 1.5f;
+            return CharacterBuilder.CrawlSpeed;
 
         return 0f;
     }
 
-    /// How far the clip travels per second, in metres, with its root motion
-    /// readable. Restores the import settings it had to change.
-    private static float MeasureTravelSpeed(AnimationClip clip)
+    /// How far the clip travels per second, in metres, as a vector in the
+    /// clip's own space, with its root motion readable. Restores the import
+    /// settings it had to change.
+    private static Vector3 MeasureTravel(AnimationClip clip)
     {
         string path = AssetDatabase.GetAssetPath(clip);
         ModelImporter importer = AssetImporter.GetAtPath(path) as ModelImporter;
@@ -159,11 +332,17 @@ public static class ClipSpeeds
         // A hand-made .anim has no importer and nothing to unbake; whatever it
         // reports is already the truth.
         if (importer == null)
-            return clip.averageSpeed.magnitude;
+            return clip.averageSpeed;
 
         ModelImporterClipAnimation[] clips = importer.clipAnimations;
+
+        // An empty clipAnimations is a file nobody has set per-clip settings
+        // on, which means nothing is baked and the travel is already readable.
+        // That is the state every freshly downloaded FBX is in, and it is why
+        // this can be run before Fix Animation Import Settings as well as
+        // after it.
         if (clips == null || clips.Length == 0)
-            return clip.averageSpeed.magnitude;
+            return clip.averageSpeed;
 
         ModelImporterClipAnimation match = null;
         foreach (ModelImporterClipAnimation candidate in clips)
@@ -174,7 +353,7 @@ public static class ClipSpeeds
             }
 
         if (match == null || !match.lockRootPositionXZ)
-            return clip.averageSpeed.magnitude;
+            return clip.averageSpeed;
 
         try
         {
@@ -184,7 +363,7 @@ public static class ClipSpeeds
 
             // Reload: the clip object this was handed is the old import.
             AnimationClip fresh = Reload(path, clip.name);
-            return fresh != null ? fresh.averageSpeed.magnitude : 0f;
+            return fresh != null ? fresh.averageSpeed : Vector3.zero;
         }
         finally
         {
