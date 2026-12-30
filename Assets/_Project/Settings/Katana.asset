@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::WeaponData
   kind: 1
   thirdPerson: 1
+  animationSet: {fileID: 22100000, guid: efc214f497a9b9e488affbcdbb8ffa8c, type: 2}
   muzzleVelocity: 60
   shotsPerSecond: 8
   gravity: -9.81

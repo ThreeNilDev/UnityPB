@@ -954,6 +954,25 @@ public static class CharacterBuilder
 
     public const string SpeedsPath = AnimDir + "/CharacterClips.speeds.txt";
 
+    /// Where the measurements for one set of clips live: beside the set, and
+    /// named after it.
+    ///
+    /// **A variant needs its own file because it needs its own TREE.** The
+    /// rate a blend tree child plays at is stored in the AnimatorController,
+    /// not in the override set that wraps it -- so two sets sharing one
+    /// controller necessarily play every clip at the same rate, whatever
+    /// clips are in them. The sword walk travels 0.96 m/s against the base
+    /// walk's 1.60, so sharing the base's rates would leave a swordsman's
+    /// legs cycling at 60% of the ground he covers. Hence a controller per
+    /// set, and a measurement file per controller.
+    public static string SpeedsPathFor(string overridePath) =>
+        System.IO.Path.ChangeExtension(overridePath, null) + ".speeds.txt";
+
+    /// The sword set's own tree. Same states, same transitions, same
+    /// parameters as the base -- only the per-child playback rates differ,
+    /// which is the whole reason it is a second asset.
+    public const string SwordControllerPath = AnimDir + "/Character_Sword.controller";
+
     /// The locomotion set worn while a great sword is out. Generated from
     /// the base set; see MakeVariant.
     public const string SwordOverridePath =
@@ -1015,15 +1034,15 @@ public static class CharacterBuilder
     }
 
     /// The measurement file, as slot -> (clip identity, metres per second).
-    private static Dictionary<string, (string, float)> LoadSpeeds()
+    private static Dictionary<string, (string, float)> LoadSpeeds(string path)
     {
         Dictionary<string, (string, float)> found =
             new Dictionary<string, (string, float)>();
 
-        if (!System.IO.File.Exists(SpeedsPath))
+        if (!System.IO.File.Exists(path))
             return found;
 
-        foreach (string line in System.IO.File.ReadAllLines(SpeedsPath))
+        foreach (string line in System.IO.File.ReadAllLines(path))
         {
             string text = line.Trim();
             if (text.Length == 0 || text.StartsWith("#"))
@@ -1069,18 +1088,12 @@ public static class CharacterBuilder
             if (pair.Key != null && pair.Value != null && !pair.Value.empty)
                 inSlot[pair.Key.name] = ClipIdentity(pair.Value);
 
-        speeds = LoadSpeeds();
+        speeds = LoadSpeeds(SpeedsPath);
         strideNotes.Clear();
 
         AvatarMask mask = MakeUpperBodyMask();
-        AnimatorController controller = MakeController(clips, mask);
-
-        if (strideNotes.Count > 0)
-            Debug.LogWarning(
-                $"CharacterBuilder: {strideNotes.Count} locomotion slot(s) play at their clip's "
-                + "own pace rather than the pace their blend position promises, so the feet will "
-                + "slide there by however far apart the two are. Run Tools > UnityPB > Measure "
-                + "Clip Speeds and rebuild.\n  " + string.Join("\n  ", strideNotes));
+        AnimatorController controller = MakeController(clips, mask, ControllerPath);
+        ReportStrides("the base set");
 
         if (overrides == null)
         {
@@ -1103,9 +1116,91 @@ public static class CharacterBuilder
             ? $"CharacterBuilder: no clips assigned yet, so bodies use the placeholder pose. Drop clips into {OverridePath} to animate them."
             : $"CharacterBuilder: kept {filled} assigned clip(s) in {OverridePath}.");
 
-        MakeVariant(controller, assigned, SwordOverridePath, "CharacterClips_Sword");
+        MakeSwordVariant(clips, mask, assigned);
 
         return overrides;
+    }
+
+    /// The sword set, its own tree, and the rates that tree plays at.
+    ///
+    /// **Three steps, and the order of them is the whole point.** What the
+    /// variant holds has to be read BEFORE its controller is replaced, the
+    /// rates have to be known BEFORE its tree is built, and the tree has to
+    /// exist before the set can be pointed at it. Read, build, write.
+    private static void MakeSwordVariant(
+        Dictionary<string, AnimationClip> clips,
+        AvatarMask mask,
+        List<KeyValuePair<AnimationClip, AnimationClip>> baseAssigned)
+    {
+        Dictionary<string, AnimationClip> baseline = Assignments(baseAssigned);
+        Dictionary<string, AnimationClip> own = VariantOwn(SwordOverridePath, baseline);
+
+        // What this set has in each slot: the base everywhere it was copied,
+        // its own clip everywhere it was not. The rates are computed from
+        // THIS, which is the difference between a swordsman whose legs keep
+        // up and one whose legs are the base set's.
+        inSlot.Clear();
+        foreach (KeyValuePair<string, AnimationClip> pair in baseline)
+            inSlot[pair.Key] = ClipIdentity(pair.Value);
+        foreach (KeyValuePair<string, AnimationClip> pair in own)
+            inSlot[pair.Key] = ClipIdentity(pair.Value);
+
+        speeds = LoadSpeeds(SpeedsPathFor(SwordOverridePath));
+        strideNotes.Clear();
+
+        AnimatorController tree = MakeController(clips, mask, SwordControllerPath);
+        ReportStrides("CharacterClips_Sword");
+
+        MakeVariant(tree, baseline, own, SwordOverridePath, "CharacterClips_Sword");
+    }
+
+    /// Which slots a variant filled for itself, as against which it merely
+    /// inherited from the base.
+    ///
+    /// Read before the controller underneath is swapped: an override
+    /// controller with no controller reports no overrides at all.
+    private static Dictionary<string, AnimationClip> VariantOwn(
+        string path, Dictionary<string, AnimationClip> baseline)
+    {
+        Dictionary<string, AnimationClip> own = new Dictionary<string, AnimationClip>();
+
+        AnimatorOverrideController variant =
+            AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(path);
+        if (variant == null || variant.runtimeAnimatorController == null)
+            return own;
+
+        List<KeyValuePair<AnimationClip, AnimationClip>> had =
+            new List<KeyValuePair<AnimationClip, AnimationClip>>();
+        variant.GetOverrides(had);
+
+        foreach (KeyValuePair<AnimationClip, AnimationClip> pair in had)
+        {
+            if (pair.Key == null || pair.Value == null || pair.Value.empty)
+                continue;
+
+            baseline.TryGetValue(pair.Key.name, out AnimationClip fromBase);
+            if (pair.Value != fromBase)
+                own[pair.Key.name] = pair.Value;
+        }
+
+        return own;
+    }
+
+    /// Says which slots of the set just built play at their clip's own pace
+    /// rather than the pace their blend position promises. Named, because a
+    /// silent 1.0 is how the crouch-speed bug lasted a fortnight -- and the
+    /// set is named too, since there are two of them now and "Stand_WalkForward
+    /// was never measured" means different work depending on which.
+    private static void ReportStrides(string label)
+    {
+        if (strideNotes.Count == 0)
+            return;
+
+        Debug.LogWarning(
+            $"CharacterBuilder: in {label}, {strideNotes.Count} locomotion slot(s) play at "
+            + "their clip's own pace rather than the pace their blend position promises, so the "
+            + "feet will slide there by however far apart the two are. Run Tools > UnityPB > "
+            + "Measure Clip Speeds and rebuild.\n  " + string.Join("\n  ", strideNotes));
     }
 
     /// A second set of clips for a weapon that stands differently.
@@ -1133,34 +1228,13 @@ public static class CharacterBuilder
     /// what was asked for anyway.
     private static AnimatorOverrideController MakeVariant(
         AnimatorController controller,
-        List<KeyValuePair<AnimationClip, AnimationClip>> baseAssigned,
+        Dictionary<string, AnimationClip> baseline,
+        Dictionary<string, AnimationClip> own,
         string path,
         string label)
     {
-        Dictionary<string, AnimationClip> baseline = Assignments(baseAssigned);
-
         AnimatorOverrideController variant =
             AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(path);
-
-        // Read before the controller underneath is swapped: an override
-        // controller with no controller reports no overrides at all.
-        Dictionary<string, AnimationClip> own = new Dictionary<string, AnimationClip>();
-        if (variant != null && variant.runtimeAnimatorController != null)
-        {
-            List<KeyValuePair<AnimationClip, AnimationClip>> had =
-                new List<KeyValuePair<AnimationClip, AnimationClip>>();
-            variant.GetOverrides(had);
-
-            foreach (KeyValuePair<AnimationClip, AnimationClip> pair in had)
-            {
-                if (pair.Key == null || pair.Value == null || pair.Value.empty)
-                    continue;
-
-                baseline.TryGetValue(pair.Key.name, out AnimationClip fromBase);
-                if (pair.Value != fromBase)
-                    own[pair.Key.name] = pair.Value;
-            }
-        }
 
         if (variant == null)
         {
@@ -1247,10 +1321,11 @@ public static class CharacterBuilder
         return mask;
     }
 
-    private static AnimatorController MakeController(Dictionary<string, AnimationClip> c, AvatarMask mask)
+    private static AnimatorController MakeController(
+        Dictionary<string, AnimationClip> c, AvatarMask mask, string path)
     {
-        AssetDatabase.DeleteAsset(ControllerPath);
-        AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
+        AssetDatabase.DeleteAsset(path);
+        AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPath(path);
 
         controller.AddParameter("MoveX", AnimatorControllerParameterType.Float);
         controller.AddParameter("MoveZ", AnimatorControllerParameterType.Float);

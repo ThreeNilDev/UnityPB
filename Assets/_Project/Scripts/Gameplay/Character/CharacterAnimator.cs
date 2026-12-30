@@ -199,9 +199,14 @@ public class CharacterAnimator : MonoBehaviour
     /// the lean is different. The weapon names a whole set instead, and a
     /// third weapon with a stance of its own costs an asset and no code here.
     ///
-    /// **Both sets wrap the same AnimatorController**, which is what makes
-    /// the swap cheap: the states, the transitions and the parameters are one
-    /// object shared by both, and only the clips hanging in the slots differ.
+    /// **Each set has a controller of its own, and that is not duplication.**
+    /// A blend tree child's playback RATE lives in the controller, not in the
+    /// override set that wraps it -- so two sets sharing one controller play
+    /// every clip at the same rate whatever clips are in them, and the sword
+    /// walk travels 0.96 m/s against the gun walk's 1.60. Sharing would have
+    /// left a swordsman's legs cycling at 60% of the ground he covers. The two
+    /// are generated from one method, so the states, the transitions and the
+    /// parameters are identical and the swap still preserves the pose.
     private void ApplyWeaponClips()
     {
         if (animator == null || !UsingClips)

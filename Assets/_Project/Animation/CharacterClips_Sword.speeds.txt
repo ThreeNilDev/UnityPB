@@ -1,0 +1,26 @@
+# Measured by Tools > UnityPB > Measure Clip Speeds.
+# The clip set CharacterClips_Sword.
+# slot <tab> clip guid:localid <tab> metres per second.
+# CharacterBuilder reads this to set each blend tree child's
+# playback rate. Re-measure after changing a clip, then rebuild:
+# a line whose clip no longer matches the slot is ignored, and
+# the build says which.
+Prone_CrawlBack	cee229c1df49e6947930ca7cfe825eeb:-203655887218126122	0.981
+Prone_CrawlForward	cee229c1df49e6947930ca7cfe825eeb:-203655887218126122	0.981
+Crouch_WalkRight	ff65e6c469bb28a49893d2f22873c762:-203655887218126122	3.097
+Crouch_WalkLeft	0342baf01b3d7d54c8d1c944e33b14c7:-203655887218126122	2.312
+Crouch_WalkBack	cee229c1df49e6947930ca7cfe825eeb:-203655887218126122	0.981
+Crouch_WalkForward	cee229c1df49e6947930ca7cfe825eeb:-203655887218126122	0.981
+Stand_RunRight	eaa900032ae5664419a099b551b83bb2:-203655887218126122	1.733
+Stand_RunLeft	6bf47df526ec0b9409f0e35c9fb79d1a:-203655887218126122	4.446
+Stand_RunBack	58a79ac61914b004797603c5d6f49f7f:-203655887218126122	4.340
+Stand_RunForward	7d51f593f0b54674f935c4b13845ca21:-203655887218126122	3.470
+Stand_WalkRight	0db82aa2986fa5f4590ba00bf637a883:-203655887218126122	1.878
+Stand_WalkLeft	3c42503484d190e43a0749007c9cf728:-203655887218126122	1.275
+Stand_WalkBack	afe02fb2edf74024093707387d4e7709:-203655887218126122	1.772
+Stand_WalkForward	8333a7939106ac74db18c46812d01060:-203655887218126122	0.960
+#
+# Seeded by hand from the 2026-12-30 measurement, so a rebuild applies the
+# sword rates without waiting on a second Measure pass. Run Tools > UnityPB >
+# Measure Clip Speeds to replace it; every row but the two sword ones is the
+# base set's, because every other slot in this set is the base's clip.

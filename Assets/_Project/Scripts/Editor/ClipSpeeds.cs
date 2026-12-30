@@ -79,47 +79,90 @@ public static class ClipSpeeds
         "Assets/_Project/Characters",
     };
 
+    /// Every set of clips a body can wear.
+    ///
+    /// **Each is measured separately and written separately**, because each
+    /// has a tree of its own. A blend tree child's playback rate lives in the
+    /// AnimatorController, so the base set and the sword set cannot share one
+    /// controller and still play their own clips at their own rates. One
+    /// measurement file per set, named after the set.
+    private static readonly string[] SetPaths =
+    {
+        OverridePath,
+        CharacterBuilder.SwordOverridePath,
+    };
+
+    /// One set: where it lives, what it is called, and the slots in it whose
+    /// blend position asserts a speed.
+    private class ClipSet
+    {
+        public string Path;
+        public string Label;
+        public readonly List<(string slot, AnimationClip clip, float filed)> Rows =
+            new List<(string, AnimationClip, float)>();
+    }
+
     [MenuItem("Tools/UnityPB/Measure Clip Speeds")]
     public static void Measure()
     {
-        AnimatorOverrideController overrides =
-            AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(OverridePath);
+        List<ClipSet> sets = new List<ClipSet>();
 
-        if (overrides == null || overrides.runtimeAnimatorController == null)
-        {
-            Debug.LogWarning(
-                $"ClipSpeeds: no usable override controller at {OverridePath}. " +
-                "Build the TestArena once to generate it.");
-            return;
-        }
-
-        List<KeyValuePair<AnimationClip, AnimationClip>> pairs =
-            new List<KeyValuePair<AnimationClip, AnimationClip>>();
-        overrides.GetOverrides(pairs);
-
-        // Slot -> clip, for the slots whose speed the blend tree asserts.
-        List<(string slot, AnimationClip clip, float filed)> rows =
-            new List<(string, AnimationClip, float)>();
-
-        // Every clip in a slot, whether or not that slot asserts a speed, so
-        // the unassigned list can leave them out.
+        // Every clip in a slot of ANY set, whether or not that slot asserts a
+        // speed, so the unassigned list can leave them out. A clip filed in
+        // the sword set is filed.
         HashSet<AnimationClip> placed = new HashSet<AnimationClip>();
 
-        foreach (KeyValuePair<AnimationClip, AnimationClip> pair in pairs)
+        foreach (string path in SetPaths)
         {
-            if (pair.Key == null || pair.Value == null || pair.Value.empty)
-                continue;
+            AnimatorOverrideController overrides =
+                AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(path);
 
-            placed.Add(pair.Value);
+            if (overrides == null || overrides.runtimeAnimatorController == null)
+            {
+                // The base set is the one that has to be there: without it
+                // nothing has been built and there is nothing to measure. A
+                // variant that does not exist yet is simply not a set.
+                if (path != OverridePath)
+                    continue;
 
-            float filed = FiledSpeed(pair.Key.name);
-            if (filed > 0f)
-                rows.Add((pair.Key.name, pair.Value, filed));
+                Debug.LogWarning(
+                    $"ClipSpeeds: no usable override controller at {OverridePath}. " +
+                    "Build the TestArena once to generate it.");
+                return;
+            }
+
+            List<KeyValuePair<AnimationClip, AnimationClip>> pairs =
+                new List<KeyValuePair<AnimationClip, AnimationClip>>();
+            overrides.GetOverrides(pairs);
+
+            ClipSet set = new ClipSet
+            {
+                Path = path,
+                Label = System.IO.Path.GetFileNameWithoutExtension(path),
+            };
+
+            foreach (KeyValuePair<AnimationClip, AnimationClip> pair in pairs)
+            {
+                if (pair.Key == null || pair.Value == null || pair.Value.empty)
+                    continue;
+
+                placed.Add(pair.Value);
+
+                float filed = FiledSpeed(pair.Key.name);
+                if (filed > 0f)
+                    set.Rows.Add((pair.Key.name, pair.Value, filed));
+            }
+
+            sets.Add(set);
         }
+
+        int rows = 0;
+        foreach (ClipSet set in sets)
+            rows += set.Rows.Count;
 
         List<AnimationClip> loose = UnassignedClips(placed);
 
-        if (rows.Count == 0 && loose.Count == 0)
+        if (rows == 0 && loose.Count == 0)
         {
             Debug.Log(
                 "ClipSpeeds: no locomotion slot has a clip in it and there are no unassigned "
@@ -132,9 +175,10 @@ public static class ClipSpeeds
         // one clip and measuring it four times would reimport it eight times.
         Dictionary<AnimationClip, Vector3> measured = new Dictionary<AnimationClip, Vector3>();
 
-        foreach ((string _, AnimationClip clip, float _) in rows)
-            if (!measured.ContainsKey(clip))
-                measured[clip] = MeasureTravel(clip);
+        foreach (ClipSet set in sets)
+            foreach ((string _, AnimationClip clip, float _) in set.Rows)
+                if (!measured.ContainsKey(clip))
+                    measured[clip] = MeasureTravel(clip);
 
         foreach (AnimationClip clip in loose)
             if (!measured.ContainsKey(clip))
@@ -145,14 +189,17 @@ public static class ClipSpeeds
 
         bool anyZero = false;
 
-        if (rows.Count > 0)
+        foreach (ClipSet set in sets)
         {
+            if (set.Rows.Count == 0)
+                continue;
+
             report.AppendLine();
-            report.AppendLine("IN SLOTS");
+            report.AppendLine($"IN SLOTS -- {set.Label}");
             report.AppendLine(
                 $"  {"slot",-22} {"clip",-26} {"filed",7} {"actual",8} {"legs",7}  direction");
 
-            foreach ((string slot, AnimationClip clip, float filed) in rows)
+            foreach ((string slot, AnimationClip clip, float filed) in set.Rows)
             {
                 Vector3 travel = measured[clip];
                 float actual = travel.magnitude;
@@ -240,7 +287,8 @@ public static class ClipSpeeds
                 + "to check one is to put it in a slot and watch it.");
         }
 
-        WriteSpeeds(rows, loose, measured, report);
+        foreach (ClipSet set in sets)
+            WriteSpeeds(set, set.Path == OverridePath ? loose : null, measured, report);
 
         Debug.Log(report.ToString());
     }
@@ -260,14 +308,17 @@ public static class ClipSpeeds
     /// nothing kept. Commented, because the builder must not mistake a loose
     /// clip for a slot, and because a comment is still a diff.
     private static void WriteSpeeds(
-        List<(string slot, AnimationClip clip, float filed)> rows,
+        ClipSet set,
         List<AnimationClip> loose,
         Dictionary<AnimationClip, Vector3> measured,
         StringBuilder report)
     {
+        string path = CharacterBuilder.SpeedsPathFor(set.Path);
+
         List<string> lines = new List<string>
         {
             "# Measured by Tools > UnityPB > Measure Clip Speeds.",
+            "# The clip set " + set.Label + ".",
             "# slot <tab> clip guid:localid <tab> metres per second.",
             "# CharacterBuilder reads this to set each blend tree child's",
             "# playback rate. Re-measure after changing a clip, then rebuild:",
@@ -275,16 +326,16 @@ public static class ClipSpeeds
             "# the build says which.",
         };
 
-        foreach ((string slot, AnimationClip clip, float _) in rows)
+        foreach ((string slot, AnimationClip clip, float _) in set.Rows)
             lines.Add(string.Format(
                 System.Globalization.CultureInfo.InvariantCulture,
                 "{0}\t{1}\t{2:0.000}",
                 slot, CharacterBuilder.ClipIdentity(clip), measured[clip].magnitude));
 
-        if (loose.Count > 0)
+        if (loose != null && loose.Count > 0)
         {
             lines.Add("#");
-            lines.Add("# In no slot. Speed, then which way the body travels.");
+            lines.Add("# In no slot, in any set. Speed, then which way the body travels.");
             lines.Add("# Near 1.60 m/s is the walk ring, near 4.40 the run ring;");
             lines.Add("# -90 degrees is a Left slot and +90 a Right one.");
 
@@ -295,12 +346,12 @@ public static class ClipSpeeds
                     FileName(clip), measured[clip].magnitude, Direction(measured[clip])));
         }
 
-        System.IO.File.WriteAllLines(CharacterBuilder.SpeedsPath, lines);
-        AssetDatabase.ImportAsset(CharacterBuilder.SpeedsPath);
+        System.IO.File.WriteAllLines(path, lines);
+        AssetDatabase.ImportAsset(path);
 
         report.AppendLine();
         report.AppendLine(
-            $"Written to {CharacterBuilder.SpeedsPath}. REBUILD BOTH ARENAS to pick it up -- "
+            $"Written to {path}. REBUILD BOTH ARENAS to pick it up -- "
             + "the blend tree is where these numbers are spent, and it is generated.");
     }
 
