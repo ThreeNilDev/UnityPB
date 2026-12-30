@@ -25,15 +25,25 @@ public class TouchHoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHan
 
     [SerializeField] private Color heldColour = new Color(1f, 1f, 1f, 0.65f);
 
+    [Tooltip("The least time a tap reports itself held for, in seconds. 0 means the finger decides, which is what fire and crouch want. Jump sets it, because a variable jump height measured from how long the button is held is unreachable with a screen button otherwise -- see MoveTuning.TouchJumpHold.")]
+    [SerializeField] private float minimumHold;
+
     private Color idleColour = Color.white;
     private int pressedFrame = -1;
     private int pointer = NoPointer;
+    private bool pressed;
+    private float holdUntil;
 
     // No real pointer id can collide with this. Mouse buttons are negative
     // and touches count up from zero.
     private const int NoPointer = int.MinValue;
 
-    public bool Held { get; private set; }
+    /// Held by a finger, or still inside the minimum hold a tap bought.
+    ///
+    /// Unscaled time, unlike the rest of the project: this is input rather
+    /// than simulation, and nothing here should ever depend on a timescale if
+    /// one is introduced. Nothing changes timescale today.
+    public bool Held => pressed || Time.unscaledTime < holdUntil;
 
     /// The press edge, for callers that want the moment and not the state.
     /// Compared by frame rather than cleared by a consumer, so the order the
@@ -52,7 +62,8 @@ public class TouchHoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHan
         if (Held)
             return;
 
-        Held = true;
+        pressed = true;
+        holdUntil = Time.unscaledTime + minimumHold;
         pointer = e.pointerId;
         pressedFrame = Time.frameCount;
         if (tint != null)
@@ -68,12 +79,23 @@ public class TouchHoldButton : MonoBehaviour, IPointerDownHandler, IPointerUpHan
     }
 
     // Never leave the trigger stuck down because the button was switched off.
-    private void OnDisable() => Release();
+    // This one also throws away the minimum hold, which Release deliberately
+    // keeps: a button that is switched off mid-tap must report nothing at all,
+    // where a finger lifting mid-tap is the case the minimum exists for.
+    private void OnDisable()
+    {
+        Release();
+        holdUntil = 0f;
+    }
 
     private void Release()
     {
-        Held = false;
+        pressed = false;
         pointer = NoPointer;
+
+        // The tint follows the finger, not Held: a button that still reads as
+        // held because of the minimum should still LOOK released, or a tap
+        // leaves it lit for a third of a second after the finger has gone.
         if (tint != null)
             tint.color = idleColour;
     }

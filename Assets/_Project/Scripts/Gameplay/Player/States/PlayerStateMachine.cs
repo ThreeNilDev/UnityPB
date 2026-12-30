@@ -53,6 +53,11 @@ public class PlayerStateMachine : MonoBehaviour
     public bool StanceButtonHeld { get; private set; }
     public bool JumpPressed { get; private set; }
 
+    /// The jump button right now, as against the press edge. The jump height
+    /// is variable, so the state needs the level as well as the edge -- the
+    /// same pair the stance button has carried all along.
+    public bool JumpHeld { get; private set; }
+
     private IPlayerState current;
 
     public void SetMoveIntent(Vector2 intent) => MoveIntent = intent;
@@ -69,10 +74,15 @@ public class PlayerStateMachine : MonoBehaviour
     /// Latched the same way as the stance button: the reader runs in Update
     /// and so does this, in no fixed order, so a press read after the state
     /// has already ticked would otherwise be lost. Cleared after the tick.
-    public void SetJumpButton(bool pressed)
+    ///
+    /// The held half is NOT latched, because it is a level and not an event:
+    /// latching it would mean a frame in which the button went down and up
+    /// reported held for ever.
+    public void SetJumpButton(bool pressed, bool held)
     {
         if (pressed)
             JumpPressed = true;
+        JumpHeld = held;
     }
 
     private void Awake()

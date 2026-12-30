@@ -15,6 +15,9 @@ public class PlayerMovement : MonoBehaviour
     [Tooltip("Gravity while going down, m/s per second. About 1.7x the rise. Applies to every descent, not just the back half of a jump -- stepping off a ledge should feel the same as coming down from one.")]
     [SerializeField] private float fallGravity = MoveTuning.FallGravity;
 
+    [Tooltip("Gravity while going up with jump already released, m/s per second. This is what makes the height variable: let go early and the rise is cut short. A third gravity rather than a velocity cut, because a velocity cut is a corner and is not available over the wire at all -- see MoveTuning.CutGravity.")]
+    [SerializeField] private float cutGravity = MoveTuning.CutGravity;
+
     [Tooltip("How long after walking off an edge a jump still counts.")]
     [SerializeField] private float coyoteTime = 0.12f;
 
@@ -49,6 +52,15 @@ public class PlayerMovement : MonoBehaviour
 
     private float groundedUntil;
     private float jumpQueuedUntil;
+    private bool jumpHeld;
+
+    /// Whether the rise currently in progress may be cut short by letting go.
+    ///
+    /// It exists to keep the teleport out of this. A blink hands the body an
+    /// upward velocity through Launch, and nobody is holding jump when that
+    /// happens, so without the flag every upward blink would be cut to a third
+    /// of its height by a button the player had no reason to be touching.
+    private bool jumpCuttable;
     private bool airborne;
     private float peakY;
 
@@ -111,6 +123,11 @@ public class PlayerMovement : MonoBehaviour
         verticalVelocity = velocity.y;
         planarVelocity = new Vector3(velocity.x, 0f, velocity.z);
 
+        // Not cuttable: this rise is not a jump and nobody is holding a button
+        // for it. Without this an upward blink would be cut to a third of its
+        // height by the jump button simply not being pressed.
+        jumpCuttable = false;
+
         // `airborne` is deliberately left as CancelFall left it, false. Set it
         // true here and TrackFall would not re-initialise peakY on the next
         // frame, so the height the blink lifted you would be measured as a
@@ -120,6 +137,23 @@ public class PlayerMovement : MonoBehaviour
         // already cleared the coyote window, so there is no free second jump
         // waiting either.
     }
+
+    /// Which gravity applies this frame.
+    ///
+    /// Rising counts as rising whether the body got there by jumping or by
+    /// being thrown, but only a JUMP may be cut: see jumpCuttable.
+    private float Gravity()
+    {
+        if (verticalVelocity <= 0f)
+            return fallGravity;
+
+        return jumpCuttable && !jumpHeld ? cutGravity : riseGravity;
+    }
+
+    /// Whether the jump button is down right now, as against the press edge
+    /// RequestJump takes. Pushed every frame by whatever is driving the body;
+    /// a body nothing tells, a bot say, simply never jumps.
+    public void SetJumpHeld(bool held) => jumpHeld = held;
 
     public void SetRadius(float radius) => controller.radius = radius;
     public void SetMoveInput(Vector2 input) => moveInput = Vector2.ClampMagnitude(input, 1f);
@@ -201,19 +235,19 @@ public class PlayerMovement : MonoBehaviour
             verticalVelocity = jumpSpeed * abilityJumpScale;
             jumpQueuedUntil = 0f;
             groundedUntil = 0f;
+            jumpCuttable = true;
         }
 
-        // Up at one rate, down at another. The branch is on the velocity and
-        // not on `airborne`, because the apex is the moment the arc changes
-        // and `airborne` is true either side of it. At exactly zero it takes
-        // the fall rate, which is the apex itself and is where you want the
-        // heavier of the two to start.
+        // Up at one of two rates, down at a third. The branch is on the
+        // velocity and not on `airborne`, because the apex is the moment the
+        // arc changes and `airborne` is true either side of it. At exactly
+        // zero it takes the fall rate, which is the apex itself and is where
+        // the heaviest of them should start.
         //
         // It reads AFTER the jump has been applied above, so the take-off
-        // tick is unambiguously a rise. That ordering is the whole of why
-        // this is one line and not a state machine.
-        verticalVelocity += (verticalVelocity > 0f ? riseGravity : fallGravity)
-            * Time.deltaTime;
+        // frame is unambiguously a rise. That ordering is the whole of why
+        // this is a few lines and not a state machine.
+        verticalVelocity += Gravity() * Time.deltaTime;
 
         // Where the body is trying to get to, and then the part that makes it
         // feel like a body: it travels toward that rather than arriving at it.

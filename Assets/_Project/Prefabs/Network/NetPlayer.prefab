@@ -4952,6 +4952,7 @@ MonoBehaviour:
   jumpImpulse: 8.5
   riseGravity: -28
   fallGravity: -48
+  cutGravity: -72
   groundAcceleration: 60
   groundFriction: 50
   airAcceleration: 12

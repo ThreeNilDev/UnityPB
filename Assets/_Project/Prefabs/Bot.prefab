@@ -4162,6 +4162,7 @@ MonoBehaviour:
   moveSpeed: 5
   riseGravity: -28
   fallGravity: -48
+  cutGravity: -72
   coverMoveSharpness: 12
   jumpSpeed: 8.5
   coyoteTime: 0.12

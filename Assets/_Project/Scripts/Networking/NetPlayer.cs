@@ -30,6 +30,9 @@ public class NetPlayer : NetworkBehaviour
     [Tooltip("Gravity while going down, m/s per second. Must match PlayerMovement's fallGravity.")]
     [SerializeField] private float fallGravity = MoveTuning.FallGravity;
 
+    [Tooltip("Gravity while going up with jump already released, m/s per second. Must match PlayerMovement's cutGravity.")]
+    [SerializeField] private float cutGravity = MoveTuning.CutGravity;
+
     [Header("Acceleration")]
     [Tooltip("How fast the body picks up speed on the ground, m/s per second. Must match PlayerMovement's, or the two bodies accelerate differently.")]
     [SerializeField] private float groundAcceleration = MoveTuning.GroundAcceleration;
@@ -124,6 +127,21 @@ public class NetPlayer : NetworkBehaviour
     /// on the wire at all: a katana does not fire, so which weapon is out
     /// changes what a tick does.
     [Networked] private int HeldWeapon { get; set; }
+
+    /// Whether the rise in progress may be cut short by letting go of jump.
+    ///
+    /// [Networked] and not a plain field, because unlike pendingJump this one
+    /// has to live for the whole rise -- fifteen ticks or so -- rather than
+    /// being spent inside the tick that set it. It cannot be derived from the
+    /// input either: "did THIS rise start with the jump button" is a fact
+    /// about a past tick, and a client re-simulating would have no way to work
+    /// it out from the present one.
+    ///
+    /// What it is for is keeping the teleport out of the cut. A blink hands
+    /// the body an upward velocity and nobody is holding jump when it lands,
+    /// so without this every upward blink would be cut to a fraction of its
+    /// height by a button the player had no reason to be touching.
+    [Networked] private bool JumpCuttable { get; set; }
 
     public static NetPlayer Local { get; private set; }
 
@@ -302,7 +320,10 @@ public class NetPlayer : NetworkBehaviour
             slots.Select(HeldWeapon);
 
         if (input.Buttons.WasPressed(PreviousButtons, NetButton.Jump) && grounded)
+        {
             jump = jumpImpulse * abilityJumpScale;
+            JumpCuttable = true;
+        }
 
         // An ability's kick wins over the jump button rather than adding to
         // it. Both are "how fast upward does this tick start", and summing
@@ -315,17 +336,21 @@ public class NetPlayer : NetworkBehaviour
             pendingJump = 0f;
         }
 
-        // Up at one rate, down at another, chosen fresh every tick. Derived
-        // state: a function of this tick's jump and of a velocity that is
-        // rolled back with the rest of the KCC, so a re-simulated tick picks
-        // the same one.
+        // Up at one of two rates, down at a third, chosen fresh every tick.
+        // Everything it reads is either this tick's input or state that rolls
+        // back with the KCC, so a re-simulated tick picks the same one.
         //
-        // `jump > 0f` has to be in it. RealVelocity is measured from the LAST
-        // move, so on the tick a jump is applied it still reads zero or
-        // negative, and the take-off tick would get the fall rate -- one tick
-        // of the wrong gravity on the one tick that decides the height.
-        kcc.SetGravity(jump > 0f || kcc.RealVelocity.y > 0f
-            ? riseGravity
+        // `jump > 0f` has to be in the rising test. RealVelocity is measured
+        // from the LAST move, so on the tick a jump is applied it still reads
+        // zero or negative, and the take-off tick would get the fall rate --
+        // one tick of the wrong gravity on the one tick that decides the
+        // height. It is also why the cut cannot bite on the take-off tick,
+        // which is correct: you cannot have let go of a button you are in the
+        // act of pressing.
+        bool rising = jump > 0f || kcc.RealVelocity.y > 0f;
+        bool cutting = JumpCuttable && !input.Buttons.IsSet(NetButton.Jump);
+        kcc.SetGravity(rising
+            ? (cutting ? cutGravity : riseGravity)
             : fallGravity);
 
         kcc.Move(velocity, jump);
@@ -371,6 +396,13 @@ public class NetPlayer : NetworkBehaviour
     public void Launch(Vector3 velocity)
     {
         PlanarVelocity = new Vector3(velocity.x, 0f, velocity.z);
+
+        // An ability threw the body; that rise is not a jump and must not be
+        // cut by jump being unpressed. Cleared here rather than where the
+        // impulse is spent, so that it happens for EVERY launch and not only
+        // an upward one -- PlayerMovement.Launch clears it unconditionally and
+        // the two bodies have to agree about this as about everything else.
+        JumpCuttable = false;
 
         // Max as belt and braces, not as the decision: TeleportAbility
         // already refuses to hand out a downward exit, precisely so that

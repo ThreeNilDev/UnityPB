@@ -143,6 +143,11 @@ public class NetTouchHud : MonoBehaviour
         // TestArenaBuilder lays out, so the two screens cannot drift apart.
         Fire = BuildButton(root, "Fire Button", new Vector2(1f, 0f), TouchLayout.FireSize, TouchLayout.FireOffset);
         Jump = BuildButton(root, "Jump Button", new Vector2(1f, 0f), TouchLayout.JumpSize, TouchLayout.JumpOffset);
+
+        // The touch gate for the variable jump height: a tap on a screen
+        // button is short by nature, and without a floor under the hold every
+        // jump on a phone would be a cut one. The only button that sets it.
+        RuntimeWire.Set(Jump, "minimumHold", MoveTuning.TouchJumpHold);
         Crouch = BuildButton(root, "Crouch Button", new Vector2(0f, 0.5f), TouchLayout.CrouchSize, TouchLayout.CrouchOffset);
 
         Controls = canvasObject.AddComponent<TouchControls>();

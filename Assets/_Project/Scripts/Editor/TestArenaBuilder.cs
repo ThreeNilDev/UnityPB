@@ -943,6 +943,7 @@ public static class TestArenaBuilder
         Set(movement, "jumpSpeed", MoveTuning.JumpSpeed);
         Set(movement, "riseGravity", MoveTuning.RiseGravity);
         Set(movement, "fallGravity", MoveTuning.FallGravity);
+        Set(movement, "cutGravity", MoveTuning.CutGravity);
 
         PlayerLook playerLook = root.AddComponent<PlayerLook>();
         Set(playerLook, "cameraPivot", pivot);
@@ -1524,6 +1525,12 @@ public static class TestArenaBuilder
         jumpImage.raycastTarget = true;
         TouchHoldButton jumpButton = jumpRect.gameObject.AddComponent<TouchHoldButton>();
         Set(jumpButton, "tint", jumpImage);
+
+        // The touch gate for the variable jump height. A tap on a screen
+        // button is short by nature, so without this every jump on a phone
+        // would be a cut one and the full 1.29 m would be unreachable. It is
+        // the only button that sets it.
+        Set(jumpButton, "minimumHold", MoveTuning.TouchJumpHold);
         Set(player.GetComponent<PlayerInputReader>(), "touchJump", jumpButton);
 
         // The pool, top-left, as a column of pips rather than a bar. Both

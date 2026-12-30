@@ -20,6 +20,10 @@ public class FreeState : IPlayerState
             owner.StanceController .SetStance(next);
         }
 
+        // Every frame, not only when a jump is pressed: the cut happens on
+        // RELEASE, so what matters is the frames after the press.
+        owner.Movement.SetJumpHeld(owner.JumpHeld);
+
         if (owner.JumpPressed)
             TryJump();
 
@@ -45,6 +49,7 @@ public class FreeState : IPlayerState
     public void Exit()
     {
         owner.Movement.SetMoveInput(Vector2.zero);
+        owner.Movement.SetJumpHeld(false);
         owner.Marker.SetTrigger(false);
     }
 }

@@ -177,6 +177,80 @@ pull, and nothing to land while a bot runs about.
   bots, teams. Respawning is, as of protocol 9, and is deliberately not
   rounds. The health bar and the essence meter are in, as
   of 2026-12-13. A proxy sees no splats from shots it did not simulate.
+- **The jump height is yours: let go early and you hop. 2026-12-30. Protocol
+  14.** Chris: *"yes add variable jump height, gated for touch"*, which is the
+  lever flagged and deliberately left out of protocol 13.
+  - **It is a THIRD GRAVITY, not a velocity cut**, and that is the decision
+    everything else follows from. The usual way to do this is to multiply the
+    remaining upward velocity on the frame the button comes up -- which is an
+    instantaneous change, a corner, the exact thing the gait rewrite went out
+    of its way to remove everywhere else. More to the point **it is not
+    expressible over the wire at all**: Simple KCC keeps its own vertical
+    speed and the only ways in are an upward impulse, which cannot subtract,
+    and the gravity. So gravity is the one lever both bodies share. The
+    consolation prize is the better design: a continuous family of arcs, where
+    the longer you hold the higher you go, with no discrete cut point to feel.
+  - **The arcs, which is the thing to read.** Take-off is unchanged at 8.5 m/s
+    and the rise lasts 0.304 s, so holding past that is the full jump:
+
+    | hold | apex | of full | mounts 1.2 m cover |
+    | --- | --- | --- | --- |
+    | 0 s (impossible) | 0.50 m | 39% | no |
+    | 0.05 s | 0.74 m | 57% | no |
+    | 0.10 s | 0.94 m | 73% | **yes** |
+    | 0.15 s | 1.09 m | 84% | yes |
+    | 0.20 s | 1.20 m | 93% | yes |
+    | 0.304 s + | 1.29 m | 100% | yes |
+
+    **The step offset is what makes that table liveable**, and I had to go and
+    read it to find out: 0.3 m of free climb means cover is mountable from
+    0.9 m, so any hold past a tenth of a second gets you up. Without it the
+    threshold would have been 0.25 s -- longer than an ordinary deliberate
+    press -- and a normal-feeling jump would have failed to mount cover
+    unpredictably, which is the worst kind of bug to ship into a feel change.
+    Had I kept believing the 2.5 cm margin I wrote down at protocol 13, the
+    honest conclusion would have been that variable height could not coexist
+    with mounting cover at this apex at all.
+  - **The touch gate is in the INPUT layer, not in the simulation.**
+    `TouchHoldButton` gained `minimumHold`, and the jump button is the only
+    one that sets it: a tap reports itself held for 0.35 s, which outlasts the
+    0.304 s rise, so a phone tap buys the whole arc. Doing it this way rather
+    than branching the jump rule on `TouchControls.IsTouchDevice` means there
+    is still **exactly one jump rule**, it needs nothing new on the wire
+    because `NetInputCollector` reads the same `Held` flag, and a desktop
+    player and a phone player who both hold the button get identical arcs.
+    The alternative would have put a device test inside the simulation, which
+    over the wire is a thing the host cannot verify and would have meant
+    sending the device with the input.
+    - The tint deliberately follows the finger and not `Held`, or a tap would
+      leave the button lit for a third of a second after the thumb had gone.
+    - `OnDisable` throws the minimum away where `Release` keeps it: a button
+      switched off mid-tap must report nothing, where a finger lifting mid-tap
+      is the whole case the minimum exists for.
+  - **`JumpCuttable` is the one new `[Networked]` value, and it exists to keep
+    the teleport out of this.** A blink hands the body an upward velocity
+    through `Launch`, and nobody is holding jump when that lands -- so without
+    the flag every upward blink would be cut to a fraction of its height by a
+    button the player had no reason to be touching. It cannot be derived from
+    the input, because "did THIS rise start with the jump button" is a fact
+    about a past tick, and unlike `pendingJump` it has to live for the whole
+    rise rather than being spent inside the tick that set it.
+  - **It is cleared in `Launch` on both bodies, not where the impulse is
+    spent.** The first networked version cleared it inside the
+    `pendingJump > 0f` branch, which would have left a purely horizontal
+    launch cuttable online and not offline -- a two-adapter divergence of
+    exactly the kind the katana entry warns about, in the half of the code
+    whose only job is to be the only difference.
+  - **The cut cannot bite on the take-off tick**, and that falls out of the
+    `jump > 0f` term that protocol 13 put in the rising test for an unrelated
+    reason. It is also correct: you cannot have let go of a button you are in
+    the act of pressing.
+  - **Bots are unaffected**, because bots never jump -- there is no
+    `RequestJump` anywhere in `Gameplay/Bots`. A body that nothing tells about
+    the button simply never gets a cut, since the flag is only set by a jump.
+  **All three body prefabs and TestArena's jump button are patched by hand as
+  well as by the builders**, so this is live without a rebuild. **Both
+  machines need fresh builds**: a peer on 13 never meets one on 14.
 - **The jump has a shape instead of a parabola, and both bodies jump the same
   height. 2026-12-30. Protocol 13.** Chris: *"lets fix the jump arc next"*,
   which had been flagged and left alone twice.
@@ -217,14 +291,21 @@ pull, and nothing to land while a bot runs about.
     `ViewMotion`'s landing dip reads peak fall speed and so got heavier for
     free. It is also the number fall damage will be tuned against when it
     exists, so this is where that came from.
-  - **1.2 m is a number nothing enforces and everything depended on.**
-    TestArena's bunkers are 1.2 m tall, so the apex is what decides whether
-    you can get on top of cover at all -- and the old 1.225 m cleared one by
-    **two and a half centimetres**. Nobody had written that down. A jump
-    retuned even slightly lower would have quietly stopped you mounting cover,
-    which reads as "the jump got worse" with nothing anybody could name. The
-    new arc is deliberately a touch HIGHER, 1.290 m, so the margin is 9 cm;
-    it is the airtime that came down, 0.700 s to 0.535 s.
+  - **The apex has to clear the cover, which is 1.2 m.** The new arc is
+    deliberately a touch HIGHER than the old one, 1.290 m against 1.225 m; it
+    is the airtime that came down, 0.700 s to 0.535 s.
+    **Corrected 2026-12-30, same day:** this entry first said the old apex
+    cleared a 1.2 m bunker "by two and a half centimetres", and that the
+    margin was therefore the thing the retune had to protect. Both halves are
+    overstated. The `CharacterController` carries `stepOffset` **0.3**, so the
+    feet only have to reach about **0.9 m** to step up onto a 1.2 m bunker --
+    the real margin was a third of a metre, not 2.5 cm, and clearing the top
+    outright was never the binding condition. I asserted the tight figure
+    without reading the collider, which is the same mistake as the rotation
+    matrix: a number that is one grep away should be grepped. The conclusion
+    survives in a weaker form -- the apex should not drop a long way -- and
+    it is the step offset, not the apex, that makes the variable jump
+    (protocol 14) forgiving enough to be worth having.
   - **`PlaceholderPose.jumpSpeedScale` reads `MoveTuning` now instead of
     carrying a 6.** Its own tooltip already said it "wants to be about the
     jump's own launch speed", so the moment the launch speed moved it was

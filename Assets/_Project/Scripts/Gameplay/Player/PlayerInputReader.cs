@@ -183,7 +183,7 @@ public class PlayerInputReader : MonoBehaviour
         {
             stateMachine.SetMoveIntent(Vector2.zero);
             stateMachine.SetFireIntent(false);
-            stateMachine.SetJumpButton(false);
+            stateMachine.SetJumpButton(false, false);
         }
 
         Cursor.lockState = CursorLockMode.None;
@@ -251,7 +251,17 @@ public class PlayerInputReader : MonoBehaviour
         bool jump = jumpAction != null && jumpAction.action.WasPressedThisFrame();
         if (TouchLive && touchJump != null)
             jump |= touchJump.PressedThisFrame;
-        stateMachine.SetJumpButton(jump);
+
+        // And the level as well as the edge, because the jump height is
+        // variable: letting go early cuts the rise short. On touch the button
+        // reports a minimum hold of its own, so a tap still buys the whole
+        // rise -- the gate is there and not here, which is what keeps one jump
+        // rule rather than one per device.
+        bool jumpHeld = jumpAction != null && jumpAction.action.IsPressed();
+        if (TouchLive && touchJump != null)
+            jumpHeld |= touchJump.Held;
+
+        stateMachine.SetJumpButton(jump, jumpHeld);
 
         // Abilities are latched into the loadout rather than acted on here,
         // because they are simulated on the fixed step and a press landing

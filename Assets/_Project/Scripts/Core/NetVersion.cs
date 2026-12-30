@@ -163,7 +163,16 @@ public static class NetVersion
     /// the addon settled it: the impulse is divided by the Rigidbody mass,
     /// which is 1, so they were two different jumps -- 1.225 m against 0.900 m.
     /// See MoveTuning for the whole of it.
-    public const int Protocol = 13;
+    ///
+    /// 14: the jump height is variable -- let go early and the rise is cut
+    /// short. One new [Networked] bool, JumpCuttable, which is what keeps the
+    /// teleport out of the cut: a blink hands the body an upward velocity and
+    /// nobody is holding jump when it lands, so without it every upward blink
+    /// would be cut by a button the player had no reason to touch. It cannot
+    /// be derived, because "did THIS rise start with the jump button" is a
+    /// fact about a past tick. The cut itself is a third gravity rather than a
+    /// velocity cut, which is also the only form Simple KCC can express.
+    public const int Protocol = 14;
 
     /// A session name nobody on another protocol can find. Keep every
     /// StartGameArgs.SessionName going through here rather than passing a

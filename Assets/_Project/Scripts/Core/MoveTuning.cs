@@ -112,4 +112,41 @@ public static class MoveTuning
     /// fall damage will be tuned against when it exists, so it is worth
     /// knowing that this is where it came from.
     public const float FallGravity = -48f;
+
+    /// Gravity while going up with the jump button already released, m/s per
+    /// second. This is what makes the jump height variable: let go early and
+    /// the rise is cut short, hold it and you get the full arc.
+    ///
+    /// It is a THIRD GRAVITY rather than a velocity cut, and that choice is
+    /// the whole of why this needed no new per-jump bookkeeping. The usual way
+    /// to do a variable jump is to multiply the remaining upward velocity on
+    /// the frame the button comes up, which is an instantaneous change -- a
+    /// corner, the exact thing the gait work went out of its way to remove
+    /// everywhere else, and visible as a hitch at the moment of release. More
+    /// to the point it is not available over the wire at all: Simple KCC keeps
+    /// its own vertical speed and the only ways in are an upward impulse,
+    /// which cannot subtract, and the gravity. So gravity is the one lever
+    /// both bodies share, and using it gives a continuous family of arcs -- the
+    /// longer you hold, the higher you go, with no discrete cut point to feel.
+    ///
+    /// -72 makes the shortest jump a human can actually press about 0.74 m
+    /// against the full 1.29 m. That is deliberately BELOW the 1.2 m bunkers:
+    /// getting on top of cover now means committing to the jump, which is the
+    /// point of having the choice at all.
+    public const float CutGravity = -72f;
+
+    /// How long the on-screen jump button reports itself held for, however
+    /// briefly it was tapped, in seconds.
+    ///
+    /// This is the touch gate, and it lives in the INPUT layer on purpose: a
+    /// tap on a screen button is short by nature, so without it every jump on
+    /// a phone would be a cut one and the full height would be unreachable.
+    /// Doing it here rather than by branching the simulation on the device
+    /// means there is still exactly one jump rule, it needs nothing new on the
+    /// wire -- NetInputCollector reads the same Held flag -- and a desktop
+    /// player and a phone player holding the button get identical arcs.
+    ///
+    /// It only has to outlast the rise, which is JumpSpeed / -RiseGravity =
+    /// 0.304 s; 0.35 gives a tap the whole of it with a little to spare.
+    public const float TouchJumpHold = 0.35f;
 }

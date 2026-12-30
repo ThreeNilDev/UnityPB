@@ -1,7 +1,7 @@
 # The network layers: what lives where, and what is on the wire
 
 The quick reference for "which half of this do I change", and for "do I have
-to bump the protocol". Written 2026-12-29, at **protocol 13**.
+to bump the protocol". Written 2026-12-29, at **protocol 14**.
 
 Two things share the word *layer* in this project and they have nothing to do
 with each other. This document is about the **networking split**. The other
@@ -67,7 +67,7 @@ machines disagreeing about it costs nothing.
 
 ## Everything on the wire today
 
-This is the whole of it at protocol 13. If something is not in this section,
+This is the whole of it at protocol 14. If something is not in this section,
 it is not synchronised, and two machines may disagree about it.
 
 ### State, per body
@@ -90,6 +90,7 @@ it is not synchronised, and two machines may disagree about it.
 | `NetRespawn` | `RespawnTick` | `int` | the tick a body comes back on — added at 9 |
 | `NetPlayer` | `PlanarVelocity` | `Vector3` | horizontal momentum — added at 10 |
 | `NetPlayer` | `HeldWeapon` | `int` | which weapon slot is out — added at 11 |
+| `NetPlayer` | `JumpCuttable` | `bool` | whether the rise in progress may be cut short by letting go of jump — added at 14. False for a rise an ability gave the body, so a blink is never cut by a button nobody pressed |
 
 Position and look are **not** in this list because our code does not send
 them: Simple KCC is a `NetworkBehaviour` and carries them itself.
@@ -245,6 +246,7 @@ desync. **Bump freely.**
 | 11 | you can hold something other than the gun — `HeldWeapon`, plus `SwapWeapon` at bit 7. A katana does not fire, so which weapon is out changes what a tick does |
 | 12 | a blink is aimed and leaves you moving. **Nothing new on the wire** — no bit, no field, no property. It bumps because where a blink puts you is a different function of the same input, and movement is predicted, so two peers disagreeing would rubber-band on every cast |
 | 13 | the jump arc. Nothing new on the wire either. Gravity is asymmetric (−28 up, −48 down, was a symmetric −20) and both bodies take off at 8.5 m/s — the networked one was at 6 and jumped 0.90 m against the offline 1.23 m, which is the discrepancy `MoveTuning` used to say was unverified |
+| 14 | variable jump height — let go early and the rise is cut short by a third gravity. One new `[Networked]` bool, `JumpCuttable`, which keeps an ability-given rise out of the cut |
 
 5 and 7 are the ones worth remembering: **neither changed a single byte of
 the layout**, and both still needed a bump, because what a tick *does*

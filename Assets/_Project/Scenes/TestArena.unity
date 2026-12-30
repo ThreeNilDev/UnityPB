@@ -4414,6 +4414,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TouchHoldButton
   tint: {fileID: 276822880}
   heldColour: {r: 1, g: 1, b: 1, a: 0.65}
+  minimumHold: 0.35
 --- !u!114 &276822880
 MonoBehaviour:
   m_ObjectHideFlags: 0
