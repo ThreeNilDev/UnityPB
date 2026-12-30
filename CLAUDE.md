@@ -221,6 +221,59 @@ pull, and nothing to land while a bot runs about.
   Both body prefabs are patched by hand as well as by the builder, so this is
   live without a rebuild. **No fresh builds needed**: `NetworkArena` never had
   the bug.
+- **A weapon brings its own legs, and that needed a second blend tree.
+  2026-12-30. No protocol bump** -- clips and an editor asset; the simulation
+  reads neither. Chris, after the katana went in: *"i found some with a sword
+  animaition which is useful since that is what is showing at the moment"*,
+  and then *"generate a sword variant set"*.
+  - **`CharacterClips_Sword` is generated FROM the base**, so every slot Chris
+    fills in the base fills here too and a sword clip replaces exactly the one
+    slot it is for. Which slots are the variant's own is **derived, not
+    remembered**: a slot holding the base's clip was copied here and must
+    follow the base; a slot holding anything else was put there by hand and
+    must survive. No record file and no flag -- the lesson of the borrow
+    record, which listed six slots as borrowed, had them filled with real
+    downloads, and was one menu click away from deleting all six.
+  - **Each set needs a CONTROLLER of its own, and that is the finding.** A
+    blend tree child's playback **rate** lives in the `AnimatorController`,
+    not in the `AnimatorOverrideController` that wraps it. So two sets over
+    one controller play every clip at the same rate whatever clips are in
+    them. I had flagged the limitation a level too shallow -- "the speeds file
+    is keyed by slot" -- and fixing the file alone would have changed nothing.
+  - **The numbers are why it mattered.** `Human@Great Sword Run` travels
+    **3.47 m/s** against the 4.40 run ring and `Human@Great Sword Walk`
+    **0.96** against the 1.60 walk ring. Sharing the base's rates (1.00x, the
+    base clips being almost exactly on their rings) would have left a
+    swordsman's legs cycling at **60%** of the ground he covers -- worse than
+    the slide the rates exist to remove, and on the one weapon that pulls the
+    camera round to look at the body.
+  - So: **a controller per set, from the one `MakeController`**, and a
+    measurement file per controller, `CharacterClips_Sword.speeds.txt` beside
+    `CharacterClips.speeds.txt`. The states, transitions and parameters are
+    identical because they come from one method, which is what keeps the
+    weapon swap preserving the pose -- `ApplyWeaponClips` replays each layer's
+    `fullPathHash`, and those match only because the two trees are built the
+    same way. **If `MakeController` ever branches per set, check that first.**
+  - **`Measure Clip Speeds` walks every set now.** Loose clips stay in the
+    base's file, because a clip in no slot belongs to no set, and one
+    measurement per FILE is still the rule -- a clip in both sets is measured
+    once.
+  - **`Gesture_Magic` is filled at last**, with `Human@Spell Cast`, which
+    measures 0.00 in place. That slot has been empty since the project began
+    and an in-place gesture is exactly what it wants; nothing about a cast is
+    placed by velocity, so it has no filed speed and takes no rate.
+  - **Still missing, and it is the same gap as before:** a run-pace strafe
+    left and right. Every strafe downloaded so far is at or below 1.88 m/s
+    against a 4.40 run ring. The alternative is capping sideways speed to
+    about 2 m/s, which is a real change to how the body plays.
+  - **Chris has flagged the slow movement himself** -- *"i didnt think about
+    the slow movement i wonder if i can find one with a smaller sword"*. Worth
+    knowing before anybody reaches for code: a weapon-specific move multiplier
+    on `WeaponData` would slow the body to match a heavy weapon's clips rather
+    than spinning its legs, and that is **simulation** -- a protocol bump and a
+    balance decision, so it is Chris's call and not a tidying job.
+  **Both arenas need rebuilding**: `Character_Sword.controller` is a new asset
+  and `Katana.asset` now names the set.
 - **There is a walk now, and it is the animation set that reopened the
   movement numbers. 2026-12-30. No protocol bump.** Chris: *"add the walk
   speed"*, after the clip work measured why half the blend tree was
