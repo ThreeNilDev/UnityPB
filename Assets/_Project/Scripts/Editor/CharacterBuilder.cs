@@ -1080,6 +1080,23 @@ public static class CharacterBuilder
         if (overrides != null && overrides.runtimeAnimatorController != null)
             overrides.GetOverrides(assigned);
 
+        // The VARIANT has to be read here too, beside the base, and not down
+        // in MakeSwordVariant where it belongs by subject.
+        //
+        // MakeController deletes the controller it is about to write. Every
+        // override set hanging off it -- the base and every variant -- then
+        // holds a reference to a destroyed object, and an override controller
+        // with no controller reports NO OVERRIDES AT ALL. Read a variant after
+        // that point and it looks empty, so every slot falls back to the base
+        // and the variant's own clips are silently deleted.
+        //
+        // That is not hypothetical: it ate the two sword clips on the first
+        // rebuild after the variant grew a tree of its own. The base had this
+        // right from the start, three lines above; I put the variant's copy of
+        // the same read in the wrong place.
+        Dictionary<string, AnimationClip> baseline = Assignments(assigned);
+        Dictionary<string, AnimationClip> swordOwn = VariantOwn(SwordOverridePath, baseline);
+
         // What is in each slot now, and what each slot's clip was measured
         // at. Both are read before the tree is built, because the tree is
         // where the two meet.
@@ -1116,7 +1133,7 @@ public static class CharacterBuilder
             ? $"CharacterBuilder: no clips assigned yet, so bodies use the placeholder pose. Drop clips into {OverridePath} to animate them."
             : $"CharacterBuilder: kept {filled} assigned clip(s) in {OverridePath}.");
 
-        MakeSwordVariant(clips, mask, assigned);
+        MakeSwordVariant(clips, mask, baseline, swordOwn);
 
         return overrides;
     }
@@ -1130,11 +1147,9 @@ public static class CharacterBuilder
     private static void MakeSwordVariant(
         Dictionary<string, AnimationClip> clips,
         AvatarMask mask,
-        List<KeyValuePair<AnimationClip, AnimationClip>> baseAssigned)
+        Dictionary<string, AnimationClip> baseline,
+        Dictionary<string, AnimationClip> own)
     {
-        Dictionary<string, AnimationClip> baseline = Assignments(baseAssigned);
-        Dictionary<string, AnimationClip> own = VariantOwn(SwordOverridePath, baseline);
-
         // What this set has in each slot: the base everywhere it was copied,
         // its own clip everywhere it was not. The rates are computed from
         // THIS, which is the difference between a swordsman whose legs keep

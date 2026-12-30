@@ -9,7 +9,7 @@ using UnityEngine;
  * Tools > UnityPB > Check Animation Clips.
  *
  * There are 21 slots and each clip needs four things set on import -- Humanoid
- * rig, Loop Time where the slot loops, and Bake Into Pose on all three root
+ * rig, Loop Time where the slot loops, and Bake Into Pose on two of the three root
  * transform channels. That is 84 settings, every one of which fails silently:
  * a clip with the wrong rig simply does not retarget, and one without its root
  * baked walks the body away from its own collider a few centimetres at a time.
@@ -218,6 +218,13 @@ public static class ClipCheck
     /// lockRootRotation, lockRootHeightY and lockRootPositionXZ on the
     /// ModelImporterClipAnimation are the three tick boxes, however little
     /// their names suggest it.
+    ///
+    /// **Two of the three want baking and the third wants the opposite.**
+    /// Rotation and height are shapes of the pose -- a prone body is lying
+    /// down, a crouched one is held low -- and baking keeps that shape.
+    /// Horizontal travel is displacement, which belongs to the controller,
+    /// and baking it leaves the mesh walking away from the collider and
+    /// snapping back each loop. See ClipImport for the whole of it.
     private static string Faults(AnimationClip clip, bool shouldLoop)
     {
         List<string> faults = new List<string>();
@@ -265,8 +272,8 @@ public static class ClipCheck
             faults.Add("root rotation not baked into pose");
         if (!match.lockRootHeightY)
             faults.Add("root Y not baked into pose");
-        if (!match.lockRootPositionXZ)
-            faults.Add("root XZ not baked into pose, so the body will drift off its collider");
+        if (match.lockRootPositionXZ)
+            faults.Add("root XZ IS baked into pose, so the mesh walks off its collider");
 
         return string.Join(", ", faults);
     }

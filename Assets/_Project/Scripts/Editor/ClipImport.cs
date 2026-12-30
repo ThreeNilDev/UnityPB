@@ -48,6 +48,13 @@ public static class ClipImport
     private const string OverridePath =
         "Assets/_Project/Animation/CharacterClips.overrideController";
 
+    /// Every set a clip can be filed in. A variant's slots are slots.
+    private static readonly string[] SetPaths =
+    {
+        OverridePath,
+        CharacterBuilder.SwordOverridePath,
+    };
+
     // Where model files live. Anything outside these is left alone: the
     // Fusion and Simple KCC packages ship their own, and setting a Humanoid
     // rig on somebody else's sample is not this tool's business.
@@ -180,21 +187,33 @@ public static class ClipImport
         assigned = 0;
         Dictionary<string, bool> loops = new Dictionary<string, bool>();
 
-        AnimatorOverrideController overrides =
-            AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(OverridePath);
-        if (overrides == null || overrides.runtimeAnimatorController == null)
-            return loops;
-
-        List<KeyValuePair<AnimationClip, AnimationClip>> pairs =
-            new List<KeyValuePair<AnimationClip, AnimationClip>>();
-        overrides.GetOverrides(pairs);
-
         // Slot name -> should it loop. The override controller keys its slots
         // by the empty stand-in clips, so the key's name is the slot's name,
         // exactly as ClipCheck reads it.
         Dictionary<string, bool> slotLoops = new Dictionary<string, bool>();
         for (int i = 0; i < CharacterBuilder.SlotCount; i++)
             slotLoops[CharacterBuilder.SlotName(i)] = CharacterBuilder.SlotLoops(i);
+
+        // EVERY set, not just the base one. A clip that lives only in a
+        // weapon's variant is in a slot all the same, and reading the base
+        // alone left the sword walk and the sword run with Loop Time off --
+        // a walk that plays once and holds its last frame, which is most of
+        // what "the walk doesn't feel right" was.
+        List<KeyValuePair<AnimationClip, AnimationClip>> pairs =
+            new List<KeyValuePair<AnimationClip, AnimationClip>>();
+
+        foreach (string path in SetPaths)
+        {
+            AnimatorOverrideController overrides =
+                AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(path);
+            if (overrides == null || overrides.runtimeAnimatorController == null)
+                continue;
+
+            List<KeyValuePair<AnimationClip, AnimationClip>> set =
+                new List<KeyValuePair<AnimationClip, AnimationClip>>();
+            overrides.GetOverrides(set);
+            pairs.AddRange(set);
+        }
 
         foreach (KeyValuePair<AnimationClip, AnimationClip> pair in pairs)
         {
@@ -290,15 +309,37 @@ public static class ClipImport
                 onThis.Add("Y");
             }
 
-            if (!clip.lockRootPositionXZ)
-            {
-                clip.lockRootPositionXZ = true;
-                onThis.Add("XZ");
-            }
-
             if (onThis.Count > 0)
             {
                 did.Add($"{clip.name}: baked into pose -- {string.Join(", ", onThis)}");
+                clipsChanged = true;
+            }
+
+            // And Position XZ is the one that must NOT be baked, which is the
+            // asymmetry to understand before touching any of these again.
+            //
+            // Rotation and height are SHAPES of the pose: a prone clip is a
+            // body lying down and a crouch is a body held low, and baking
+            // keeps that shape when the root is left alone. Horizontal travel
+            // is not a shape, it is DISPLACEMENT -- and displacement is the
+            // controller's, not the clip's.
+            //
+            // Baked, the travel stays in the bones while the GameObject stands
+            // still, so the body walks away from its own collider and snaps
+            // back at every loop: the mesh goes through a wall the player is
+            // standing against. Unbaked, the travel is extracted as root
+            // motion, and Apply Root Motion is off on every body here, so it
+            // is discarded and the clip plays in place -- which is what the
+            // blend tree and the per-child rates are built on top of.
+            //
+            // The docs in this repo said to bake all three, and that was
+            // written from memory before a single clip existed. Chris found
+            // it the day the katana put a camera behind the body: in first
+            // person you cannot see your own drift.
+            if (clip.lockRootPositionXZ)
+            {
+                clip.lockRootPositionXZ = false;
+                did.Add($"{clip.name}: XZ travel UNBAKED -- it was walking the body off its collider");
                 clipsChanged = true;
             }
 

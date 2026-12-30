@@ -221,6 +221,55 @@ pull, and nothing to land while a bot runs about.
   Both body prefabs are patched by hand as well as by the builder, so this is
   live without a rebuild. **No fresh builds needed**: `NetworkArena` never had
   the bug.
+- **The body was walking out of its own collider, because two of the three
+  root-transform boxes want baking and the third wants the opposite.
+  2026-12-30. No protocol bump** -- import settings; the simulation never saw
+  any of it. Chris, in third person for the first time with real clips: *"the
+  walk doesnt feel right and i am not sure if its showing the sword animation.
+  I think part of it is the animation is moving off centre so its able to move
+  through walls as the actual player isnt going through the wall"*. That is
+  three separate faults in one sentence and he had the cause of all of them.
+  - **Root Transform Position XZ must NOT be baked into pose.** Rotation and
+    height are *shapes* of the pose -- a prone body is lying down, a crouched
+    one is held low -- and baking is what keeps that shape while the root is
+    left alone. Horizontal travel is not a shape, it is **displacement**, and
+    displacement belongs to the controller. Baked, the travel stays in the
+    bones while the GameObject stands still: the mesh walks away from its own
+    collider and snaps back at every loop. Unbaked, it is extracted as root
+    motion, and `applyRootMotion` is false on every body here, so it is
+    discarded and the clip plays in place -- which is what the blend tree and
+    the per-child rates are built on top of.
+  - **Both this file and `docs/characters-and-animation.md` said to bake all
+    three, and both were written from memory in 2026-12-29, before a single
+    clip existed to check it against.** The doc even promised "without this
+    the body drifts away from its collider", which is the precise opposite of
+    what it does. `ClipCheck` was reporting an *unbaked* XZ as the fault, so
+    the one tool whose whole job is to catch this was pointing the wrong way.
+    All four are corrected.
+  - **It took the katana to make it visible, and that is the general lesson.**
+    In first person you cannot see your own body, so a fault in how the body
+    is drawn relative to its collider is invisible to the person it is
+    happening to. The katana pulls the camera behind the shoulder; the drift
+    was there from the first clip and had three weeks to be found.
+  - **Second fault: the sword clips had Loop Time off**, so the sword walk
+    played once and held its last frame. `ClipImport` built its loop map from
+    the base set alone, and Loop Time is a fact about the SLOT -- so a clip
+    living only in a variant was never told. It reads every set now, the same
+    fix `ClipSpeeds` needed a commit earlier. **Any tool that walks the slots
+    has to walk every set**, and that is now three of them.
+  - **Third fault, and this one was mine from an hour before: the rebuild ate
+    the sword clips.** `MakeController` deletes the controller it is about to
+    write, and an override set whose controller has been destroyed reports
+    **no overrides at all** -- so reading a variant after that point makes it
+    look empty, every slot falls back to the base, and the variant's own clips
+    are silently deleted. The base had always been read before the delete,
+    three lines up, with a comment saying why. I put the variant's copy of the
+    same read in the method where it belonged by subject rather than where it
+    had to be by order. Both reads are at the top now, together.
+  - **The fix is live without a rebuild**: all 40 clip metas are patched by
+    hand as well as by the tool, and the sword clips are back in their slots.
+    Run `Fix Animation Import Settings` anyway before adding the next clip --
+    it is what sets this on anything new.
 - **A weapon brings its own legs, and that needed a second blend tree.
   2026-12-30. No protocol bump** -- clips and an editor asset; the simulation
   reads neither. Chris, after the katana went in: *"i found some with a sword
@@ -1164,8 +1213,10 @@ pull, and nothing to land while a bot runs about.
   the Gesture layer, not the way in.
   - `ClipCheck` — **Tools > UnityPB > Check Animation Clips**. 21 slots × 4
     import settings is 84 tick boxes and every one fails *silently*: a wrong
-    rig does not retarget, an unbaked root walks the body off its collider a
-    few centimetres at a time, and neither prints anything. It lists every
+    rig does not retarget, a BAKED root XZ walks the mesh off its collider
+    entirely, and neither prints anything. (That sentence said "an unbaked
+    root" and had the fault exactly backwards until 2026-12-30 -- see the
+    root-transform entry.) It lists every
     slot, what is in it, and what is wrong — reading only, because the fix is
     a tick box and a human deciding which clip belongs where.
   - The **stance summary** is the part to read. Clips are all or nothing: one

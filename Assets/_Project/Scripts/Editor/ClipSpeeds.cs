@@ -544,28 +544,24 @@ public static class ClipSpeeds
                 break;
             }
 
+        // Already unbaked, which is where every clip should be: the travel is
+        // extracted as root motion and averageSpeed reports it directly.
         if (match == null || !match.lockRootPositionXZ)
             return clip.averageSpeed;
 
-        try
-        {
-            match.lockRootPositionXZ = false;
-            importer.clipAnimations = clips;
-            importer.SaveAndReimport();
+        // Baked XZ is a fault in this project, not a state to restore. It is
+        // what leaves the mesh walking away from its collider, so unbaking is
+        // the fix as well as what makes the travel readable -- and putting it
+        // back, which this used to do, would have quietly re-broken every clip
+        // it measured. Fix Animation Import Settings sets this too; measuring
+        // a clip nobody has run that over just gets there first.
+        match.lockRootPositionXZ = false;
+        importer.clipAnimations = clips;
+        importer.SaveAndReimport();
 
-            // Reload: the clip object this was handed is the old import.
-            AnimationClip fresh = Reload(path, clip.name);
-            return fresh != null ? fresh.averageSpeed : Vector3.zero;
-        }
-        finally
-        {
-            // Put it back however the measurement went. A tool that leaves the
-            // root motion unbaked would hand the body a drifting walk and
-            // nothing would say why.
-            match.lockRootPositionXZ = true;
-            importer.clipAnimations = clips;
-            importer.SaveAndReimport();
-        }
+        // Reload: the clip object this was handed is the old import.
+        AnimationClip fresh = Reload(path, clip.name);
+        return fresh != null ? fresh.averageSpeed : Vector3.zero;
     }
 
     private static AnimationClip Reload(string path, string name)

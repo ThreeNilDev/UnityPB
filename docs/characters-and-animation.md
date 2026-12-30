@@ -181,10 +181,22 @@ For each downloaded FBX, in the inspector:
 1. **Rig** tab: Animation Type **Humanoid**, Avatar Definition **Create From
    This Model**. Apply. Unity retargets from this Avatar to the mannequin's.
 2. **Animation** tab: tick **Loop Time** for anything that loops (idles,
-   walks, runs, crawl, fall). Under Root Transform, set Rotation, Position Y
-   and Position XZ all to **Bake Into Pose**. Use **Based Upon: Original**
-   for rotation and **Feet** for Y. Apply. Without this the body drifts away
-   from its collider.
+   walks, runs, crawl, fall). Under Root Transform, set Rotation and
+   Position Y to **Bake Into Pose** and leave **Position XZ UNBAKED**. Use
+   **Based Upon: Original** for rotation and **Feet** for Y. Apply.
+
+   **The third one is deliberately the odd one out, and this page said the
+   opposite until 2026-12-30.** Rotation and height are shapes of the pose:
+   a prone body is lying down, a crouched one is held low, and baking is
+   what keeps that shape while the root is left alone. Horizontal travel is
+   not a shape, it is displacement, and displacement belongs to the
+   controller. Baked, the travel stays in the bones while the GameObject
+   stands still -- the mesh walks away from its own collider and snaps back
+   at every loop, which reads as the body going through walls the player is
+   standing against. Unbaked, the travel is extracted as root motion, Apply
+   Root Motion is off on every body here, so it is discarded and the clip
+   plays in place. `Tools > UnityPB > Fix Animation Import Settings` sets
+   all three.
 3. Drag the clip, which is the triangle-icon asset inside the FBX, into its
    slot on `CharacterClips.overrideController`.
 

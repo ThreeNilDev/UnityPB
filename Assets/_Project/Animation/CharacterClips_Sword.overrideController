@@ -7,7 +7,7 @@ AnimatorOverrideController:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: CharacterClips_Sword
-  m_Controller: {fileID: 9100000, guid: ff40132bb37a09543b3320c17f1a760e, type: 2}
+  m_Controller: {fileID: 9100000, guid: 355c2df3559c7b04fa9b1b6dd9238ed0, type: 2}
   m_Clips:
   - m_OriginalClip: {fileID: 7400000, guid: 2815159e06456c144a264ed533117f39, type: 2}
     m_OverrideClip: {fileID: 0}
