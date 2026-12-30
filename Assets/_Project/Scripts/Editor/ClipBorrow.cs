@@ -34,12 +34,28 @@ using UnityEditor.Animations;
  *    gesture simply does not play, which is the correct behaviour for an
  *    ability whose animation has not been chosen yet.
  *
- * Clearing is deterministic rather than remembered: the lending rule is a
- * pure function of the slot name, so "which clips were borrowed" can be
- * recomputed instead of stored. A slot holding exactly the clip this tool
- * would have lent it is treated as borrowed. The one way that is wrong is if
- * somebody deliberately assigns one clip to two slots, and clearing would
- * then undo that -- which is why the clear names every slot it empties.
+ * **Clearing is remembered, not recomputed, and that was a correction.** The
+ * first version worked out which slots were borrowed by re-running the
+ * lending rule and treating "holds exactly what Lend would put here" as
+ * borrowed, on the grounds that the rule is a pure function of the slot name
+ * and so needs no storage. It is a pure function of the slot name AND of
+ * what is currently filled -- and lending changes what is currently filled,
+ * so borrowing is not idempotent under its own inverse. Both directions went
+ * wrong, and both were real on Chris's controller:
+ *
+ *  - It would have **cleared a hand assignment**. `Crouch_WalkLeft` holds the
+ *    sneak-left clip because Chris put it there; `Crouch_WalkForward` then
+ *    borrowed the same clip, and the recompute cannot tell the two apart.
+ *  - It would have **missed a borrowed clip**. `Prone_Idle` borrowed `idle`
+ *    from `Stand_Idle` when nothing else was filled. By clearing time
+ *    `Prone_CrawlForward` held a borrowed sneak, which is a nearer donor, so
+ *    the recompute expected a clip that was not there and left the slot.
+ *
+ * So the lend writes down what it did, in a committed text file beside the
+ * controller rather than in `EditorPrefs` -- Chris builds on two machines and
+ * a per-machine note would be absent on one of them. The recompute is still
+ * there as a fallback for a controller lent to before the record existed, and
+ * says so when it runs.
  */
 public static class ClipBorrow
 {
@@ -87,6 +103,11 @@ public static class ClipBorrow
                 real[pair.Key.name] = pair.Value;
         }
 
+        // What the lend actually put where. See the header for why this is
+        // remembered rather than worked out again.
+        HashSet<string> recorded = LoadRecord();
+        bool trustRecord = !lend && recorded.Count > 0;
+
         StringBuilder report = new StringBuilder();
         int changed = 0;
 
@@ -107,13 +128,27 @@ public static class ClipBorrow
                     continue;
 
                 overrides[key] = lent;
+                recorded.Add(slot);
                 report.AppendLine($"  {slot,-22} borrowed {lent.name}");
+                changed++;
+            }
+            else if (trustRecord)
+            {
+                // The record says what this tool put in, so a hand assignment
+                // that happens to duplicate a lend is left alone, and a lend
+                // whose donor has since changed is still found.
+                if (!recorded.Contains(slot)
+                    || !real.TryGetValue(slot, out AnimationClip held))
+                    continue;
+
+                overrides[key] = null;
+                report.AppendLine($"  {slot,-22} cleared (was {held.name})");
                 changed++;
             }
             else
             {
-                // Borrowed is "holds exactly what Lend would have put here",
-                // recomputed rather than remembered.
+                // No record. Fall back to "holds exactly what Lend would have
+                // put here", which is wrong in both directions -- see header.
                 if (lent == null
                     || !real.TryGetValue(slot, out AnimationClip held)
                     || held != lent)
@@ -124,6 +159,11 @@ public static class ClipBorrow
                 changed++;
             }
         }
+
+        // The record is spent either way: a clear that found nothing still
+        // means there is nothing recorded to find next time.
+        if (trustRecord)
+            DeleteRecord();
 
         if (changed == 0)
         {
@@ -138,6 +178,9 @@ public static class ClipBorrow
 
         EditorUtility.SetDirty(overrides);
         AssetDatabase.SaveAssets();
+
+        if (lend)
+            SaveRecord(recorded);
 
         if (lend)
         {
@@ -249,5 +292,56 @@ public static class ClipBorrow
             return "Crawl";
 
         return "Walk";
+    }
+
+    /// One slot name a line, beside the controller, committed. A plain text
+    /// file rather than a ScriptableObject because nothing at runtime reads
+    /// it and a text asset is readable in a diff, which matters for a file
+    /// whose whole job is to say what a tool did.
+    private const string RecordPath =
+        "Assets/_Project/Animation/CharacterClips.borrowed.txt";
+
+    private static HashSet<string> LoadRecord()
+    {
+        HashSet<string> slots = new HashSet<string>();
+
+        if (!System.IO.File.Exists(RecordPath))
+            return slots;
+
+        foreach (string line in System.IO.File.ReadAllLines(RecordPath))
+        {
+            string slot = line.Trim();
+            if (slot.Length > 0 && !slot.StartsWith("#"))
+                slots.Add(slot);
+        }
+
+        return slots;
+    }
+
+    private static void SaveRecord(HashSet<string> slots)
+    {
+        List<string> lines = new List<string>
+        {
+            "# Slots Tools > UnityPB > Borrow Clips For Empty Slots filled in.",
+            "# Clear Borrowed Clips empties exactly these and deletes this file.",
+        };
+
+        // Slot order rather than the order they were lent, so the file reads
+        // the same whatever order the slots were filled by hand.
+        for (int i = 0; i < CharacterBuilder.SlotCount; i++)
+        {
+            string slot = CharacterBuilder.SlotName(i);
+            if (slots.Contains(slot))
+                lines.Add(slot);
+        }
+
+        System.IO.File.WriteAllLines(RecordPath, lines);
+        AssetDatabase.ImportAsset(RecordPath);
+    }
+
+    private static void DeleteRecord()
+    {
+        if (System.IO.File.Exists(RecordPath))
+            AssetDatabase.DeleteAsset(RecordPath);
     }
 }
