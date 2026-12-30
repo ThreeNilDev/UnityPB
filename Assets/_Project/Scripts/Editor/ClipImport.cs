@@ -81,10 +81,16 @@ public static class ClipImport
         int changed = 0;
         int loopUnknown = 0;
 
+        // Deliberately NOT wrapped in StartAssetEditing/StopAssetEditing.
+        // Batching defers every import to the end of the block, and FixOne
+        // depends on a reimport landing in the middle of its own work: it
+        // sets the rig, reimports, and only then reads the clip list, because
+        // the take names and defaults come out of the import. Under batching
+        // that read would still see the Generic import and the per-clip
+        // settings would be written against the wrong list. Slower, and the
+        // only version that is correct.
         try
         {
-            AssetDatabase.StartAssetEditing();
-
             for (int i = 0; i < paths.Count; i++)
             {
                 string path = paths[i];
@@ -106,8 +112,6 @@ public static class ClipImport
         finally
         {
             EditorUtility.ClearProgressBar();
-            AssetDatabase.StopAssetEditing();
-            AssetDatabase.Refresh();
         }
 
         report.AppendLine();
