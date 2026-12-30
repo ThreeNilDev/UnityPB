@@ -1,0 +1,10 @@
+# Slots Tools > UnityPB > Borrow Clips For Empty Slots filled in,
+# and the clip lent to each. Clear Borrowed Clips empties a slot
+# only while it still holds that clip, so a slot filled by hand
+# since is safe, and then deletes this file.
+Crouch_Idle	cee229c1df49e6947930ca7cfe825eeb:-203655887218126122
+Crouch_WalkBack	cee229c1df49e6947930ca7cfe825eeb:-203655887218126122
+Crouch_WalkForward	cee229c1df49e6947930ca7cfe825eeb:-203655887218126122
+Prone_CrawlBack	cee229c1df49e6947930ca7cfe825eeb:-203655887218126122
+Prone_CrawlForward	cee229c1df49e6947930ca7cfe825eeb:-203655887218126122
+Prone_Idle	f0a5d2c00986cbb4e914970f1ae1e64c:-203655887218126122

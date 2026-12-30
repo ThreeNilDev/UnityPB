@@ -53,9 +53,20 @@ using UnityEditor.Animations;
  *
  * So the lend writes down what it did, in a committed text file beside the
  * controller rather than in `EditorPrefs` -- Chris builds on two machines and
- * a per-machine note would be absent on one of them. The recompute is still
- * there as a fallback for a controller lent to before the record existed, and
- * says so when it runs.
+ * a per-machine note would be absent on one of them.
+ *
+ * **The record names the clip, not just the slot, and that is the whole of
+ * its safety.** The first version listed slot names alone, and within a day
+ * it was pointed at six clips it must never touch: Chris borrowed into the
+ * six empty Stand slots, then downloaded real clips and filed them in those
+ * same six. The record still said "borrowed", so a clear would have deleted
+ * six clips he had just gone and fetched -- the exact loss the record was
+ * added to prevent, in the opposite direction.
+ *
+ * A slot is cleared only if it STILL HOLDS THE CLIP THAT WAS LENT TO IT.
+ * Replaced by hand, and it is not this tool's any more. That makes the record
+ * a claim that can be checked rather than one that has to be believed, which
+ * is the property the recompute was reaching for and missed.
  */
 public static class ClipBorrow
 {
@@ -103,9 +114,9 @@ public static class ClipBorrow
                 real[pair.Key.name] = pair.Value;
         }
 
-        // What the lend actually put where. See the header for why this is
-        // remembered rather than worked out again.
-        HashSet<string> recorded = LoadRecord();
+        // Slot -> the identity of the clip lent to it. See the header for why
+        // this is remembered, and why it names the clip and not just the slot.
+        Dictionary<string, string> recorded = LoadRecord();
         bool trustRecord = !lend && recorded.Count > 0;
 
         StringBuilder report = new StringBuilder();
@@ -128,17 +139,20 @@ public static class ClipBorrow
                     continue;
 
                 overrides[key] = lent;
-                recorded.Add(slot);
+                recorded[slot] = Identity(lent);
                 report.AppendLine($"  {slot,-22} borrowed {lent.name}");
                 changed++;
             }
             else if (trustRecord)
             {
-                // The record says what this tool put in, so a hand assignment
-                // that happens to duplicate a lend is left alone, and a lend
-                // whose donor has since changed is still found.
-                if (!recorded.Contains(slot)
-                    || !real.TryGetValue(slot, out AnimationClip held))
+                // Only if the slot still holds the very clip that was lent to
+                // it. A hand assignment that happens to duplicate a lend is
+                // left alone, a lend whose donor has since changed is still
+                // found, and a slot somebody has filled properly since is not
+                // this tool's to empty.
+                if (!recorded.TryGetValue(slot, out string lentId)
+                    || !real.TryGetValue(slot, out AnimationClip held)
+                    || Identity(held) != lentId)
                     continue;
 
                 overrides[key] = null;
@@ -301,29 +315,64 @@ public static class ClipBorrow
     private const string RecordPath =
         "Assets/_Project/Animation/CharacterClips.borrowed.txt";
 
-    private static HashSet<string> LoadRecord()
+    /// A clip's identity: its file and its id within that file, which is what
+    /// survives a rename and what tells two clips of the same name apart.
+    private static string Identity(AnimationClip clip)
     {
-        HashSet<string> slots = new HashSet<string>();
+        return AssetDatabase.TryGetGUIDAndLocalFileIdentifier(
+                   clip, out string guid, out long local)
+            ? guid + ":" + local
+            : clip.name;
+    }
+
+    private static Dictionary<string, string> LoadRecord()
+    {
+        Dictionary<string, string> slots = new Dictionary<string, string>();
 
         if (!System.IO.File.Exists(RecordPath))
             return slots;
 
+        int old = 0;
+
         foreach (string line in System.IO.File.ReadAllLines(RecordPath))
         {
-            string slot = line.Trim();
-            if (slot.Length > 0 && !slot.StartsWith("#"))
-                slots.Add(slot);
+            string text = line.Trim();
+            if (text.Length == 0 || text.StartsWith("#"))
+                continue;
+
+            string[] parts = text.Split('\t');
+
+            // A line with no clip on it comes from the first version of this
+            // file, which recorded slot names alone. It is not safe to act on
+            // -- the slot may have been filled properly since -- so it is
+            // dropped and the fallback handles that slot instead.
+            if (parts.Length < 2)
+            {
+                old++;
+                continue;
+            }
+
+            slots[parts[0]] = parts[1];
         }
+
+        if (old > 0)
+            Debug.LogWarning(
+                $"ClipBorrow: {RecordPath} has {old} lines from an older format that named the "
+                + "slot without the clip lent to it. Those cannot be cleared safely, because a "
+                + "slot filled by hand since would look identical, so they are ignored. Run "
+                + "Borrow Clips For Empty Slots again to rewrite the record.");
 
         return slots;
     }
 
-    private static void SaveRecord(HashSet<string> slots)
+    private static void SaveRecord(Dictionary<string, string> slots)
     {
         List<string> lines = new List<string>
         {
-            "# Slots Tools > UnityPB > Borrow Clips For Empty Slots filled in.",
-            "# Clear Borrowed Clips empties exactly these and deletes this file.",
+            "# Slots Tools > UnityPB > Borrow Clips For Empty Slots filled in,",
+            "# and the clip lent to each. Clear Borrowed Clips empties a slot",
+            "# only while it still holds that clip, so a slot filled by hand",
+            "# since is safe, and then deletes this file.",
         };
 
         // Slot order rather than the order they were lent, so the file reads
@@ -331,8 +380,8 @@ public static class ClipBorrow
         for (int i = 0; i < CharacterBuilder.SlotCount; i++)
         {
             string slot = CharacterBuilder.SlotName(i);
-            if (slots.Contains(slot))
-                lines.Add(slot);
+            if (slots.TryGetValue(slot, out string id))
+                lines.Add(slot + "\t" + id);
         }
 
         System.IO.File.WriteAllLines(RecordPath, lines);
