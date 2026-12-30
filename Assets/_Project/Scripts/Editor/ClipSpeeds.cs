@@ -190,15 +190,14 @@ public static class ClipSpeeds
 
         report.AppendLine();
         report.AppendLine(
-            "FORWARD AND BACK ARE TRUSTWORTHY HERE. LEFT AND RIGHT ARE NOT YET. Clips whose "
-            + "names say left measure right and vice versa, consistently, across every pair in "
-            + "this project -- which is either a sign convention wrong in this tool or a "
-            + "handedness flip in the import, and the two are indistinguishable from the "
-            + "numbers. Nothing here settles it, because no clip in the project has a left or "
-            + "right that is known independently of its file name, which is the thing in "
-            + "question. One look settles it for every clip at once: put a clip in a strafe "
-            + "slot, play, strafe that way, and watch. Once the answer is known, say so here "
-            + "and delete this paragraph.");
+            "Left and right are the BODY'S own, not the camera's: +x is the way the "
+            + "character's right hand points. Settled 2026-12-30, and the answer was not the "
+            + "one it looked like. Every left/right clip in the Action Adventure Pack measures "
+            + "the opposite of its file name -- 'crouched sneaking left' travels right, "
+            + "'left cover sneak' travels right, mirrored and consistent across all four. "
+            + "Every clip downloaded singly since measures exactly what its name says. So the "
+            + "pack's names are the thing that cannot be trusted for a side, and this column "
+            + "is what catches it. Check a pack clip's side here before filing it.");
 
         if (loose.Count > 0)
         {
