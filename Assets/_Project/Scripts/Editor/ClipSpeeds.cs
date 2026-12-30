@@ -240,18 +240,28 @@ public static class ClipSpeeds
                 + "to check one is to put it in a slot and watch it.");
         }
 
-        WriteSpeeds(rows, measured, report);
+        WriteSpeeds(rows, loose, measured, report);
 
         Debug.Log(report.ToString());
     }
 
-    /// Writes what was measured where the builder can read it.
+    /// Writes what was measured where the builder can read it, and what was
+    /// measured about everything else where a person can read it.
     ///
-    /// Only the slots whose blend position asserts a speed: an idle, a jump
-    /// and a gesture are not placed by velocity, so there is no promise for
-    /// them to keep and no rate to correct.
+    /// The builder only wants the slots whose blend position asserts a
+    /// speed: an idle, a jump and a gesture are not placed by velocity, so
+    /// there is no promise for them to keep and no rate to correct.
+    ///
+    /// **The unassigned clips go in as comments, and that is the half this
+    /// file was missing.** Their numbers are what decides which slot each one
+    /// belongs in -- which is a decision taken BEFORE anything is assigned,
+    /// and until now those numbers existed only in the console. So the one
+    /// reading that actually answers "where does this clip go" was the one
+    /// nothing kept. Commented, because the builder must not mistake a loose
+    /// clip for a slot, and because a comment is still a diff.
     private static void WriteSpeeds(
         List<(string slot, AnimationClip clip, float filed)> rows,
+        List<AnimationClip> loose,
         Dictionary<AnimationClip, Vector3> measured,
         StringBuilder report)
     {
@@ -270,6 +280,20 @@ public static class ClipSpeeds
                 System.Globalization.CultureInfo.InvariantCulture,
                 "{0}\t{1}\t{2:0.000}",
                 slot, CharacterBuilder.ClipIdentity(clip), measured[clip].magnitude));
+
+        if (loose.Count > 0)
+        {
+            lines.Add("#");
+            lines.Add("# In no slot. Speed, then which way the body travels.");
+            lines.Add("# Near 1.60 m/s is the walk ring, near 4.40 the run ring;");
+            lines.Add("# -90 degrees is a Left slot and +90 a Right one.");
+
+            foreach (AnimationClip clip in loose)
+                lines.Add(string.Format(
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    "#   {0,-30} {1,8:0.00}  {2}",
+                    FileName(clip), measured[clip].magnitude, Direction(measured[clip])));
+        }
 
         System.IO.File.WriteAllLines(CharacterBuilder.SpeedsPath, lines);
         AssetDatabase.ImportAsset(CharacterBuilder.SpeedsPath);
