@@ -221,6 +221,31 @@ pull, and nothing to land while a bot runs about.
   Both body prefabs are patched by hand as well as by the builder, so this is
   live without a rebuild. **No fresh builds needed**: `NetworkArena` never had
   the bug.
+- **An embedded texture is not an imported texture, and nothing says so.
+  2026-12-31. No protocol bump** -- a material. Chris, after the drift was
+  fixed: *"even if the character is all yellow"*.
+  - `Human.fbx` carries **six PNGs inside the file**. Unity does not import an
+    embedded texture as a sub-asset: the FBX's own material references nothing
+    until somebody presses **Extract Textures**, so the character renders as a
+    flat untextured tint. There is no warning, no missing-asset marker and no
+    magenta -- the one failure mode with no symptom except looking wrong.
+  - `ConvertToDissolve` was doing its job correctly the whole time. It copies
+    `_MainTex` across, which is the whole reason it is a conversion rather
+    than a replacement; there was simply nothing in `_MainTex` to copy.
+  - `CharacterBuilder.ExtractCharacterTextures` now pulls them out to
+    `Characters/Textures` on the first build that needs it, because it is one
+    API call and the alternative was a line in a doc somebody has to read.
+    Idempotent by the folder: once they are on disk the FBX remaps to them
+    through `externalObjects` and there is nothing left to pull out.
+  - **The crouch blend tree cannot be reached, and that is the next thing to
+    know.** `CharacterBuilder.CrouchSpeed` is **1 m/s** -- the speed of the
+    borrowed sneak clip -- while the body crouch-walks at `Speed 5 x
+    CrouchMultiplier 0.6` = **3 m/s**. So the outer ring is hit at a third of
+    the crouch speed and the feet slide 3x for the rest of it. This file said
+    the crouch tree "is built for" 3 m/s at protocol 10; that was never true.
+    Raising the ring to 3 would fix the slide and make the sneak clips cycle
+    three times over, so it wants a crouch clip at about 3 m/s rather than a
+    different number, and it is a feel decision for Chris either way.
 - **The body was walking out of its own collider, because two of the three
   root-transform boxes want baking and the third wants the opposite.
   2026-12-30. No protocol bump** -- import settings; the simulation never saw

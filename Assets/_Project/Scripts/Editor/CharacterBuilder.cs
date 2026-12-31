@@ -107,6 +107,8 @@ public static class CharacterBuilder
     {
         feetY = capsuleBottom;
 
+        ExtractCharacterTextures();
+
         GameObject asset = LoadCharacterModel();
         if (asset == null)
             return null;
@@ -181,6 +183,51 @@ public static class CharacterBuilder
         return model;
     }
 
+
+    /// Pulls the character FBX's embedded textures out onto disk, once.
+    ///
+    /// **An embedded texture is not an imported texture**, and that is the
+    /// trap. A Mixamo character arrives with its maps inside the .fbx, and
+    /// Unity does NOT import them as sub-assets: the embedded material
+    /// references nothing until somebody presses Extract Textures, so the
+    /// character renders as a flat untextured tint and the only clue is that
+    /// it looks wrong. No warning, no missing-asset marker, no magenta.
+    /// Chris found it from the front: *"the character is all yellow"*.
+    ///
+    /// Done here rather than asked for in a doc because it is one API call and
+    /// a doc is a thing somebody has to read. Idempotent by the folder: once
+    /// the textures are on disk the FBX remaps to them through externalObjects
+    /// and there is nothing left to pull out.
+    private static void ExtractCharacterTextures()
+    {
+        ModelImporter importer =
+            AssetImporter.GetAtPath(CharacterModelPath) as ModelImporter;
+        if (importer == null)
+            return;
+
+        string folder = CharacterDir + "/Textures";
+        if (AssetDatabase.IsValidFolder(folder)
+            && AssetDatabase.FindAssets("t:Texture", new[] { folder }).Length > 0)
+            return;
+
+        EnsureFolder(folder);
+
+        if (!importer.ExtractTextures(folder))
+        {
+            // Nothing embedded. Delete the folder again rather than leave an
+            // empty one that makes the test above lie next build.
+            AssetDatabase.DeleteAsset(folder);
+            return;
+        }
+
+        AssetDatabase.Refresh();
+        importer.SaveAndReimport();
+
+        Debug.Log(
+            $"CharacterBuilder: pulled the embedded textures out of {CharacterModelPath} into "
+            + $"{folder}. Until now the character was untextured -- an embedded texture is not "
+            + "an imported one, and nothing says so.");
+    }
 
     /// Puts the model's own materials onto the dissolve shader, keeping their
     /// textures, so an imported character arrives in a teleport the same way
