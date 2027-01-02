@@ -120,8 +120,16 @@ Kinect doc explains.
 
 **Parameters** (set by `CharacterAnimator`): `MoveX`, `MoveZ`, `Speed`,
 `Stance`, `Airborne`, `VerticalSpeed`, `LookPitch`, `Gesture` (trigger),
-`GestureKind`. Nothing uses `LookPitch` yet. It is there for an aim layer
-that tilts the chest up and down.
+`GestureKind`. No state uses `LookPitch`: aiming is not a layer of clips, it is
+added in code, below.
+
+**Aiming and leaning are added on top of the clips** by `BodyPosture`, in
+`LateUpdate` after the Animator has posed the body. The spine, head and arms
+follow the look up and down, and the whole body leans into starts, stops and
+turns. So a clip set does **not** need aim-up and aim-down poses or baked-in
+leaning: author the clips looking level, with the gun pointing straight ahead.
+The amounts are under **Posture** on `CharacterAnimator`, and setting Aim
+Amount or Lean Per Speed to 0 switches that half off.
 
 ## Which Mixamo clips to fetch
 

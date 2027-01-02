@@ -221,6 +221,20 @@ pull, and nothing to land while a bot runs about.
   Both body prefabs are patched by hand as well as by the builder, so this is
   live without a rebuild. **No fresh builds needed**: `NetworkArena` never had
   the bug.
+- **The body aims up and down and leans, in code, on top of any clips.
+  2027-01-02. No protocol bump** -- presentation. `BodyPosture`, owned by
+  `CharacterAnimator`. Chris wants to make his own clip set rather than use a
+  stock one, so neither half depends on which clips are in the slots.
+  - Bones are found by humanoid role and turned about the **body's** right
+    axis in world space, never a bone's local axes, which differ per rig.
+  - The bone turn is relative, so it is only right while the Animator rewrites
+    the bone first. `Bone.Turn` detects a frame where it did not and starts
+    from the earlier pose, or the spine would wind itself round.
+  - A melee weapon's arms do not follow the look; only the spine and head do.
+  - Offline the hitboxes ride these bones, so a body aiming up or down has its
+    upper hitboxes moved with it. Online they are static capsules and do not.
+  - **Compile-checked only, not run in the editor yet.** The amounts are
+    guesses until Chris has seen them.
 - **An embedded texture is not an imported texture, and nothing says so.
   2026-12-31. No protocol bump** -- a material. Chris, after the drift was
   fixed: *"even if the character is all yellow"*.
