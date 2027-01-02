@@ -5,8 +5,89 @@ in this game. The aim is a feel that is your own rather than the same Mixamo
 moves every other indie shooter uses.
 
 This was written without a Kinect to test against. The software names and
-requirements come from each tool's own documentation (links at the bottom)
-and should be checked against the current versions before you buy anything.
+requirements come from each tool's own documentation and from other people's
+reports (links at the bottom), last checked on 2027-01-02.
+
+## Start here: one clip, all the way through
+
+Get one rough one-second move from the sensor into the game before you record
+anything you care about. Each stage has a pass mark. **Don't go on until it
+passes**, because every later stage hides which earlier one is broken.
+
+The first clip is `Gesture_Tech`, the slot played by Wired Reflexes. It is
+empty in both clip sets, it only uses the upper body so bad feet don't
+matter, and the ability doesn't move you, so you can watch it.
+
+### Stage 1: the sensor works
+
+1. Check you have the PC adapter: a power supply and a box that ends in a USB
+   3.0 plug. An Xbox One Kinect cannot connect to a PC without it.
+2. Uninstall any other Kinect software left from earlier attempts, then
+   restart. Install only the
+   [Kinect for Windows SDK 2.0](https://www.microsoft.com/en-us/download/details.aspx?id=44561).
+   Skip the separate "Kinect Runtime 2.2" downloads; they are reported to
+   conflict with it.
+3. Plug the sensor into the wall, then straight into a USB 3.0 port on the
+   back of the PC. No hub, dock or front port.
+4. On Windows 11, go to Settings > System > Sound, open the Kinect
+   microphone's properties and turn **Audio enhancements off**. Then, in
+   Settings > Privacy & security > Microphone, allow desktop apps to use the
+   microphone. It sounds unrelated, but several people report that this is
+   what stops the sensor disconnecting, or showing colour video with no depth
+   or body.
+5. Open SDK Browser v2.0 and run the **Kinect Configuration Verifier**. A
+   warning on the USB line alone can be ignored if the next step works.
+6. Open **Kinect Studio**, press Connect and stand 2 to 3 m back. Give body
+   tracking a minute or two the first time.
+
+**Pass:** a skeleton follows you in Kinect Studio for five minutes without
+dropping out.
+
+**If it doesn't:** Windows 11 was never on Microsoft's supported list for this
+SDK. Try another USB 3.0 port, then another PC (Windows 10 if you have one),
+then an Intel or Renesas USB 3.0 card.
+
+### Stage 2: an FBX file
+
+1. In Kinect Studio's Record tab, record yourself: stand upright facing the
+   sensor in a T-pose for two seconds, do the move, return to a relaxed stand
+   and hold it for a second. Use your **right** arm, so mirroring shows up.
+2. Download
+   [Kinect Animation Studio](https://marcojrfurtado.github.io/KinectAnimationStudio).
+   It is a zip with no installer. Run it beside Kinect Studio.
+3. In Kinect Studio's Play tab, open the recording and connect to the service.
+   In Kinect Animation Studio, choose an output FBX, press Start Recording,
+   play the take, then press Stop Recording.
+
+Recording in Kinect Studio first means you keep the raw take and can export it
+again without acting it again.
+
+**Pass:** the FBX opens in Blender (File > Import > FBX) and the skeleton does
+your move. It **will** be twitchy. That is expected, since the tool does no
+smoothing.
+
+### Stage 3: on the character
+
+1. Copy the FBX into `Assets/_Project/Animation/Kinect/`.
+2. Run **Tools > UnityPB > Fix Animation Import Settings**.
+3. Select the FBX, open the Rig tab and press **Configure**. Every required
+   bone should be green. If not, see the joint table under "Into Unity".
+   If the pose is not a clean T, use Pose > Enforce T-Pose, then Apply.
+4. In the Animation tab, drag the start and end markers so that only the move
+   is left, about a second long, without the T-pose. Apply. Keep the short
+   hold at the end, because the game starts blending out at 85%.
+5. Drag the clip into the **Gesture_Tech** slot of both
+   `CharacterClips.overrideController` and
+   `CharacterClips_Sword.overrideController`.
+6. Play TestArena. Press **X** for the katana, which puts the camera in third
+   person, then **2**. Each press costs 15 health.
+
+**Pass:** the character makes your move with the **right** arm. If it is the
+left, tick Mirror in the clip's Animation tab.
+
+Only now is it worth smoothing the clip in Blender, and then recording the
+moves you actually want. If the sensor never passes stage 1, see "If the
+Kinect won't work" below.
 
 ## What to capture, and what not to
 
@@ -21,9 +102,10 @@ down (prone is mostly hidden from a front-facing camera). Cleaning up a walk
 cycle by hand takes much longer than downloading one.
 
 That fits this game well, because what should feel unique is the **casting**.
-Good first captures, in the order they pay off:
+Once the first clip works, capture these, in the order they pay off:
 
-1. **Cast gestures**: `Gesture_Magic` and `Gesture_Tech`. These are short,
+1. **Cast gestures**: `Gesture_Tech` (empty) and `Gesture_Magic` (a Mixamo
+   spell cast for now). These are short,
    about a second, upper body only, and the controller's gesture layer
    already masks the legs out, so leg noise does not matter at all. Later one
    per ability, and per character type, is where the four types get
@@ -45,7 +127,8 @@ camera, and the free tools below are written for it.
 
 To run a v2 on a PC you need:
 
-- Windows 10 or 11 (8.1 minimum).
+- Windows 10, or 11 with the sound setting in stage 1. Microsoft's own page
+  lists only Windows 8 and 8.1.
 - A **USB 3.0** port. The v2 is fussy about the USB controller, and Intel or
   Renesas controllers are the safe choice.
 - If it is the Xbox One sensor, the **Kinect Adapter for Windows**, which
@@ -56,8 +139,8 @@ To run a v2 on a PC you need:
 
 **Two sensors.** Two angles fix the occlusion problem, because one camera
 sees the arm the other loses. But the v2 SDK supports **one sensor per PC**,
-so two v2s mean two PCs, or a third-party driver. Mixing a v1 and a v2 in one
-capture is not something any of these tools documents, so don't plan on it.
+so two v2s mean two PCs, or a third-party driver. Your v1 cannot be the second
+angle: iPi, the multi-sensor tool, says the two kinds can't be used together.
 Start with one v2. Add a second only if occlusion turns out to be what is
 ruining your takes.
 
@@ -65,15 +148,25 @@ ruining your takes.
 
 | Tool | Sensors | Exports | Cost | When |
 | --- | --- | --- | --- | --- |
-| **Kinect Animation Studio** | one v2 | FBX | Free, open source (MIT) | Start here. Records the SDK's skeleton straight to FBX. |
-| **Brekel Body v2** | one v2 | FBX, BVH | Check current licence | Better filtering and a cleaner skeleton than the raw SDK. A long-standing choice for Kinect-to-game work. |
-| **iPi Recorder + iPi Mocap Studio** | 1–4 depth sensors | FBX, BVH | Recorder free; Studio paid, 30-day trial | The multi-sensor route. Records on one or more PCs, then solves the take offline. Needs a 2.5 × 2.5 m clear space for the recorder and tracks in about a 2 × 2 m area. |
+| **Kinect Animation Studio** | one v2 | FBX | Free, open source (MIT) | Start here. Records the SDK's skeleton straight to FBX, with no smoothing. One old release (0.1). |
+| **Brekel Body v2** | one v2 | FBX, BVH | Check current licence | The upgrade if raw takes are too noisy. Its site could not be read when this was checked, so confirm the price and that it is still sold. |
+| **iPi Recorder + iPi Mocap Studio** | 1–4 depth sensors | FBX, BVH | Recorder free; Studio paid. The 30-day trial **cannot export animation** | The multi-sensor route. Records on one or more PCs, then solves the take offline. Needs a 2.5 × 2.5 m clear space for the recorder and tracks in about a 2 × 2 m area. |
 
 Try the free single-sensor route first. Paying for iPi only makes sense once
 you know the moves you want and that one camera can't capture them.
 
+### If the Kinect won't work
+
+Filming yourself and letting software work out the motion gives the same kind
+of FBX, and it goes into Unity from stage 3 onwards. **Rokoko Vision** takes an
+uploaded video from any camera and exports FBX, free for 30 seconds a month,
+which is a lot of one-second casts. Check its terms for commercial use before
+shipping a clip. **FreeMoCap** is free with no limit but takes more setting up.
+
 ## Recording
 
+- **Look level and keep your trunk upright.** The aim and lean are added in
+  code, so a clip with its own lean gets it twice.
 - **Start every take in a T-pose**: arms straight out, palms down, feet
   under the hips, facing the sensor. Hold it for a second. Retargeting and
   cleanup both use it as the reference.
@@ -136,10 +229,14 @@ Same as a Mixamo clip, with one extra step:
 
    Right side likewise. In Configure, use **Pose > Enforce T-Pose** if the
    rest pose is not a clean T. Apply.
-2. Animation tab: Loop Time for loops, and Root Transform Rotation, Y and XZ
-   all set to **Bake Into Pose**.
+2. Run **Tools > UnityPB > Fix Animation Import Settings**. It bakes Root
+   Transform Rotation and Y into the pose and leaves **XZ unbaked**. Baking XZ
+   walks the body out of its own collider. Run it again once the clip is in a
+   slot, which is when it knows whether to set Loop Time.
 3. Drag the clip into its slot on
-   `Assets/_Project/Animation/CharacterClips.overrideController`.
+   `Assets/_Project/Animation/CharacterClips.overrideController`, and into
+   `CharacterClips_Sword.overrideController` if it should also play with the
+   katana out.
 
 A gesture clip only needs to be good from the waist up, since the gesture
 layer's mask throws the legs away. A Kinect cast can go straight in next to
@@ -162,5 +259,9 @@ place to start.
 
 - iPi Soft, [multiple depth sensors user guide](https://docs.ipisoft.com/User_Guide_for_Multiple_Depth_Sensors_Configuration): one v2 per PC with the Microsoft SDK, USB 3.0, capture area, recorder free
 - iPi Soft, [distributed recording](https://docs.ipisoft.com/Distributed_Recording)
-- [Kinect Animation Studio](https://marcojrfurtado.github.io/KinectAnimationStudio): Kinect v2 to FBX, MIT licence
+- iPi Soft, [FAQ](https://docs.ipisoft.com/FAQ): trial can't export, v1 and v2 can't be mixed
+- [Kinect Animation Studio](https://marcojrfurtado.github.io/KinectAnimationStudio) and its [usage page](https://marcojrfurtado.github.io/KinectAnimationStudio/usage.html): Kinect v2 to FBX, no smoothing, works from Kinect Studio playback
+- Microsoft Q&A, [Kinect v2 on Windows 11](https://learn.microsoft.com/en-us/answers/questions/5609514/kinect-for-windows-11-has-broken-solve-found): the audio enhancements fix, confirmed by several people
+- Microsoft Q&A, [a December 2026 working install on Windows 11](https://learn.microsoft.com/en-ca/answers/questions/6090175/kinect-v2-sensor-application-for-windows-11-profes): SDK 2.0 only, no separate runtimes (this person also had to reset Windows)
+- [Rokoko Vision](https://www.rokoko.com/products/vision) and a [list of free video mocap tools](https://aimocapfree.com/)
 - Brekel, [Kinect 2 to Unity workflow thread](https://groups.google.com/g/brekel-kinect/c/FWjZDZhszdY) and [Brekel Body 2 to Unreal retarget write-up](https://forums.unrealengine.com/t/success-kinect-2-mocap-brekel-body-2-and-3-import-fbx-retarget-to-unreal-mannequin/152946)
