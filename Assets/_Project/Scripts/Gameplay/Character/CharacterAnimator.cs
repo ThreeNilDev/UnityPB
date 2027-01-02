@@ -37,7 +37,8 @@ using UnityEngine;
  *   Stance         0 standing, 1 crouched, 2 prone (the Stance enum's order)
  *   Airborne       off the ground for longer than a ramp flicker
  *   VerticalSpeed  m/s, + up
- *   LookPitch      degrees, + down — for an aim-offset layer later
+ *   LookPitch      degrees, + down. No state reads it: BodyPosture bends the
+ *                  body to the look itself, on top of whatever clip plays
  *   Gesture        trigger, fired once per successful ability cast
  *   GestureKind    0 magic, 1 tech (AbilityKind's order)
  */
@@ -106,6 +107,12 @@ public class CharacterAnimator : MonoBehaviour
     [SerializeField]
     private float dampTime = 0.1f;
 
+    [Tooltip("Aiming up and down, and leaning into starts, stops and turns, on top of whatever clips are in the slots.")]
+    [SerializeField]
+    private BodyPosture posture = new BodyPosture();
+
+    private Vector3 planarVelocity;
+
     private static readonly int MoveXId = Animator.StringToHash("MoveX");
     private static readonly int MoveZId = Animator.StringToHash("MoveZ");
     private static readonly int SpeedId = Animator.StringToHash("Speed");
@@ -168,6 +175,10 @@ public class CharacterAnimator : MonoBehaviour
 
         if (placeholder != null)
             placeholder.enabled = !UsingClips;
+
+        // The placeholder bends its own chest to the look, so without clips
+        // this only leans.
+        posture.Bind(model, UsingClips ? animator : null);
 
         if (UsingClips)
             WarnAboutEmptySlots();
@@ -364,6 +375,7 @@ public class CharacterAnimator : MonoBehaviour
     {
         Vector3 world = body != null ? body.Velocity : Vector3.zero;
         world.y = 0f;
+        planarVelocity = world;
         LocalVelocity = transform.InverseTransformDirection(world);
         CurrentStance = body != null ? body.Stance : Stance.Standing;
         LookPitch = body != null ? body.LookPitch : 0f;
@@ -520,5 +532,16 @@ public class CharacterAnimator : MonoBehaviour
         // PlayerVisual does for the capsule body.
         Vector3 lean = body != null ? body.LeanOffset : Vector3.zero;
         model.localPosition = new Vector3(lean.x, feetY, lean.z);
+
+        // After the Animator has written the pose, which is why it is here
+        // and not in Update.
+        WeaponData held = weapons != null ? weapons.Current : null;
+        posture.Apply(
+            transform,
+            planarVelocity,
+            LookPitch,
+            CurrentStance == Stance.Prone,
+            held == null || !held.IsMelee,
+            Time.deltaTime);
     }
 }
